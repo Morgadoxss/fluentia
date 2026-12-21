@@ -4,8 +4,8 @@
  */
 
 import { getLevelMeta } from '../data/curriculum.js';
-import { getState, reviewCard, resolveMistake } from '../services/storage.js?v=20261221d';
-import { escapeHtml, isSameEnglishAnswer, speakEnglish } from '../services/speech.js?v=20261221d';
+import { getState, reviewCard, resolveMistake } from '../services/storage.js?v=20261221e';
+import { escapeHtml, isSameEnglishAnswer, speakEnglish } from '../services/speech.js?v=20261221e';
 
 let activeSubtab = 'flashcards';
 let cardIndex = 0;

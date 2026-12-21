@@ -158,11 +158,11 @@ export function scorePronunciation(targetPhrase, spokenTranscript) {
 }
 
 // =========================================================
-// Síntese de Voz (Gemini 3.8 Flash TTS Neural + Ranking Neural do Navegador)
+// Síntese de Voz (Gemini 3.8 Flash-Lite TTS Neural + Kokoro Web Worker + Ranking Local)
 // =========================================================
 const GEMINI_TTS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-const GEMINI_TTS_PRIMARY_MODEL = 'gemini-3.8-flash-tts';
-const GEMINI_TTS_FALLBACK_MODEL = 'gemini-3.8-flash-lite-tts';
+const GEMINI_TTS_PRIMARY_MODEL = 'gemini-3.8-flash-lite-tts';
+const GEMINI_TTS_FALLBACK_MODEL = 'gemini-3.8-flash-tts';
 const TTS_CACHE_LIMIT = 150;
 
 export const GEMINI_TTS_VOICES = [
@@ -190,12 +190,15 @@ let speechConfig = {
   browserVoiceName: '',
 };
 
-let kokoroInstance = null;
+let kokoroWorker = null;
 let kokoroLoadPromise = null;
+let kokoroLoadResolve = null;
+let kokoroLoadReject = null;
 let kokoroState = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
 let kokoroProgress = 0;
 let kokoroError = '';
-let kokoroGenChain = Promise.resolve();
+let kokoroJobSeq = 0;
+const kokoroPendingJobs = new Map();
 const voiceStatusListeners = new Set();
 
 function emitVoiceStatus() {
@@ -214,7 +217,7 @@ export function getKokoroStatus() {
     state: kokoroState,
     progress: kokoroProgress,
     error: kokoroError,
-    ready: kokoroState === 'ready' && Boolean(kokoroInstance),
+    ready: kokoroState === 'ready' && Boolean(kokoroWorker),
   };
 }
 
@@ -224,16 +227,110 @@ export function subscribeVoiceStatus(fn) {
   return () => voiceStatusListeners.delete(fn);
 }
 
-async function importKokoroModule() {
-  try {
-    return await import('https://cdn.jsdelivr.net/npm/kokoro-js/+esm');
-  } catch {
-    return await import('https://esm.sh/kokoro-js');
+function rejectAllPendingKokoroJobs(reason) {
+  for (const [, pending] of kokoroPendingJobs) {
+    pending.reject(new Error(reason));
   }
+  kokoroPendingJobs.clear();
+}
+
+function ensureKokoroWorker() {
+  if (kokoroWorker) return kokoroWorker;
+  if (typeof Worker === 'undefined') {
+    throw new Error('Seu navegador não suporta Web Workers para voz local.');
+  }
+
+  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221e', import.meta.url), {
+    type: 'module',
+  });
+
+  worker.onmessage = (event) => {
+    const msg = event?.data;
+    if (!msg) return;
+    if (msg.type === 'progress') {
+      kokoroState = 'loading';
+      kokoroProgress = Math.max(kokoroProgress, Math.min(99, Number(msg.progress) || 0));
+      emitVoiceStatus();
+      return;
+    }
+    if (msg.type === 'ready') {
+      kokoroState = 'ready';
+      kokoroProgress = 100;
+      kokoroError = '';
+      emitVoiceStatus();
+      if (kokoroLoadResolve) {
+        const res = kokoroLoadResolve;
+        kokoroLoadResolve = null;
+        kokoroLoadReject = null;
+        res(true);
+      }
+      return;
+    }
+    if (msg.type === 'error') {
+      kokoroState = 'error';
+      kokoroError = String(msg.message || 'Erro ao carregar Kokoro-82M.');
+      kokoroLoadPromise = null;
+      emitVoiceStatus();
+      if (kokoroLoadReject) {
+        const rej = kokoroLoadReject;
+        kokoroLoadResolve = null;
+        kokoroLoadReject = null;
+        rej(new Error(kokoroError));
+      }
+      rejectAllPendingKokoroJobs(kokoroError);
+      return;
+    }
+    if (msg.type === 'audio') {
+      const pending = kokoroPendingJobs.get(msg.id);
+      if (pending) {
+        kokoroPendingJobs.delete(msg.id);
+        pending.resolve({ buffer: msg.buffer, mimeType: msg.mimeType || 'audio/wav' });
+      }
+      return;
+    }
+    if (msg.type === 'gen-skipped') {
+      const pending = kokoroPendingJobs.get(msg.id);
+      if (pending) {
+        kokoroPendingJobs.delete(msg.id);
+        pending.resolve(null);
+      }
+      return;
+    }
+    if (msg.type === 'gen-error') {
+      const pending = kokoroPendingJobs.get(msg.id);
+      if (pending) {
+        kokoroPendingJobs.delete(msg.id);
+        pending.reject(new Error(msg.message || 'Erro ao gerar áudio Kokoro.'));
+      }
+    }
+  };
+
+  worker.onerror = (err) => {
+    kokoroState = 'error';
+    kokoroError = String(err?.message || 'Falha no worker de voz local.');
+    kokoroLoadPromise = null;
+    try {
+      worker.terminate();
+    } catch {
+      // ignore
+    }
+    kokoroWorker = null;
+    emitVoiceStatus();
+    if (kokoroLoadReject) {
+      const rej = kokoroLoadReject;
+      kokoroLoadResolve = null;
+      kokoroLoadReject = null;
+      rej(new Error(kokoroError));
+    }
+    rejectAllPendingKokoroJobs(kokoroError);
+  };
+
+  kokoroWorker = worker;
+  return worker;
 }
 
 export async function loadKokoroModel(onProgress) {
-  if (kokoroInstance) return kokoroInstance;
+  if (kokoroState === 'ready' && kokoroWorker) return true;
   if (kokoroLoadPromise) {
     if (onProgress) {
       const unsub = subscribeVoiceStatus((st) => onProgress(st));
@@ -252,42 +349,27 @@ export async function loadKokoroModel(onProgress) {
   emitVoiceStatus();
   onProgress?.(getKokoroStatus());
 
-  const fileProgress = new Map();
-  kokoroLoadPromise = (async () => {
+  let unsub = null;
+  if (onProgress) unsub = subscribeVoiceStatus((st) => onProgress(st));
+
+  kokoroLoadPromise = new Promise((resolve, reject) => {
+    kokoroLoadResolve = resolve;
+    kokoroLoadReject = reject;
     try {
-      const mod = await importKokoroModule();
-      const KokoroTTS = mod?.KokoroTTS || mod?.default?.KokoroTTS;
-      if (!KokoroTTS) throw new Error('Falha ao carregar biblioteca Kokoro-js.');
-      const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
-        dtype: 'q8',
-        device: 'wasm',
-        progress_callback: (info) => {
-          if (info && info.file && typeof info.progress === 'number') {
-            fileProgress.set(info.file, Math.max(0, Math.min(100, info.progress)));
-            const vals = Array.from(fileProgress.values());
-            const avg = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
-            kokoroProgress = Math.max(kokoroProgress, Math.min(99, avg));
-            emitVoiceStatus();
-            onProgress?.(getKokoroStatus());
-          }
-        },
-      });
-      kokoroInstance = tts;
-      kokoroState = 'ready';
-      kokoroProgress = 100;
-      kokoroError = '';
-      emitVoiceStatus();
-      onProgress?.(getKokoroStatus());
-      return tts;
+      const worker = ensureKokoroWorker();
+      worker.postMessage({ type: 'load' });
     } catch (err) {
       kokoroState = 'error';
-      kokoroError = String(err?.message || 'Erro ao baixar modelo de voz Kokoro.');
+      kokoroError = String(err?.message || 'Worker indisponível.');
       kokoroLoadPromise = null;
+      kokoroLoadResolve = null;
+      kokoroLoadReject = null;
       emitVoiceStatus();
-      onProgress?.(getKokoroStatus());
-      throw err;
+      reject(err);
     }
-  })();
+  }).finally(() => {
+    unsub?.();
+  });
 
   return kokoroLoadPromise;
 }
@@ -713,7 +795,7 @@ function speakWithKokoro(clean, { accent, rate, seq, waitForNeural = false, onSt
     return;
   }
 
-  if (!kokoroInstance && !waitForNeural) {
+  if (kokoroState !== 'ready' && !waitForNeural) {
     if (kokoroState === 'idle') {
       loadKokoroModel().catch(() => {});
     }
@@ -729,17 +811,21 @@ function speakWithKokoro(clean, { accent, rate, seq, waitForNeural = false, onSt
     return;
   }
 
-  kokoroGenChain = kokoroGenChain
-    .then(async () => {
+  (async () => {
+    try {
       if (seq !== speechSeqId) return;
-      const tts = kokoroInstance || (await loadKokoroModel());
+      if (kokoroState !== 'ready') {
+        await loadKokoroModel();
+      }
       if (seq !== speechSeqId) return;
-      const audio = await tts.generate(clean, { voice, speed });
-      if (seq !== speechSeqId) return;
-      const blob =
-        typeof audio?.toBlob === 'function'
-          ? audio.toBlob()
-          : new Blob([audio.toWav()], { type: 'audio/wav' });
+      const worker = ensureKokoroWorker();
+      const jobId = ++kokoroJobSeq;
+      const result = await new Promise((resolve, reject) => {
+        kokoroPendingJobs.set(jobId, { resolve, reject });
+        worker.postMessage({ type: 'generate', id: jobId, text: clean, voice, speed });
+      });
+      if (!result || seq !== speechSeqId) return;
+      const blob = new Blob([result.buffer], { type: result.mimeType || 'audio/wav' });
       const url = URL.createObjectURL(blob);
       rememberTtsUrl(cacheKey, url);
       onStatus?.({ engine: 'kokoro', model: 'Kokoro-82M Neural', voice, error: '' });
@@ -759,8 +845,7 @@ function speakWithKokoro(clean, { accent, rate, seq, waitForNeural = false, onSt
             fallbackError: 'Navegador bloqueou reprodução do áudio',
           }),
       });
-    })
-    .catch((err) => {
+    } catch (err) {
       if (seq !== speechSeqId) return;
       speakWithBrowser(clean, {
         accent,
@@ -771,7 +856,8 @@ function speakWithKokoro(clean, { accent, rate, seq, waitForNeural = false, onSt
         onStatus,
         fallbackError: String(err?.message || 'Erro ao gerar voz Kokoro-82M'),
       });
-    });
+    }
+  })();
 }
 
 export function speakEnglish(text, { accent = 'en-US', rate = 1.0, waitForNeural = false, onStart, onEnd, onStatus } = {}) {

@@ -4,7 +4,7 @@
  */
 
 import { LEVELS, LESSONS, getAllVocabItems, getLessonsByLevel } from '../data/curriculum.js';
-import { saveCloudProgress } from './supabaseClient.js?v=20261221d';
+import { saveCloudProgress } from './supabaseClient.js?v=20261221e';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v2';

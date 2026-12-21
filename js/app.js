@@ -13,7 +13,7 @@ import {
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js?v=20261221d';
+} from './services/storage.js?v=20261221e';
 import {
   authGetCurrentUser,
   authLogin,
@@ -23,7 +23,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221d';
+} from './services/supabaseClient.js?v=20261221e';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -35,8 +35,8 @@ import {
   getRankedEnglishVoices,
   getActiveVoiceSummary,
   speakEnglish,
-} from './services/speech.js?v=20261221d';
-import { renderTrailView } from './views/trailView.js?v=20261221d';
+} from './services/speech.js?v=20261221e';
+import { renderTrailView } from './views/trailView.js?v=20261221e';
 import { renderChatView } from './views/chatView.js';
 import { renderPronunciationView } from './views/pronunciationView.js';
 import { renderReviewView } from './views/reviewView.js';
@@ -368,17 +368,21 @@ function wireGlobalEvents() {
     const apiKey = document.getElementById('gemini-key-input').value.trim();
     const rememberInBrowser = Boolean(document.getElementById('gemini-remember-input')?.checked);
     const model = document.getElementById('gemini-model-select').value;
-    const voiceEngine = document.getElementById('voice-engine-select')?.value || 'auto';
+    let voiceEngine = document.getElementById('voice-engine-select')?.value || 'auto';
+    if (apiKey && voiceEngine === 'kokoro') {
+      // Ao salvar chave Gemini, prioriza automaticamente TTS em nuvem (0% CPU local)
+      voiceEngine = 'auto';
+    }
     const kokoroVoice = document.getElementById('kokoro-voice-select')?.value || 'af_heart';
     const geminiVoice = document.getElementById('gemini-voice-select')?.value || 'Sulafat';
     const browserVoiceName = document.getElementById('browser-voice-select')?.value || '';
     updateGeminiConfig({ apiKey, model, rememberInBrowser });
     updateSettings({ voiceEngine, kokoroVoice, geminiVoice, browserVoiceName });
     showToast(
-      voiceEngine === 'kokoro'
-        ? `🎙️ Voz Humana Grátis (${kokoroVoice}) salva!`
-        : apiKey
-          ? `Gemini (${model}) + Voz Neural ${geminiVoice} salvos!`
+      apiKey
+        ? `Gemini (${model}) + Voz Neural em nuvem ativos (0% CPU)!`
+        : voiceEngine === 'kokoro'
+          ? `🎙️ Voz Humana Grátis (${kokoroVoice}) em background salva!`
           : 'Configuração de voz salva.',
       'ok'
     );

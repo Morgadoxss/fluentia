@@ -27,7 +27,7 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221d';
+} from '../services/storage.js?v=20261221e';
 import {
   escapeHtml,
   isSameEnglishAnswer,
@@ -38,8 +38,8 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221d';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221d';
+} from '../services/speech.js?v=20261221e';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221e';
 
 let activePlayer = null;
 
@@ -1031,22 +1031,14 @@ function renderPlayer() {
 
   body.querySelectorAll('[data-opt-idx]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const idx = Number(btn.dataset.optIdx);
-      activePlayer.selectedIndex = idx;
-      if (getState().autoSpeak !== false && ex.options[idx]) {
-        speakEnglish(ex.options[idx], { accent: getState().accent, rate: 0.96 });
-      }
+      activePlayer.selectedIndex = Number(btn.dataset.optIdx);
       renderPlayer();
     });
   });
 
   body.querySelectorAll('[data-wb-add]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const wi = Number(btn.dataset.wbAdd);
-      activePlayer.wordBankSelected.push(wi);
-      if (getState().autoSpeak !== false && ex.words[wi]) {
-        speakEnglish(ex.words[wi], { accent: getState().accent, rate: 0.95 });
-      }
+      activePlayer.wordBankSelected.push(Number(btn.dataset.wbAdd));
       renderPlayer();
     });
   });
@@ -1060,9 +1052,6 @@ function renderPlayer() {
   body.querySelectorAll('[data-blank-opt]').forEach((btn) => {
     btn.addEventListener('click', () => {
       activePlayer.selectedBlank = btn.dataset.blankOpt;
-      if (getState().autoSpeak !== false) {
-        speakEnglish(btn.dataset.blankOpt, { accent: getState().accent, rate: 0.95 });
-      }
       renderPlayer();
     });
   });
