@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FluentIA — Inglês &amp; Espanhol com IA, Trilha Gamificada &amp; Modo Oddi</title>
+  <meta name="description" content="Plataforma completa de inglês e espanhol unindo Duolingo, Busuu, Oddi (IA sem filtro), ELSA Speak e Anki — com 5 níveis, correção em tempo real e tradução após cada exercício." />
+  <meta property="og:title" content="FluentIA — Inglês &amp; Espanhol com IA, Trilha Gamificada &amp; Modo Oddi" />
+  <meta property="og:description" content="Inglês e Espanhol em 5 níveis completos, conversação por voz com IA (incluindo Modo Oddi), pronúncia estilo ELSA Speak e revisão espaçada estilo Anki." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2310b981'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='system-ui,sans-serif' font-weight='800' font-size='38' fill='%23ffffff'%3EF%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=20261221i" />
+</head>
+<body>
+  <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
+  <div id="boot-screen" class="boot-screen" aria-label="Carregando FluentIA">
+    <div class="boot-card">
+      <div class="brand-logo boot-logo" aria-hidden="true">F</div>
+      <div class="boot-spinner" aria-hidden="true"></div>
+      <span class="muted" style="font-size:0.88rem;font-weight:600;">Carregando FluentIA...</span>
+    </div>
+  </div>
+
+  <!-- Tela de Login / Cadastro -->
+  <section id="auth-screen" class="auth-screen" hidden aria-label="Acesso à plataforma">
+    <button class="icon-btn auth-theme-btn" id="btn-auth-theme-toggle" type="button" aria-label="Alternar tema claro e escuro" title="Alternar tema">☀️</button>
+    <div class="auth-shell">
+      <div class="auth-hero">
+        <div class="brand" style="padding:0;">
+          <div class="brand-logo" aria-hidden="true">F</div>
+          <div class="brand-text">
+            <span class="brand-name">Fluent<span class="brand-accent">IA</span></span>
+            <span class="brand-sub">Inglês &amp; Espanhol de verdade</span>
+          </div>
+        </div>
+        <h1>Destrave seu inglês e espanhol — do zero ao nativo.</h1>
+        <p class="auth-hero-desc">Trilha estruturada em 5 níveis para <strong>🇺🇸 Inglês</strong> e <strong>🇪🇸 Espanhol</strong>, aulas com guia de gramática, conversação por voz com IA (incluindo <strong>🔥 Modo Oddi</strong>), pronúncia e tradução após cada exercício.</p>
+        <div class="auth-features">
+          <div class="auth-feat"><span>🌎</span><div><strong>2 idiomas · 5 níveis cada</strong><span>Inglês e Espanhol do Iniciante ao Nativo</span></div></div>
+          <div class="auth-feat"><span>🔥</span><div><strong>Modo Oddi &amp; 3 tutores</strong><span>Correção real dos vícios de brasileiro</span></div></div>
+          <div class="auth-feat"><span>🎙️</span><div><strong>ELSA Lab + Revisão Anki</strong><span>Fala, IPA e caderno automático de erros</span></div></div>
+        </div>
+      </div>
+
+      <div class="auth-card">
+        <div class="auth-tabs" role="tablist">
+          <button class="auth-tab active" data-auth-tab="login" type="button" role="tab" aria-selected="true">Entrar</button>
+          <button class="auth-tab" data-auth-tab="register" type="button" role="tab" aria-selected="false">Criar conta</button>
+        </div>
+
+        <form id="login-form" class="auth-form">
+          <div>
+            <h2>Bem-vindo de volta</h2>
+            <p class="muted">Entre com seu e-mail e senha para retomar seu progresso.</p>
+          </div>
+          <label class="field-label" for="login-email">E-mail</label>
+          <input id="login-email" class="text-input" type="email" required placeholder="voce@exemplo.com" autocomplete="email" />
+
+          <label class="field-label" for="login-password">Senha</label>
+          <div class="password-field">
+            <input id="login-password" class="text-input" type="password" required placeholder="Sua senha" autocomplete="current-password" />
+            <button class="pass-toggle" data-toggle-pass="login-password" type="button" aria-label="Mostrar senha">👁️</button>
+          </div>
+
+          <div id="login-feedback" class="form-feedback err" hidden></div>
+          <button class="btn btn-primary" id="login-submit" type="submit" style="width:100%;margin-top:6px;">Entrar no FluentIA</button>
+          <button class="btn-link" id="btn-open-otp" type="button">Esqueci minha senha ou entrar com código no e-mail</button>
+        </form>
+
+        <form id="register-form" class="auth-form" hidden>
+          <div>
+            <h2>Crie sua conta grátis</h2>
+            <p class="muted">Seu XP, ofensiva, erros capturados e certificados ficam salvos só na sua conta.</p>
+          </div>
+          <label class="field-label" for="reg-name">Seu nome</label>
+          <input id="reg-name" class="text-input" type="text" required minlength="2" placeholder="Como quer aparecer no certificado" autocomplete="name" />
+
+          <label class="field-label" for="reg-email">E-mail</label>
+          <input id="reg-email" class="text-input" type="email" required placeholder="voce@exemplo.com" autocomplete="email" />
+
+          <label class="field-label" for="reg-password">Senha (mínimo 8 caracteres)</label>
+          <div class="password-field">
+            <input id="reg-password" class="text-input" type="password" required minlength="8" placeholder="Crie uma senha forte" autocomplete="new-password" />
+            <button class="pass-toggle" data-toggle-pass="reg-password" type="button" aria-label="Mostrar senha">👁️</button>
+          </div>
+
+          <label class="field-label" for="reg-confirm">Confirmar senha</label>
+          <input id="reg-confirm" class="text-input" type="password" required minlength="8" placeholder="Repita sua senha" autocomplete="new-password" />
+
+          <div id="register-feedback" class="form-feedback err" hidden></div>
+          <button class="btn btn-primary" id="reg-submit" type="submit" style="width:100%;margin-top:6px;">Criar conta e começar →</button>
+        </form>
+
+        <form id="otp-form" class="auth-form" hidden>
+          <div>
+            <h2>Entrar com código por e-mail</h2>
+            <p class="muted">Receba um código numérico no seu Gmail para entrar na hora — e, se quiser, já defina uma nova senha.</p>
+          </div>
+          <label class="field-label" for="otp-email">Seu e-mail cadastrado</label>
+          <input id="otp-email" class="text-input" type="email" required placeholder="voce@exemplo.com" autocomplete="email" />
+          <button class="btn btn-secondary" id="otp-send-btn" type="button" style="width:100%;margin-top:4px;">Enviar código para meu e-mail</button>
+
+          <div id="otp-step-verify" class="otp-verify-box" hidden>
+            <label class="field-label" for="otp-code">Código recebido no e-mail (6 a 8 dígitos)</label>
+            <input id="otp-code" class="text-input" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="Ex.: 12345678" style="text-align:center;letter-spacing:0.25em;font-weight:700;font-size:1.05rem;" />
+
+            <label class="field-label" for="otp-new-password">Opcional: defina uma nova senha (mín. 8 caracteres)</label>
+            <div class="password-field">
+              <input id="otp-new-password" class="text-input" type="password" minlength="8" autocomplete="new-password" placeholder="Deixe em branco para só entrar" />
+              <button class="pass-toggle" data-toggle-pass="otp-new-password" type="button" aria-label="Mostrar senha">👁️</button>
+            </div>
+
+            <button class="btn btn-primary" id="otp-verify-btn" type="submit" style="width:100%;margin-top:4px;">Confirmar código e entrar →</button>
+          </div>
+
+          <div id="otp-feedback" class="form-feedback err" hidden></div>
+          <button class="btn-link" id="btn-back-login" type="button">← Voltar para e-mail e senha</button>
+        </form>
+
+        <div class="auth-divider"><span>ou teste agora sem cadastro</span></div>
+        <button class="btn btn-secondary" id="btn-guest-mode" type="button" style="width:100%;">🚀 Testar agora sem criar conta (modo local)</button>
+        <p class="muted" style="font-size:0.76rem;text-align:center;margin-top:6px;">No modo local seu progresso fica salvo só neste navegador.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="app-shell" id="app-shell" hidden>
+    <!-- Barra Lateral (Desktop) / Barra Inferior (Mobile) -->
+    <aside class="sidebar" aria-label="Navegação principal">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">F</div>
+        <div class="brand-text">
+          <span class="brand-name">Fluent<span class="brand-accent">IA</span></span>
+          <span class="brand-sub">Inglês &amp; Espanhol</span>
+        </div>
+      </div>
+
+      <div class="lang-switcher sidebar-lang-switcher" role="group" aria-label="Escolher idioma">
+        <button class="lang-btn active" data-switch-lang="en" type="button">🇺🇸 Inglês</button>
+        <button class="lang-btn" data-switch-lang="es" type="button">🇪🇸 Espanhol</button>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-tab="trail" type="button">
+          <span class="nav-icon" aria-hidden="true">🗺️</span>
+          <span class="nav-label">Trilha</span>
+        </button>
+        <button class="nav-item" data-tab="chat" type="button">
+          <span class="nav-icon" aria-hidden="true">💬</span>
+          <span class="nav-label">Conversação IA</span>
+        </button>
+        <button class="nav-item" data-tab="pronunciation" type="button">
+          <span class="nav-icon" aria-hidden="true">🎙️</span>
+          <span class="nav-label">Pronúncia</span>
+        </button>
+        <button class="nav-item" data-tab="review" type="button">
+          <span class="nav-icon" aria-hidden="true">🧠</span>
+          <span class="nav-label">Revisão</span>
+          <span class="nav-badge" id="nav-mistakes-badge" hidden>0</span>
+        </button>
+        <button class="nav-item" data-tab="progress" type="button">
+          <span class="nav-icon" aria-hidden="true">📊</span>
+          <span class="nav-label">Progresso</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-tutor-card" id="sidebar-tutor-card">
+          <span class="st-emoji" id="sidebar-tutor-emoji">🔥</span>
+          <div class="st-info">
+            <strong id="sidebar-tutor-name">Oddi</strong>
+            <span id="sidebar-tutor-mode">Sem Filtro</span>
+          </div>
+          <button class="btn-ghost-sm" id="btn-switch-tutor" type="button">Trocar</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Área Principal -->
+    <div class="main-wrap">
+      <!-- Topbar / HUD -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="lang-switcher topbar-lang-switcher" role="group" aria-label="Idioma">
+            <button class="lang-btn active" data-switch-lang="en" type="button" title="Estudar Inglês">🇺🇸 EN</button>
+            <button class="lang-btn" data-switch-lang="es" type="button" title="Estudar Espanhol">🇪🇸 ES</button>
+          </div>
+          <label class="sr-only" for="top-level-select">Selecionar nível</label>
+          <select id="top-level-select" class="level-select" aria-label="Nível ativo"></select>
+          <button class="tutor-pill oddi-active" id="top-tutor-pill" type="button" title="Alternar tutor / Modo Oddi">
+            <span id="top-tutor-emoji">🔥</span>
+            <span id="top-tutor-label">Oddi</span>
+          </button>
+        </div>
+
+        <div class="topbar-stats">
+          <div class="stat-pill" title="Ofensiva diária">
+            <span>🔥</span>
+            <strong id="hud-streak">1</strong>
+          </div>
+          <div class="stat-pill" title="XP acumulado">
+            <span>⚡</span>
+            <strong id="hud-xp">0 XP</strong>
+          </div>
+          <div class="daily-pill" title="Meta diária de XP">
+            <div class="daily-bar"><div class="daily-bar-fill" id="hud-daily-fill"></div></div>
+            <span id="hud-daily-text">0/50</span>
+          </div>
+          <button class="pill-btn" id="btn-accent-toggle" type="button" title="Alternar sotaque">🇺🇸 US</button>
+          <button class="pill-btn" id="btn-ai-config" type="button" title="Configurar IA e voz">
+            <span class="dot-status" id="ai-status-dot"></span>
+            <span id="ai-status-label">IA &amp; Voz</span>
+          </button>
+          <div class="user-pill" id="hud-user-pill">
+            <span class="user-avatar" id="hud-user-avatar">E</span>
+            <span class="user-name" id="hud-user-name">Estudante</span>
+            <button class="btn-ghost-sm" id="btn-logout" type="button" title="Sair da conta">Sair</button>
+          </div>
+          <button class="icon-btn" id="btn-theme-toggle" type="button" aria-label="Alternar tema claro e escuro">🌙</button>
+        </div>
+      </header>
+
+      <!-- Conteúdo Dinâmico das Views -->
+      <main id="view-root" class="view-root" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <!-- Modal: Player de Lição -->
+  <div id="lesson-modal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-lesson" role="dialog" aria-modal="true" aria-label="Lição interativa">
+      <div id="lesson-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Configurar IA (Gemini opcional) -->
+  <div id="ai-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="ai-modal-title">Motor de IA &amp; Voz do FluentIA</h2>
+          <p class="muted">Funciona 100% grátis no Modo Local ou com upgrade opcional via Google Gemini (incluindo Voz Neural de estúdio).</p>
+        </div>
+        <button class="icon-btn" id="ai-modal-close" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body-pad">
+        <div class="info-banner">
+          <strong>Modo Local Inteligente ativo por padrão:</strong> analisa +50 erros típicos de brasileiros (idade, concordância, auxiliares, falsos cognatos, preposições, incontáveis) e conduz os 8 cenários sem precisar de chave.
+        </div>
+
+        <label class="field-label" for="gemini-key-input">Chave Google Gemini (opcional · nunca enviada ao GitHub/Supabase)</label>
+        <input id="gemini-key-input" class="text-input" type="password" placeholder="AQ... ou AIza..." autocomplete="off" />
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;color:var(--text-muted);cursor:pointer;margin-top:4px;">
+          <input id="gemini-remember-input" type="checkbox" checked />
+          <span>Lembrar chave neste navegador (mantém a Voz Neural ao abrir novas abas; nunca enviada ao servidor)</span>
+        </label>
+
+        <label class="field-label" for="gemini-model-select">Modelo Gemini</label>
+        <select id="gemini-model-select" class="text-input">
+          <option value="gemini-4-hydrogen">gemini-4-hydrogen (Padrão · rápido e equilibrado)</option>
+          <option value="gemini-4-neon">gemini-4-neon (Máxima naturalidade)</option>
+          <option value="gemini-4-carbon">gemini-4-carbon (Máximo raciocínio · pago)</option>
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Ultrarrápido)</option>
+        </select>
+
+        <div id="gemini-test-feedback" class="form-feedback" hidden></div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:6px 0;" />
+        <strong style="font-size:0.95rem;">🎙️ Voz &amp; Pronúncia</strong>
+
+        <label class="field-label" for="voice-engine-select">Modo de voz</label>
+        <select id="voice-engine-select" class="text-input">
+          <option value="browser">⚡ Instantânea — Voz do navegador (0ms · Inglês e Espanhol)</option>
+          <option value="gemini">✨ Voz Natural de Estúdio — Gemini 3.8 (Inglês e Espanhol · requer chave)</option>
+          <option value="kokoro">💻 Voz Offline — Kokoro-82M (só Inglês · roda na CPU, mais lenta)</option>
+        </select>
+
+        <div id="voice-group-browser" class="voice-group">
+          <label class="field-label" for="browser-voice-select">Escolher voz do navegador</label>
+          <div class="voice-row">
+            <select id="browser-voice-select" class="text-input"></select>
+            <button class="btn btn-secondary btn-sm" data-quick-voice-test type="button">▶ Testar</button>
+          </div>
+        </div>
+
+        <div id="voice-group-gemini" class="voice-group" hidden>
+          <label class="field-label" for="gemini-voice-select">Escolher voz Gemini 3.8</label>
+          <div class="voice-row">
+            <select id="gemini-voice-select" class="text-input"></select>
+            <button class="btn btn-secondary btn-sm" data-quick-voice-test type="button">▶ Testar</button>
+          </div>
+        </div>
+
+        <div id="voice-group-kokoro" class="voice-group" hidden>
+          <label class="field-label" for="kokoro-voice-select">Escolher voz Kokoro-82M (só Inglês)</label>
+          <div class="voice-row">
+            <select id="kokoro-voice-select" class="text-input"></select>
+            <button class="btn btn-secondary btn-sm" data-quick-voice-test type="button">▶ Testar</button>
+          </div>
+        </div>
+
+        <div id="voice-active-note" class="info-banner" style="font-size:0.8rem;"></div>
+        <div id="voice-test-feedback" class="form-feedback" hidden></div>
+
+        <div class="modal-actions">
+          <button class="btn btn-secondary" id="btn-clear-gemini" type="button">Voltar ao Modo Local</button>
+          <button class="btn btn-secondary" id="btn-test-gemini" type="button">Testar chave</button>
+          <button class="btn btn-primary" id="btn-save-gemini" type="button">Salvar configuração</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Escolher Tutor -->
+  <div id="tutor-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="tutor-modal-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="tutor-modal-title">Escolha seu Tutor de IA</h2>
+          <p class="muted">A personalidade muda o tom das broncas, elogios e correções em todo o site.</p>
+        </div>
+        <button class="icon-btn" id="tutor-modal-close" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body-pad" id="tutor-modal-grid"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Teste de Nivelamento -->
+  <div id="placement-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="Teste de nivelamento">
+      <div id="placement-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Certificado de Nível -->
+  <div id="cert-modal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-cert" role="dialog" aria-modal="true" aria-label="Certificado">
+      <div id="cert-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Container de Toasts -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js?v=20261221i"></script>
+</body>
+</html>

@@ -1,0 +1,784 @@
+/**
+ * Ponto de entrada principal do FluentIA.
+ * Gerencia navegação, HUD superior, tema, seletor de tutor/Oddi,
+ * modal opcional Gemini e modais globais.
+ */
+
+import { LANGUAGES, getLevels } from './data/curriculum.js?v=20261221i';
+import { TUTORS, getTutor } from './data/tutors.js';
+import {
+  getState,
+  subscribe,
+  setActiveLanguage,
+  updateSettings,
+  updateGeminiConfig,
+  initUserSession,
+  clearSessionState,
+} from './services/storage.js?v=20261221i';
+import {
+  authGetCurrentUser,
+  authLogin,
+  authRegister,
+  authLogout,
+  authSendEmailCode,
+  authVerifyEmailCode,
+  loadCloudProgress,
+  aiTestGeminiKey,
+} from './services/supabaseClient.js?v=20261221i';
+import {
+  escapeHtml,
+  configureSpeechEngine,
+  GEMINI_TTS_VOICES,
+  KOKORO_VOICES,
+  activateKokoroVoice,
+  getKokoroStatus,
+  subscribeVoiceStatus,
+  getRankedVoices,
+  getActiveVoiceSummary,
+  speakText,
+} from './services/speech.js?v=20261221i';
+import { renderTrailView } from './views/trailView.js?v=20261221i';
+import { renderChatView } from './views/chatView.js?v=20261221i';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221i';
+import { renderReviewView } from './views/reviewView.js?v=20261221i';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221i';
+
+let activeTab = 'trail';
+let currentUser = null;
+const viewRoot = document.getElementById('view-root');
+
+function showToast(message, type = 'default') {
+  const container = document.getElementById('toast-container');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = message;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(8px)';
+    el.style.transition = 'all 0.2s ease';
+    setTimeout(() => el.remove(), 220);
+  }, 3000);
+}
+
+function navigate(tab) {
+  activeTab = tab;
+  document.querySelectorAll('.nav-item').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === tab);
+  });
+  renderCurrentView();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function renderCurrentView() {
+  const ctx = { showToast, navigate };
+  if (activeTab === 'trail') renderTrailView(viewRoot, ctx);
+  else if (activeTab === 'chat') renderChatView(viewRoot, ctx);
+  else if (activeTab === 'pronunciation') renderPronunciationView(viewRoot, ctx);
+  else if (activeTab === 'review') renderReviewView(viewRoot, ctx);
+  else if (activeTab === 'progress') renderProgressView(viewRoot, ctx);
+}
+
+function syncHud() {
+  const state = getState();
+  const lang = state.activeLanguage || 'en';
+  const activeTheme = state.theme === 'light' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', activeTheme);
+
+  // Idioma ativo
+  document.querySelectorAll('[data-switch-lang]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.switchLang === lang);
+  });
+
+  // Nível
+  const select = document.getElementById('top-level-select');
+  const levels = getLevels(lang);
+  select.innerHTML = levels
+    .map((l) => `<option value="${l.id}">${l.icon} ${l.name} (${l.cefr})</option>`)
+    .join('');
+  select.value = state.activeLevel;
+
+  // Tutor ativo
+  const tutor = getTutor(state.activeTutor);
+  document.getElementById('top-tutor-emoji').textContent = tutor.emoji;
+  document.getElementById('top-tutor-label').textContent =
+    tutor.id === 'oddi' ? `Oddi · ${state.oddiIntensity === 'leve' ? 'Leve' : 'Sem Filtro'}` : tutor.name;
+  document.getElementById('top-tutor-pill').classList.toggle('oddi-active', tutor.id === 'oddi');
+
+  document.getElementById('sidebar-tutor-emoji').textContent = tutor.emoji;
+  document.getElementById('sidebar-tutor-name').textContent = tutor.name;
+  document.getElementById('sidebar-tutor-mode').textContent =
+    tutor.id === 'oddi' ? (state.oddiIntensity === 'leve' ? 'Modo Leve' : 'Sem Filtro 🔥') : tutor.badge;
+
+  // Estatísticas
+  document.getElementById('hud-streak').textContent = String(state.streak || 1);
+  document.getElementById('hud-xp').textContent = `${state.xp} XP`;
+  const dailyPct = Math.min(100, Math.round((state.dailyXp / Math.max(1, state.dailyGoal)) * 100));
+  document.getElementById('hud-daily-fill').style.width = `${dailyPct}%`;
+  document.getElementById('hud-daily-text').textContent = `${state.dailyXp}/${state.dailyGoal}`;
+
+  // Sotaque (dinâmico por idioma)
+  const accentBtn = document.getElementById('btn-accent-toggle');
+  if (accentBtn) {
+    if (lang === 'es') {
+      accentBtn.textContent = state.accent === 'es-MX' ? '🇲🇽 MX' : '🇪🇸 ES';
+      accentBtn.title = 'Alternar sotaque Espanha (ES) / América Latina (MX)';
+    } else {
+      accentBtn.textContent = state.accent === 'en-GB' ? '🇬🇧 UK' : '🇺🇸 US';
+      accentBtn.title = 'Alternar sotaque Americano (US) / Britânico (UK)';
+    }
+  }
+
+  // Status IA & Voz
+  const hasGemini = Boolean(state.geminiConfig?.apiKey);
+  document.getElementById('ai-status-dot').classList.toggle('online', hasGemini);
+  document.getElementById('ai-status-label').textContent = hasGemini ? 'IA & Voz ✨' : 'IA & Voz';
+
+  // Sincronizar motor de voz
+  configureSpeechEngine({
+    apiKey: state.geminiConfig?.apiKey || '',
+    voiceEngine: state.voiceEngine || 'auto',
+    geminiVoice: state.geminiVoice || 'Sulafat',
+    kokoroVoice: state.kokoroVoice || 'af_heart',
+    browserVoiceName: state.browserVoiceName || '',
+  });
+
+  // Usuário logado
+  const uName = currentUser?.name || state.userName || 'Estudante';
+  const avatarEl = document.getElementById('hud-user-avatar');
+  const nameEl = document.getElementById('hud-user-name');
+  if (avatarEl) avatarEl.textContent = uName.charAt(0).toUpperCase();
+  if (nameEl) nameEl.textContent = uName.split(' ')[0];
+
+  // Tema
+  const themeIcon = activeTheme === 'dark' ? '☀️' : '🌙';
+  const themeBtn = document.getElementById('btn-theme-toggle');
+  const authThemeBtn = document.getElementById('btn-auth-theme-toggle');
+  if (themeBtn) themeBtn.textContent = themeIcon;
+  if (authThemeBtn) authThemeBtn.textContent = themeIcon;
+
+  // Badge de erros abertos do idioma ativo
+  const openMistakes = state.mistakesLog.filter(
+    (m) => !m.resolved && (m.lang || 'en') === lang
+  ).length;
+  const badge = document.getElementById('nav-mistakes-badge');
+  badge.hidden = openMistakes === 0;
+  badge.textContent = String(openMistakes);
+}
+
+// Modal: Selecionar Tutor
+function openTutorModal() {
+  const modal = document.getElementById('tutor-modal');
+  const grid = document.getElementById('tutor-modal-grid');
+  const state = getState();
+
+  grid.innerHTML = `
+    <div class="tutor-grid">
+      ${TUTORS.map(
+        (t) => `
+        <button class="tutor-pick-card ${t.id === 'oddi' ? 'oddi' : ''} ${state.activeTutor === t.id ? 'active' : ''}" data-modal-tutor="${t.id}" type="button">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:1.8rem;">${t.emoji}</span>
+            <span class="tag ${t.id === 'oddi' ? 'tag-red' : ''}">${escapeHtml(t.badge)}</span>
+          </div>
+          <strong style="font-size:1.05rem;">${escapeHtml(t.name)}</strong>
+          <span class="muted" style="font-size:0.82rem;">${escapeHtml(t.description)}</span>
+        </button>`
+      ).join('')}
+    </div>
+    ${
+      state.activeTutor === 'oddi'
+        ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
+            <strong style="font-size:0.86rem;">Intensidade das broncas do Oddi:</strong>
+            <div class="oddi-intensity-toggle">
+              <button class="${state.oddiIntensity === 'leve' ? 'active' : ''}" data-modal-oddi="leve" type="button">😅 Leve (sarcasmo tranquilo)</button>
+              <button class="${state.oddiIntensity !== 'leve' ? 'active' : ''}" data-modal-oddi="raiz" type="button">🔥 Raiz (Sem Filtro)</button>
+            </div>
+          </div>`
+        : ''
+    }
+  `;
+
+  grid.querySelectorAll('[data-modal-tutor]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      updateSettings({ activeTutor: btn.dataset.modalTutor });
+      const chosen = getTutor(btn.dataset.modalTutor);
+      showToast(`Tutor alterado para ${chosen.emoji} ${chosen.name}!`, 'ok');
+      openTutorModal();
+      renderCurrentView();
+    });
+  });
+
+  grid.querySelectorAll('[data-modal-oddi]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      updateSettings({ oddiIntensity: btn.dataset.modalOddi });
+      showToast(
+        btn.dataset.modalOddi === 'raiz' ? '🔥 Oddi Raiz ativado!' : '😅 Oddi Leve ativado!',
+        'ok'
+      );
+      openTutorModal();
+      renderCurrentView();
+    });
+  });
+
+  modal.hidden = false;
+}
+
+function syncVoiceGroupsVisibility() {
+  const mode = document.getElementById('voice-engine-select')?.value || 'browser';
+  const gBrowser = document.getElementById('voice-group-browser');
+  const gGemini = document.getElementById('voice-group-gemini');
+  const gKokoro = document.getElementById('voice-group-kokoro');
+  if (gBrowser) gBrowser.hidden = mode !== 'browser';
+  if (gGemini) gGemini.hidden = mode !== 'gemini';
+  if (gKokoro) gKokoro.hidden = mode !== 'kokoro';
+}
+
+function effectiveModalEngine() {
+  const state = getState();
+  const raw = state.voiceEngine || 'auto';
+  if (raw === 'auto') {
+    return state.geminiConfig?.apiKey ? 'gemini' : 'browser';
+  }
+  return raw;
+}
+
+// Modal: Configurar IA (Gemini) & Voz
+function refreshVoiceNoteFromModal() {
+  const state = getState();
+  syncVoiceGroupsVisibility();
+  configureSpeechEngine({
+    apiKey: document.getElementById('gemini-key-input')?.value.trim() || '',
+    voiceEngine: document.getElementById('voice-engine-select')?.value || 'browser',
+    geminiVoice: document.getElementById('gemini-voice-select')?.value || 'Sulafat',
+    kokoroVoice: document.getElementById('kokoro-voice-select')?.value || 'af_heart',
+    browserVoiceName: document.getElementById('browser-voice-select')?.value || '',
+  });
+  const note = document.getElementById('voice-active-note');
+  if (note) note.textContent = getActiveVoiceSummary(state.accent || 'en-US');
+}
+
+function populateVoiceControls() {
+  const state = getState();
+  const engineSel = document.getElementById('voice-engine-select');
+  const kokSel = document.getElementById('kokoro-voice-select');
+  const gemSel = document.getElementById('gemini-voice-select');
+  const brSel = document.getElementById('browser-voice-select');
+
+  if (engineSel) engineSel.value = effectiveModalEngine();
+  if (kokSel) {
+    kokSel.innerHTML = KOKORO_VOICES.map(
+      (v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.label)}</option>`
+    ).join('');
+    kokSel.value = state.kokoroVoice || 'af_heart';
+  }
+  if (gemSel) {
+    gemSel.innerHTML = GEMINI_TTS_VOICES.map(
+      (v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.label)}</option>`
+    ).join('');
+    gemSel.value = state.geminiVoice || 'Sulafat';
+  }
+  if (brSel) {
+    const ranked = getRankedVoices(state.accent || 'en-US');
+    brSel.innerHTML =
+      `<option value="">Automática (melhor voz disponível)</option>` +
+      ranked
+        .map(
+          (v) => `<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`
+        )
+        .join('');
+    brSel.value = state.browserVoiceName || '';
+  }
+  refreshVoiceNoteFromModal();
+}
+
+function openAiModal() {
+  const modal = document.getElementById('ai-modal');
+  const state = getState();
+  document.getElementById('gemini-key-input').value = state.geminiConfig?.apiKey || '';
+  const rememberEl = document.getElementById('gemini-remember-input');
+  if (rememberEl) rememberEl.checked = state.geminiConfig?.rememberInBrowser !== false;
+  document.getElementById('gemini-model-select').value = state.geminiConfig?.model || 'gemini-4-hydrogen';
+  const fb = document.getElementById('gemini-test-feedback');
+  if (fb) fb.hidden = true;
+  const vfb = document.getElementById('voice-test-feedback');
+  if (vfb) vfb.hidden = true;
+  populateVoiceControls();
+  modal.hidden = false;
+}
+
+function wireGlobalEvents() {
+  document.querySelectorAll('.nav-item').forEach((btn) => {
+    btn.addEventListener('click', () => navigate(btn.dataset.tab));
+  });
+
+  document.getElementById('top-level-select').addEventListener('change', (e) => {
+    updateSettings({ activeLevel: e.target.value });
+    renderCurrentView();
+  });
+
+  document.getElementById('top-tutor-pill').addEventListener('click', openTutorModal);
+  document.getElementById('btn-switch-tutor').addEventListener('click', openTutorModal);
+  document.getElementById('tutor-modal-close').addEventListener('click', () => {
+    document.getElementById('tutor-modal').hidden = true;
+  });
+
+  document.querySelectorAll('[data-switch-lang]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextLang = btn.dataset.switchLang;
+      if (getState().activeLanguage === nextLang) return;
+      setActiveLanguage(nextLang);
+      const langObj = LANGUAGES.find((l) => l.id === nextLang);
+      showToast(`Idioma alterado para ${langObj ? `${langObj.flag} ${langObj.name}` : nextLang}!`, 'ok');
+      renderCurrentView();
+    });
+  });
+
+  document.getElementById('btn-accent-toggle').addEventListener('click', () => {
+    const st = getState();
+    if (st.activeLanguage === 'es') {
+      const next = st.accent === 'es-MX' ? 'es-ES' : 'es-MX';
+      updateSettings({ accent: next });
+      showToast(`Sotaque alterado para ${next === 'es-MX' ? 'América Latina (MX)' : 'Espanha (ES)'}`);
+    } else {
+      const next = st.accent === 'en-GB' ? 'en-US' : 'en-GB';
+      updateSettings({ accent: next });
+      showToast(`Sotaque alterado para ${next === 'en-GB' ? 'Britânico (UK)' : 'Americano (US)'}`);
+    }
+    if (activeTab === 'pronunciation') renderCurrentView();
+  });
+
+  const handleThemeToggle = () => {
+    const next = getState().theme === 'light' ? 'dark' : 'light';
+    updateSettings({ theme: next });
+  };
+  document.getElementById('btn-theme-toggle')?.addEventListener('click', handleThemeToggle);
+  document.getElementById('btn-auth-theme-toggle')?.addEventListener('click', handleThemeToggle);
+
+  document.getElementById('btn-ai-config').addEventListener('click', openAiModal);
+  document.getElementById('ai-modal-close').addEventListener('click', () => {
+    document.getElementById('ai-modal').hidden = true;
+  });
+
+  document.getElementById('btn-clear-gemini').addEventListener('click', () => {
+    updateGeminiConfig({ apiKey: '' });
+    document.getElementById('gemini-key-input').value = '';
+    showToast('Voltamos para o Modo Local Inteligente.');
+    document.getElementById('ai-modal').hidden = true;
+    renderCurrentView();
+  });
+
+  document.addEventListener('fluentia:activate-kokoro', async () => {
+    updateSettings({ voiceEngine: 'kokoro' });
+    showToast('Baixando Voz Offline (Kokoro-82M) em segundo plano...');
+    try {
+      await activateKokoroVoice();
+      showToast('✨ Voz Offline pronta!', 'ok');
+    } catch (err) {
+      showToast(`Não foi possível baixar agora: ${err?.message || 'erro'}`, 'warn');
+    }
+  });
+
+  document.getElementById('btn-save-gemini').addEventListener('click', () => {
+    const apiKey = document.getElementById('gemini-key-input').value.trim();
+    const rememberInBrowser = Boolean(document.getElementById('gemini-remember-input')?.checked);
+    const model = document.getElementById('gemini-model-select').value;
+    let voiceEngine = document.getElementById('voice-engine-select')?.value || 'browser';
+    if (apiKey && voiceEngine === 'kokoro') {
+      voiceEngine = 'gemini';
+    }
+    const kokoroVoice = document.getElementById('kokoro-voice-select')?.value || 'af_heart';
+    const geminiVoice = document.getElementById('gemini-voice-select')?.value || 'Sulafat';
+    const browserVoiceName = document.getElementById('browser-voice-select')?.value || '';
+    updateGeminiConfig({ apiKey, model, rememberInBrowser });
+    updateSettings({ voiceEngine, kokoroVoice, geminiVoice, browserVoiceName });
+    showToast(
+      voiceEngine === 'gemini' && apiKey
+        ? `✨ Gemini (${model}) + Voz Natural de Estúdio ativos!`
+        : voiceEngine === 'kokoro'
+          ? `💻 Voz Offline (${kokoroVoice}) salva!`
+          : '⚡ Voz Instantânea salva!',
+      'ok'
+    );
+    document.getElementById('ai-modal').hidden = true;
+    renderCurrentView();
+  });
+
+  ['gemini-key-input', 'voice-engine-select', 'kokoro-voice-select', 'gemini-voice-select', 'browser-voice-select'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('change', () => {
+      if (id === 'gemini-key-input') {
+        const val = document.getElementById('gemini-key-input')?.value.trim();
+        const eng = document.getElementById('voice-engine-select');
+        if (val && eng && eng.value !== 'gemini') {
+          eng.value = 'gemini';
+        }
+      }
+      refreshVoiceNoteFromModal();
+      if (id !== 'gemini-key-input') {
+        updateSettings({
+          voiceEngine: document.getElementById('voice-engine-select')?.value || 'browser',
+          kokoroVoice: document.getElementById('kokoro-voice-select')?.value || 'af_heart',
+          geminiVoice: document.getElementById('gemini-voice-select')?.value || 'Sulafat',
+          browserVoiceName: document.getElementById('browser-voice-select')?.value || '',
+        });
+      }
+    });
+  });
+  document.getElementById('gemini-key-input')?.addEventListener('input', refreshVoiceNoteFromModal);
+
+  const runQuickVoiceTest = () => {
+    refreshVoiceNoteFromModal();
+    const st = getState();
+    const isEs = (st.activeLanguage || 'en') === 'es';
+    const accent = st.accent || (isEs ? 'es-ES' : 'en-US');
+    const engineChoice = document.getElementById('voice-engine-select')?.value || 'browser';
+    const typedKey = document.getElementById('gemini-key-input')?.value.trim() || '';
+    const vfb = document.getElementById('voice-test-feedback');
+    const samplePhrase = isEs ? '¡Hola! ¿Listo para practicar?' : 'Hi! Ready to practice?';
+
+    if (vfb) {
+      vfb.hidden = false;
+      vfb.className = 'form-feedback';
+      if (engineChoice === 'kokoro' && !isEs) {
+        vfb.textContent = getKokoroStatus().ready
+          ? '⏳ Gerando áudio na Voz Offline (Kokoro-82M)...'
+          : '⏳ Baixando Kokoro-82M pela 1ª vez (~90MB)...';
+      } else if (engineChoice === 'gemini' && typedKey) {
+        vfb.textContent = '⏳ Gerando áudio rápido (Gemini 3.8)...';
+      } else {
+        vfb.textContent = '🔊 Tocando agora...';
+      }
+    }
+
+    speakText(samplePhrase, {
+      accent,
+      rate: 0.98,
+      waitForNeural: true,
+      onStatus: ({ engine, model, voice, error }) => {
+        if (!vfb) return;
+        vfb.hidden = false;
+        if (engine === 'studio') {
+          vfb.className = 'form-feedback ok';
+          vfb.textContent = `✅ Voz de Estúdio Instantânea tocando (0ms · ${voice})!`;
+        } else if (engine === 'kokoro') {
+          vfb.className = 'form-feedback ok';
+          vfb.textContent = `✅ Kokoro-82M (${voice}) tocando!`;
+        } else if (engine === 'gemini') {
+          vfb.className = 'form-feedback ok';
+          vfb.textContent = `✅ Gemini Neural (${model} · ${voice}) tocando!`;
+        } else if (error) {
+          vfb.className = 'form-feedback err';
+          vfb.textContent = `⚠️ Voz neural falhou (${error}) — usando navegador (${voice}).`;
+        } else {
+          vfb.className = 'form-feedback ok';
+          vfb.textContent = `✅ Tocando voz do navegador: ${voice}`;
+        }
+      },
+    });
+  };
+
+  document.querySelectorAll('[data-quick-voice-test]').forEach((btn) => {
+    btn.addEventListener('click', runQuickVoiceTest);
+  });
+
+  document.getElementById('btn-test-gemini').addEventListener('click', async () => {
+    const apiKey = document.getElementById('gemini-key-input').value.trim();
+    const model = document.getElementById('gemini-model-select').value;
+    const fb = document.getElementById('gemini-test-feedback');
+    fb.hidden = false;
+    fb.className = 'form-feedback';
+    fb.textContent = 'Testando conexão com o Google Gemini...';
+    try {
+      const data = await aiTestGeminiKey(apiKey, model);
+      if (!data.ok) throw new Error(data.error || 'Chave inválida.');
+      fb.className = 'form-feedback ok';
+      fb.textContent = data.note
+        ? `✅ ${data.note}`
+        : `✅ Chave válida! Modelo ${data.model} respondeu corretamente.`;
+    } catch (err) {
+      fb.className = 'form-feedback err';
+      fb.textContent = `❌ ${err.message || 'Falha ao testar a chave.'}`;
+    }
+  });
+
+  document.addEventListener('fluentia:open-placement', () => {
+    openPlacementModal({ showToast, onDone: renderCurrentView });
+  });
+
+  // Fechar modais clicando fora
+  ['ai-modal', 'tutor-modal', 'cert-modal'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('click', (e) => {
+      if (e.target.id === id) e.currentTarget.hidden = true;
+    });
+  });
+
+  // Atalho Esc para fechar modais informativos
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      ['ai-modal', 'tutor-modal', 'cert-modal'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el && !el.hidden) el.hidden = true;
+      });
+    }
+  });
+}
+
+function showAuthScreen(tab = 'login') {
+  const boot = document.getElementById('boot-screen');
+  if (boot) boot.hidden = true;
+  document.getElementById('auth-screen').hidden = false;
+  document.getElementById('app-shell').hidden = true;
+  switchAuthTab(tab);
+}
+
+function showAppShell() {
+  const boot = document.getElementById('boot-screen');
+  if (boot) boot.hidden = true;
+  document.getElementById('auth-screen').hidden = true;
+  document.getElementById('app-shell').hidden = false;
+  syncHud();
+  renderCurrentView();
+}
+
+function switchAuthTab(tab) {
+  document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+    const isAct = btn.dataset.authTab === tab;
+    btn.classList.toggle('active', isAct);
+    btn.setAttribute('aria-selected', String(isAct));
+  });
+  document.getElementById('login-form').hidden = tab !== 'login';
+  document.getElementById('register-form').hidden = tab !== 'register';
+  const otpForm = document.getElementById('otp-form');
+  if (otpForm) otpForm.hidden = true;
+  document.getElementById('login-feedback').hidden = true;
+  document.getElementById('register-feedback').hidden = true;
+  const otpFb = document.getElementById('otp-feedback');
+  if (otpFb) otpFb.hidden = true;
+}
+
+async function enterAuthenticatedSession(user) {
+  currentUser = user;
+  const serverState = await loadCloudProgress(user?.id);
+  initUserSession(user, serverState);
+  showAppShell();
+}
+
+function wireAuthEvents() {
+  document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchAuthTab(btn.dataset.authTab));
+  });
+
+  document.querySelectorAll('[data-toggle-pass]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const input = document.getElementById(btn.dataset.togglePass);
+      if (!input) return;
+      input.type = input.type === 'password' ? 'text' : 'password';
+      btn.textContent = input.type === 'password' ? '👁️' : '🙈';
+    });
+  });
+
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('login-email').value.trim();
+    const password = document.getElementById('login-password').value;
+    const fb = document.getElementById('login-feedback');
+    const btn = document.getElementById('login-submit');
+    fb.hidden = true;
+    btn.disabled = true;
+    btn.textContent = 'Entrando...';
+
+    try {
+      const data = await authLogin(email, password);
+      await enterAuthenticatedSession(data.user);
+      showToast(`Bem-vindo de volta, ${data.user.name.split(' ')[0]}!`, 'ok');
+    } catch (err) {
+      fb.hidden = false;
+      fb.textContent = err.message || 'Erro ao conectar.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Entrar no FluentIA';
+    }
+  });
+
+  document.getElementById('register-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = document.getElementById('reg-name').value.trim();
+    const email = document.getElementById('reg-email').value.trim();
+    const password = document.getElementById('reg-password').value;
+    const confirm = document.getElementById('reg-confirm').value;
+    const fb = document.getElementById('register-feedback');
+    const btn = document.getElementById('reg-submit');
+    fb.hidden = true;
+
+    if (password !== confirm) {
+      fb.hidden = false;
+      fb.textContent = 'As senhas não conferem. Digite exatamente a mesma senha.';
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Criando conta...';
+    try {
+      const data = await authRegister(name, email, password);
+      if (data.needsEmailConfirm) {
+        fb.hidden = false;
+        fb.className = 'form-feedback ok';
+        fb.textContent = 'Conta criada! Confira seu e-mail para confirmar o cadastro e depois faça login.';
+        return;
+      }
+      fb.className = 'form-feedback err';
+      await enterAuthenticatedSession(data.user);
+      showToast(`Conta criada! Bora evoluir, ${data.user.name.split(' ')[0]}!`, 'ok');
+    } catch (err) {
+      fb.hidden = false;
+      fb.className = 'form-feedback err';
+      fb.textContent = err.message || 'Erro ao conectar.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Criar conta e começar →';
+    }
+  });
+
+  document.getElementById('btn-open-otp')?.addEventListener('click', () => {
+    document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+      btn.classList.remove('active');
+      btn.setAttribute('aria-selected', 'false');
+    });
+    document.getElementById('login-form').hidden = true;
+    document.getElementById('register-form').hidden = true;
+    document.getElementById('otp-form').hidden = false;
+    const loginEmail = document.getElementById('login-email').value.trim();
+    if (loginEmail) document.getElementById('otp-email').value = loginEmail;
+    document.getElementById('otp-step-verify').hidden = true;
+    document.getElementById('otp-feedback').hidden = true;
+    document.getElementById('otp-code').value = '';
+    document.getElementById('otp-new-password').value = '';
+  });
+
+  document.getElementById('btn-back-login')?.addEventListener('click', () => {
+    switchAuthTab('login');
+  });
+
+  document.getElementById('otp-send-btn')?.addEventListener('click', async () => {
+    const emailInput = document.getElementById('otp-email');
+    const email = emailInput.value.trim();
+    const fb = document.getElementById('otp-feedback');
+    const btn = document.getElementById('otp-send-btn');
+    fb.hidden = true;
+
+    if (!email || !emailInput.checkValidity()) {
+      fb.hidden = false;
+      fb.className = 'form-feedback err';
+      fb.textContent = 'Informe um endereço de e-mail válido.';
+      emailInput.focus();
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Enviando código...';
+    try {
+      await authSendEmailCode(email);
+      document.getElementById('otp-step-verify').hidden = false;
+      fb.hidden = false;
+      fb.className = 'form-feedback ok';
+      fb.textContent = `Código enviado para ${email}! Confira sua caixa de entrada ou spam e digite os dígitos abaixo.`;
+      document.getElementById('otp-code').focus();
+    } catch (err) {
+      fb.hidden = false;
+      fb.className = 'form-feedback err';
+      fb.textContent = err.message || 'Não foi possível enviar o código.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Reenviar código para meu e-mail';
+    }
+  });
+
+  document.getElementById('otp-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('otp-email').value.trim();
+    const code = document.getElementById('otp-code').value.replace(/\D/g, '');
+    const newPassword = document.getElementById('otp-new-password').value;
+    const fb = document.getElementById('otp-feedback');
+    const btn = document.getElementById('otp-verify-btn');
+    fb.hidden = true;
+
+    if (code.length < 6 || code.length > 8) {
+      fb.hidden = false;
+      fb.className = 'form-feedback err';
+      fb.textContent = 'Digite os 6 a 8 dígitos do código recebido no e-mail.';
+      document.getElementById('otp-code').focus();
+      return;
+    }
+    if (newPassword.trim().length > 0 && newPassword.trim().length < 8) {
+      fb.hidden = false;
+      fb.className = 'form-feedback err';
+      fb.textContent = 'A nova senha precisa ter pelo menos 8 caracteres.';
+      document.getElementById('otp-new-password').focus();
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Verificando...';
+    try {
+      const data = await authVerifyEmailCode(email, code, newPassword);
+      await enterAuthenticatedSession(data.user);
+      showToast(
+        data.passwordUpdated
+          ? 'Senha atualizada e login realizado!'
+          : 'Login realizado com código!',
+        'ok'
+      );
+    } catch (err) {
+      fb.hidden = false;
+      fb.className = 'form-feedback err';
+      fb.textContent = err.message || 'Código inválido ou expirado.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Confirmar código e entrar →';
+    }
+  });
+
+  document.getElementById('btn-guest-mode')?.addEventListener('click', () => {
+    const guestUser = { id: 'guest_local', name: 'Visitante', email: '', isGuest: true };
+    currentUser = guestUser;
+    initUserSession(guestUser, null);
+    showAppShell();
+    showToast('Modo visitante ativado! Progresso salvo neste navegador.', 'ok');
+  });
+
+  document.getElementById('btn-logout').addEventListener('click', async () => {
+    await authLogout();
+    currentUser = null;
+    clearSessionState();
+    document.getElementById('login-password').value = '';
+    showAuthScreen('login');
+    showToast('Você saiu da sua conta.');
+  });
+}
+
+async function bootstrap() {
+  subscribe(syncHud);
+  subscribeVoiceStatus(() => {
+    const modal = document.getElementById('ai-modal');
+    if (modal && !modal.hidden) {
+      const note = document.getElementById('voice-active-note');
+      if (note) note.textContent = getActiveVoiceSummary(getState().accent || 'en-US');
+    }
+  });
+  syncHud();
+  wireGlobalEvents();
+  wireAuthEvents();
+
+  try {
+    const { user } = await authGetCurrentUser();
+    if (user) {
+      await enterAuthenticatedSession(user);
+      return;
+    }
+  } catch {
+    // continua para tela de login
+  }
+  showAuthScreen('login');
+}
+
+bootstrap();
