@@ -1,16 +1,30 @@
 /**
- * Service Worker leve do FluentIA:
- * - HTML / JS / CSS: network-first (novos deploys chegam sempre na hora!)
- * - /audio/*.mp3: cache-first (áudio neural 0ms mesmo offline!)
+ * Service Worker do FluentIA (Modo Offline completo):
+ * - App shell pré-cacheados na instalação (abre mesmo sem internet!)
+ * - Navegação HTML com fallback offline para ./index.html
+ * - /audio/*.mp3: cache-first (áudio neural 0ms offline!)
+ * - Demais HTML / JS / CSS: network-first com fallback para cache
  */
 
-const CACHE_NAME = 'fluentia-cache-v20261221l';
+const CACHE_NAME = 'fluentia-cache-v20261221m';
 const AUDIO_CACHE = 'fluentia-audio-v1';
+
+const APP_SHELL = [
+  './',
+  './index.html',
+  './styles.css?v=20261221m',
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png',
+  './js/app.js?v=20261221m',
+];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './manifest.json']).catch(() => {}))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(APP_SHELL.map((u) => cache.add(u).catch(() => {})))
+    )
   );
 });
 
@@ -39,15 +53,38 @@ self.addEventListener('fetch', (event) => {
       caches.open(AUDIO_CACHE).then(async (cache) => {
         const hit = await cache.match(req);
         if (hit) return hit;
-        const fresh = await fetch(req);
-        if (fresh && fresh.ok) cache.put(req, fresh.clone());
-        return fresh;
+        try {
+          const fresh = await fetch(req);
+          if (fresh && fresh.ok) cache.put(req, fresh.clone());
+          return fresh;
+        } catch {
+          return new Response('', { status: 503, statusText: 'Offline' });
+        }
       })
     );
     return;
   }
 
-  // HTML, JS, CSS e manifest: network-first
+  // Navegação HTML: network-first com fallback garantido para ./index.html
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(async () => {
+          const hit = await caches.match('./index.html');
+          return hit || caches.match('./');
+        })
+    );
+    return;
+  }
+
+  // JS, CSS, manifest e ícones: network-first com fallback para cache
   event.respondWith(
     fetch(req)
       .then((res) => {

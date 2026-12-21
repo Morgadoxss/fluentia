@@ -4,10 +4,11 @@
  * (normal e devagar), mapa de calor palavra por palavra e avaliação 0-100%.
  */
 
-import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261221l';
-import { getLevelMeta } from '../data/curriculum.js?v=20261221l';
+import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261221m';
+import { getLevelMeta } from '../data/curriculum.js?v=20261221m';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
-import { getState, recordPronunciationScore } from '../services/storage.js?v=20261221l';
+import { getState, recordPronunciationScore } from '../services/storage.js?v=20261221m';
+import { aiPronunciationCoach, buildLocalPronunciationTips } from '../services/supabaseClient.js?v=20261221m';
 import {
   escapeHtml,
   scorePronunciation,
@@ -16,7 +17,7 @@ import {
   startListening,
   startVoiceRecorder,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221l';
+} from '../services/speech.js?v=20261221m';
 
 let activeLang = 'en';
 let activeCategory = 'all';
@@ -26,6 +27,7 @@ let typedTest = '';
 let stopRec = null;
 let activeMediaRec = null;
 let recordedAudioUrl = null;
+let aiCoachState = null;
 
 function accentLabelFor(accent) {
   if (accent === 'es-MX') return 'América Latina (MX)';
@@ -190,6 +192,19 @@ export function renderPronunciationView(root, { showToast }) {
                 <strong>${tutor.emoji} ${escapeHtml(tutor.name)}:</strong> ${escapeHtml(lastEval.tutorComment)}
               </div>
 
+              <div class="phonetic-coach-box">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                  <strong>🧠 Coach Fonético em Tempo Real</strong>
+                  <button class="btn btn-secondary btn-sm" id="btn-pron-ai-coach" type="button">🤖 Dica detalhada da IA</button>
+                </div>
+                <ul class="coach-tips-list">
+                  ${(aiCoachState?.tips || buildLocalPronunciationTips(drill.phrase, lastEval.words || [], lang))
+                    .map((t) => `<li>${escapeHtml(t)}</li>`)
+                    .join('')}
+                </ul>
+                ${aiCoachState?.summary ? `<p class="muted" style="font-size:0.82rem;margin-top:6px;"><em>${escapeHtml(aiCoachState.summary)} (${aiCoachState.engine === 'gemini' ? 'Gemini IA' : 'Coach Local'})</em></p>` : ''}
+              </div>
+
               <div class="translation-reveal">
                 <span class="translation-reveal-label">🇧🇷 Tradução da frase</span>
                 <div class="translation-reveal-pt">${escapeHtml(drill.translationPt)}</div>
@@ -257,10 +272,36 @@ export function renderPronunciationView(root, { showToast }) {
           ? pickTutorReaction(st.activeTutor, 'pronunciationMid', st.oddiIntensity, result.overallScore)
           : pickTutorReaction(st.activeTutor, 'pronunciationBad', st.oddiIntensity, result.overallScore);
     lastEval = { ...result, tutorComment };
+    aiCoachState = null;
     recordPronunciationScore(drill.id, result.overallScore);
     showToast(`+${result.overallScore >= 80 ? 15 : 8} XP · Pronúncia ${result.overallScore}%`, 'ok');
     renderPronunciationView(root, { showToast });
   };
+
+  root.querySelector('#btn-pron-ai-coach')?.addEventListener('click', async (e) => {
+    if (!lastEval) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = 'Analisando...';
+    try {
+      const coach = await aiPronunciationCoach(
+        {
+          phrase: drill.phrase,
+          spoken: typedTest,
+          score: lastEval.overallScore,
+          wordResults: lastEval.words || [],
+          lang,
+        },
+        getState().geminiConfig
+      );
+      aiCoachState = coach;
+      showToast('Feedback fonético pronto!', 'ok');
+      renderPronunciationView(root, { showToast });
+    } catch {
+      btn.disabled = false;
+      btn.textContent = '🤖 Dica detalhada da IA';
+    }
+  });
 
   root.querySelector('#pron-manual-form')?.addEventListener('submit', (e) => {
     e.preventDefault();

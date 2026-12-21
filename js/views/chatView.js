@@ -3,24 +3,18 @@
  * sugestão nativa, microfone e tradução sob demanda).
  */
 
-import { getScenarios } from '../data/scenarios.js?v=20261221l';
+import { getScenarios } from '../data/scenarios.js?v=20261221m';
 import { TUTORS, getTutor } from '../data/tutors.js';
-import { getLevelMeta } from '../data/curriculum.js?v=20261221l';
-import {
-  getState,
-  updateSettings,
-  appendChatTurn,
-  clearScenarioChat,
-  logMistake,
-} from '../services/storage.js?v=20261221l';
+import { getLevelMeta } from '../data/curriculum.js?v=20261221m';
+import { getState, updateSettings, appendChatTurn, clearScenarioChat, logMistake, saveCustomScenario, deleteCustomScenario } from '../services/storage.js?v=20261221m';
 import {
   escapeHtml,
   speakText,
   stopSpeaking,
   startListening,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221l';
-import { aiChatTurn } from '../services/supabaseClient.js?v=20261221l';
+} from '../services/speech.js?v=20261221m';
+import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261221m';
 
 let activeScenarioId = 'cafe';
 let openTranslations = new Set();
@@ -29,6 +23,7 @@ let activeRecorder = null;
 let lastSuggestions = null;
 let callMode = false;
 let callListenTimer = null;
+let showCustomForm = false;
 
 function stopCallMode() {
   callMode = false;
@@ -95,15 +90,22 @@ function scheduleAutoListen(root, showToast) {
   }, 350);
 }
 
+function getAllScenariosForLang(lang = 'en') {
+  const custom = (getState().customScenarios || [])
+    .filter((s) => (s.lang || 'en') === lang)
+    .map((s) => ({ ...s, description: s.settingPt || s.description || 'Cenário criado por você' }));
+  return [...custom, ...getScenarios(lang)];
+}
+
 function getScenario(id, lang = 'en') {
-  const list = getScenarios(lang);
+  const list = getAllScenariosForLang(lang);
   return list.find((s) => s.id === id) || list[0];
 }
 
 export function renderChatView(root, { showToast }) {
   const state = getState();
   const lang = state.activeLanguage || 'en';
-  const scenarios = getScenarios(lang);
+  const scenarios = getAllScenariosForLang(lang);
   const scenario = getScenario(activeScenarioId, lang);
   activeScenarioId = scenario.id;
   const tutor = getTutor(state.activeTutor);
@@ -163,17 +165,34 @@ export function renderChatView(root, { showToast }) {
         </div>
 
         <div class="scenario-list" aria-label="Cenários de conversação">
+          <button class="btn btn-primary btn-sm" id="btn-toggle-custom-sc" type="button" style="width:100%;margin-bottom:6px;">
+            ${showCustomForm ? '✕ Fechar criador' : '✨ Criar Cenário Livre (IA)'}
+          </button>
+          ${
+            showCustomForm
+              ? `<form id="custom-scenario-form" class="card" style="padding:12px;display:flex;flex-direction:column;gap:8px;margin-bottom:8px;">
+                  <strong style="font-size:0.84rem;">Novo cenário personalizado</strong>
+                  <input id="cs-topic" class="text-input" type="text" placeholder="Tema (ex.: Negociar salário remoto)" required />
+                  <input id="cs-role" class="text-input" type="text" placeholder="Papel da IA (ex.: Recrutador exigente)" />
+                  <input id="cs-goal" class="text-input" type="text" placeholder="Seu objetivo (ex.: Defender pretensão salarial)" />
+                  <button class="btn btn-primary btn-sm" id="cs-submit" type="submit">Gerar cenário →</button>
+                </form>`
+              : ''
+          }
           ${scenarios.map((sc) => {
             const scLvl = getLevelMeta(sc.level, lang);
             return `
-              <button class="scenario-item ${sc.id === scenario.id ? 'active' : ''}" data-scenario="${sc.id}" type="button">
-                <span class="sc-icon">${sc.icon}</span>
-                <div>
-                  <strong>${escapeHtml(sc.title)}</strong>
-                  <span>${escapeHtml(sc.description)}</span>
-                  <span class="tag" style="margin-top:5px;font-size:0.68rem;">${scLvl.icon} ${scLvl.name}</span>
-                </div>
-              </button>
+              <div class="scenario-item-wrap">
+                <button class="scenario-item ${sc.id === scenario.id ? 'active' : ''}" data-scenario="${sc.id}" type="button">
+                  <span class="sc-icon">${sc.icon}</span>
+                  <div>
+                    <strong>${escapeHtml(sc.title)}</strong>
+                    <span>${escapeHtml(sc.description)}</span>
+                    <span class="tag ${sc.isCustom ? 'tag-green' : ''}" style="margin-top:5px;font-size:0.68rem;">${sc.isCustom ? '✨ Personalizado' : `${scLvl.icon} ${scLvl.name}`}</span>
+                  </div>
+                </button>
+                ${sc.isCustom ? `<button class="btn-ghost-sm sc-del-btn" data-del-scenario="${sc.id}" type="button" title="Remover cenário">🗑️</button>` : ''}
+              </div>
             `;
           }).join('')}
         </div>
@@ -275,6 +294,52 @@ export function renderChatView(root, { showToast }) {
   root.querySelectorAll('[data-oddi-int]').forEach((btn) => {
     btn.addEventListener('click', () => {
       updateSettings({ oddiIntensity: btn.dataset.oddiInt });
+      renderChatView(root, { showToast });
+    });
+  });
+
+  root.querySelector('#btn-toggle-custom-sc')?.addEventListener('click', () => {
+    showCustomForm = !showCustomForm;
+    renderChatView(root, { showToast });
+  });
+
+  root.querySelector('#custom-scenario-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const submitBtn = root.querySelector('#cs-submit');
+    const topic = root.querySelector('#cs-topic')?.value || '';
+    const aiRole = root.querySelector('#cs-role')?.value || '';
+    const goal = root.querySelector('#cs-goal')?.value || '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Gerando...';
+    }
+    try {
+      const created = await aiGenerateCustomScenario(
+        { topic, aiRole, goal, level: getState().activeLevel, lang: getState().activeLanguage || 'en' },
+        getState().geminiConfig
+      );
+      saveCustomScenario(created);
+      activeScenarioId = created.id;
+      showCustomForm = false;
+      lastSuggestions = null;
+      showToast(`✨ Cenário "${created.title}" criado!`, 'ok');
+      renderChatView(root, { showToast });
+    } catch (err) {
+      showToast(err.message || 'Erro ao gerar cenário.', 'warn');
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Gerar cenário →';
+      }
+    }
+  });
+
+  root.querySelectorAll('[data-del-scenario]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const delId = btn.dataset.delScenario;
+      deleteCustomScenario(delId);
+      if (activeScenarioId === delId) activeScenarioId = 'cafe';
+      showToast('Cenário removido.');
       renderChatView(root, { showToast });
     });
   });

@@ -4,7 +4,7 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261221l';
+import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261221m';
 import { TUTORS, getTutor } from './data/tutors.js';
 import {
   getState,
@@ -15,7 +15,7 @@ import {
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js?v=20261221l';
+} from './services/storage.js?v=20261221m';
 import {
   authGetCurrentUser,
   authLogin,
@@ -25,7 +25,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221l';
+} from './services/supabaseClient.js?v=20261221m';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -37,12 +37,16 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221l';
-import { renderTrailView } from './views/trailView.js?v=20261221l';
-import { renderChatView } from './views/chatView.js?v=20261221l';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221l';
-import { renderReviewView } from './views/reviewView.js?v=20261221l';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221l';
+} from './services/speech.js?v=20261221m';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221m';
+import { renderChatView } from './views/chatView.js?v=20261221m';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221m';
+import { renderReviewView } from './views/reviewView.js?v=20261221m';
+import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221m';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221m';
+import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221m';
+import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221m';
+import { setBuddyPartner } from './services/storage.js?v=20261221m';
 
 let activeTab = 'trail';
 let currentUser = null;
@@ -62,8 +66,11 @@ function showToast(message, type = 'default') {
   }, 3000);
 }
 
-function navigate(tab) {
+function navigate(tab, opts = {}) {
   activeTab = tab;
+  if (tab === 'social' && opts?.subtab) {
+    setCommunitySubtab(opts.subtab);
+  }
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tab);
   });
@@ -77,6 +84,7 @@ function renderCurrentView() {
   else if (activeTab === 'chat') renderChatView(viewRoot, ctx);
   else if (activeTab === 'pronunciation') renderPronunciationView(viewRoot, ctx);
   else if (activeTab === 'review') renderReviewView(viewRoot, ctx);
+  else if (activeTab === 'social') renderCommunityView(viewRoot, ctx);
   else if (activeTab === 'progress') renderProgressView(viewRoot, ctx);
 }
 
@@ -114,6 +122,8 @@ function syncHud() {
   // Estatísticas
   document.getElementById('hud-streak').textContent = String(state.streak || 1);
   document.getElementById('hud-xp').textContent = `${state.xp} XP`;
+  const boostPill = document.getElementById('hud-boost-pill');
+  if (boostPill) boostPill.hidden = !(Date.now() < (state.xpBoostUntil || 0));
   const dailyPct = Math.min(100, Math.round((state.dailyXp / Math.max(1, state.dailyGoal)) * 100));
   document.getElementById('hud-daily-fill').style.width = `${dailyPct}%`;
   document.getElementById('hud-daily-text').textContent = `${state.dailyXp}/${state.dailyGoal}`;
@@ -636,7 +646,7 @@ function openOnboardingModal() {
             <button class="onboard-choice active" id="ob-start-placement" type="button">
               <span class="ob-emoji">🧭</span>
               <strong>Teste de Nivelamento</strong>
-              <span class="muted">5 perguntas · ~1 min</span>
+              <span class="muted">12 perguntas com áudio · ~3 min</span>
             </button>
             <button class="onboard-choice" id="ob-start-zero" type="button">
               <span class="ob-emoji">🌱</span>
@@ -677,6 +687,24 @@ function showAppShell() {
   renderCurrentView();
   if (!getState().onboardingDone) {
     openOnboardingModal();
+  }
+  syncLeaderboardEntry(getState()).catch(() => {});
+  const params = new URLSearchParams(window.location.search);
+  const buddyInvite = params.get('buddy');
+  if (buddyInvite && /^FLU-[A-Z0-9]{4,10}$/i.test(buddyInvite.trim())) {
+    const cleanCode = buddyInvite.trim().toUpperCase();
+    if (cleanCode !== getState().buddyCode) {
+      lookupBuddyByCode(cleanCode, getState())
+        .then((partner) => {
+          setBuddyPartner(partner);
+          syncBuddyProfile(getState()).catch(() => {});
+          showToast(`🤝 Dupla conectada com ${partner.name}!`, 'ok');
+          params.delete('buddy');
+          const nextQs = params.toString();
+          window.history.replaceState({}, '', `${window.location.pathname}${nextQs ? `?${nextQs}` : ''}`);
+        })
+        .catch(() => {});
+    }
   }
 }
 
@@ -900,6 +928,18 @@ async function bootstrap() {
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
+  const updateOfflineBanner = (online) => {
+    const el = document.getElementById('offline-banner');
+    if (el) el.hidden = online;
+  };
+  updateOfflineBanner(isOnline());
+  subscribeOnlineStatus(updateOfflineBanner);
+  document.addEventListener('fluentia:open-practice', (e) => {
+    const lesson = e?.detail?.lesson;
+    if (lesson) {
+      openLessonPlayer(lesson, { showToast, onFinish: () => renderCurrentView() });
+    }
+  });
   subscribe(syncHud);
   subscribeVoiceStatus(() => {
     const modal = document.getElementById('ai-modal');

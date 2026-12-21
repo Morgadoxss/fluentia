@@ -1,17 +1,26 @@
 /**
  * View: Revisão Inteligente (estilo Busuu + Anki)
- * 3 sub-abas: Flashcards 3D com repetição espaçada, Erros Capturados e Banco de Vocabulário.
+ * 3 sub-abas: Flashcards 3D com repetição espaçada, Erros Capturados (com Diagnóstico & Treino Cirúrgico)
+ * e Dicionário Interativo (busca em todo o currículo + salvar no Anki).
  */
 
-import { getLevelMeta } from '../data/curriculum.js?v=20261221l';
-import { getState, reviewCard, resolveMistake } from '../services/storage.js?v=20261221l';
-import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261221l';
+import {
+  getLevels,
+  getLevelMeta,
+  getAllVocabItems,
+  classifyMistakeCategory,
+  buildWeaknessDrillLesson,
+} from '../data/curriculum.js?v=20261221m';
+import { getState, reviewCard, resolveMistake, addVocabToDeck } from '../services/storage.js?v=20261221m';
+import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261221m';
 
 let activeSubtab = 'flashcards';
 let cardIndex = 0;
 let flipped = false;
 let practicingMistakeId = null;
 let fcKeyHandler = null;
+let dictQuery = '';
+let dictLevel = 'all';
 
 function detachFcKeyHandler() {
   if (fcKeyHandler) {
@@ -36,19 +45,19 @@ export function renderReviewView(root, { showToast }) {
   root.innerHTML = `
     <div class="page-header">
       <div>
-        <h1>Revisão Inteligente (${langFlag} ${langLabel})</h1>
-        <p>Fixe vocabulário com repetição espaçada e elimine para sempre os erros capturados nas suas lições e na Conversação com IA.</p>
+        <h1>Revisão Inteligente &amp; Dicionário (${langFlag} ${langLabel})</h1>
+        <p>Fixe vocabulário com repetição espaçada, ataque seus erros frequentes com treino cirúrgico e pesquise em todo o curso.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <span class="tag tag-green">📚 ${deck.length} palavras no deck</span>
-        <span class="tag ${openMistakes.length ? 'tag-red' : 'tag-green'}">🛠️ ${openMistakes.length} erro(s) para revisar</span>
+        <span class="tag tag-green">📚 ${deck.length} no deck</span>
+        <span class="tag ${openMistakes.length ? 'tag-red' : 'tag-green'}">🛠️ ${openMistakes.length} erro(s) abertos</span>
       </div>
     </div>
 
     <div class="subtabs">
       <button class="subtab-btn ${activeSubtab === 'flashcards' ? 'active' : ''}" data-subtab="flashcards" type="button">🃏 Flashcards (${deck.length})</button>
-      <button class="subtab-btn ${activeSubtab === 'mistakes' ? 'active' : ''}" data-subtab="mistakes" type="button">🛠️ Erros Capturados (${openMistakes.length})</button>
-      <button class="subtab-btn ${activeSubtab === 'vocab' ? 'active' : ''}" data-subtab="vocab" type="button">📖 Banco de Vocabulário</button>
+      <button class="subtab-btn ${activeSubtab === 'mistakes' ? 'active' : ''}" data-subtab="mistakes" type="button">🛠️ Erros &amp; Diagnóstico (${openMistakes.length})</button>
+      <button class="subtab-btn ${activeSubtab === 'vocab' ? 'active' : ''}" data-subtab="vocab" type="button">📖 Dicionário Interativo</button>
     </div>
 
     <div id="review-subtab-content"></div>
@@ -67,7 +76,7 @@ export function renderReviewView(root, { showToast }) {
   if (activeSubtab === 'flashcards') {
     if (!currentCard) {
       detachFcKeyHandler();
-      container.innerHTML = `<div class="card"><p class="muted">Seu deck está vazio. Salve palavras dentro das lições para revisar aqui!</p></div>`;
+      container.innerHTML = `<div class="card"><p class="muted">Seu deck está vazio. Salve palavras dentro das lições ou pelo Dicionário Interativo!</p></div>`;
       return;
     }
     prefetchSpeech(currentCard.example || currentCard.term, { accent: state.accent });
@@ -125,7 +134,7 @@ export function renderReviewView(root, { showToast }) {
         reviewCard(currentCard.id, btn.dataset.rate);
         cardIndex = (safeIdx + 1) % Math.max(1, getState().reviewDeck.length);
         flipped = false;
-        showToast(`Revisão registrada!`, 'ok');
+        showToast('Revisão registrada!', 'ok');
         renderReviewView(root, { showToast });
       });
     });
@@ -161,21 +170,60 @@ export function renderReviewView(root, { showToast }) {
         <div class="card" style="text-align:center;padding:40px 24px;">
           <div style="font-size:2.6rem;">✨</div>
           <h3 style="margin-top:8px;">Caderno de erros zerado!</h3>
-          <p class="muted" style="margin-top:6px;">Quando você errar algum exercício na Trilha ou alguma frase na Conversação com IA, o erro vem parar automaticamente aqui para você dominar.</p>
+          <p class="muted" style="margin-top:6px;">Quando você errar algum exercício na Trilha ou alguma frase na Conversação com IA, o erro vem parar automaticamente aqui para o Diagnóstico e Treino Cirúrgico.</p>
         </div>
       `;
       return;
     }
 
+    const catCounts = new Map();
+    for (const m of openMistakes) {
+      const cat = classifyMistakeCategory(m);
+      catCounts.set(cat, (catCounts.get(cat) || 0) + (m.count || 1));
+    }
+    const sortedCats = Array.from(catCounts.entries()).sort((a, b) => b[1] - a[1]);
+    const maxCat = sortedCats[0]?.[1] || 1;
+
     container.innerHTML = `
+      ${
+        openMistakes.length
+          ? `<section class="card" style="margin-bottom:16px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                <div>
+                  <h3>🎯 Diagnóstico dos Seus Erros Frequentes</h3>
+                  <p class="muted" style="font-size:0.84rem;">Categorias que mais precisam de reforço agora:</p>
+                </div>
+                <button class="btn btn-primary btn-sm" id="btn-weakness-drill" type="button">🎯 Treino Cirúrgico (+60 XP)</button>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                ${sortedCats
+                  .map(
+                    ([cat, cnt]) => `
+                    <div>
+                      <div style="display:flex;justify-content:space-between;font-size:0.82rem;font-weight:700;">
+                        <span>${escapeHtml(cat)}</span><span>${cnt} ocorrência(s)</span>
+                      </div>
+                      <div class="skill-bar-track"><div class="skill-bar-fill" style="width:${Math.round((cnt / maxCat) * 100)}%;background:var(--accent-oddi);"></div></div>
+                    </div>`
+                  )
+                  .join('')}
+              </div>
+            </section>`
+          : ''
+      }
+
       <div style="display:flex;flex-direction:column;gap:12px;">
         ${[...openMistakes, ...resolvedMistakes]
           .map((m) => {
             const isPracticing = practicingMistakeId === m.id;
+            const cat = classifyMistakeCategory(m);
             return `
               <article class="mistake-item ${m.resolved ? 'resolved' : ''}">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <span class="tag ${m.resolved ? 'tag-green' : 'tag-red'}">${m.resolved ? '✅ Dominado' : `❌ Revisar (${m.count || 1}x)`}</span>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <span class="tag ${m.resolved ? 'tag-green' : 'tag-red'}">${m.resolved ? '✅ Dominado' : `❌ Revisar (${m.count || 1}x)`}</span>
+                    <span class="tag tag-blue">${escapeHtml(cat)}</span>
+                  </div>
                   <span class="muted" style="font-size:0.76rem;">Origem: ${escapeHtml(m.source)}</span>
                 </div>
                 <div>
@@ -206,6 +254,12 @@ export function renderReviewView(root, { showToast }) {
       </div>
     `;
 
+    container.querySelector('#btn-weakness-drill')?.addEventListener('click', () => {
+      const drill = buildWeaknessDrillLesson(getState().mistakesLog, lang);
+      if (drill) {
+        document.dispatchEvent(new CustomEvent('fluentia:open-practice', { detail: { lesson: drill } }));
+      }
+    });
     container.querySelectorAll('[data-say-fix]').forEach((btn) => {
       btn.addEventListener('click', () => speakText(btn.dataset.sayFix, { accent: getState().accent }));
     });
@@ -241,30 +295,91 @@ export function renderReviewView(root, { showToast }) {
     return;
   }
 
-  // Sub-aba Vocabulário
+  // Sub-aba Dicionário Interativo (busca em todo o currículo + deck do usuário)
+  const allVocab = getAllVocabItems(lang);
+  const deckTerms = new Set(deck.map((c) => String(c.term || '').toLowerCase()));
+  const levels = getLevels(lang);
+  const q = dictQuery.trim().toLowerCase();
+  const matches = allVocab.filter((v) => {
+    if (dictLevel !== 'all' && v.level !== dictLevel) return false;
+    if (!q) return true;
+    return (
+      v.term.toLowerCase().includes(q) ||
+      v.pt.toLowerCase().includes(q) ||
+      (v.example || '').toLowerCase().includes(q)
+    );
+  });
+  const shown = matches.slice(0, 60);
+
   container.innerHTML = `
-    <div class="vocab-grid">
-      ${deck
+    <section class="card" style="margin-bottom:16px;display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <input id="dict-search" class="text-input" style="flex:1;min-width:220px;" type="search" placeholder="🔎 Buscar palavra ou tradução em ${allVocab.length} termos (${langLabel})..." value="${escapeHtml(dictQuery)}" />
+        <span class="tag tag-blue">${matches.length} resultado(s)</span>
+      </div>
+      <div class="filter-pills" style="margin:0;">
+        <button class="filter-pill ${dictLevel === 'all' ? 'active' : ''}" data-dict-lvl="all" type="button">Todos os níveis</button>
+        ${levels.map((l) => `<button class="filter-pill ${dictLevel === l.id ? 'active' : ''}" data-dict-lvl="${l.id}" type="button">${l.icon} ${l.name}</button>`).join('')}
+      </div>
+    </section>
+
+    <div class="vocab-grid" id="dict-results">
+      ${shown
         .map((v) => {
           const lvl = getLevelMeta(v.level, lang);
+          const inDeck = deckTerms.has(v.term.toLowerCase());
           return `
             <article class="card" style="padding:16px;display:flex;flex-direction:column;gap:8px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                 <span class="tag">${lvl.icon} ${lvl.name}</span>
-                <span class="tag ${v.mastered ? 'tag-green' : 'tag-blue'}">Box ${v.box}/5</span>
+                ${inDeck ? '<span class="tag tag-green">No deck</span>' : ''}
               </div>
               <strong style="font-size:1.05rem;">${escapeHtml(v.term)}</strong>
               <span style="color:var(--primary-dark);font-weight:600;font-size:0.9rem;">🇧🇷 ${escapeHtml(v.pt)}</span>
               ${v.example ? `<span class="muted" style="font-size:0.8rem;">"${escapeHtml(v.example)}"</span>` : ''}
-              <button class="btn btn-secondary btn-sm" style="margin-top:auto;" data-say-vocab="${escapeHtml(v.example || v.term)}" type="button">🔊 Ouvir</button>
+              <div style="display:flex;gap:6px;margin-top:auto;flex-wrap:wrap;">
+                <button class="btn btn-secondary btn-sm" data-say-vocab="${escapeHtml(v.example || v.term)}" type="button">🔊 Ouvir</button>
+                <button class="btn ${inDeck ? 'btn-secondary' : 'btn-primary'} btn-sm" data-add-deck="${escapeHtml(v.id)}" type="button" ${inDeck ? 'disabled' : ''}>
+                  ${inDeck ? '✅ Salva' : '+ Anki'}
+                </button>
+              </div>
             </article>
           `;
         })
         .join('')}
     </div>
+    ${matches.length > 60 ? `<p class="muted" style="text-align:center;margin-top:12px;font-size:0.82rem;">Mostrando 60 de ${matches.length} termos. Digite na busca acima para filtrar!</p>` : ''}
   `;
+
+  container.querySelector('#dict-search')?.addEventListener('input', (e) => {
+    dictQuery = e.target.value;
+    const cursorPos = e.target.selectionStart;
+    renderReviewView(root, { showToast });
+    const nextInput = root.querySelector('#dict-search');
+    if (nextInput) {
+      nextInput.focus();
+      try { nextInput.setSelectionRange(cursorPos, cursorPos); } catch { /* ignore */ }
+    }
+  });
+
+  container.querySelectorAll('[data-dict-lvl]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      dictLevel = btn.dataset.dictLvl;
+      renderReviewView(root, { showToast });
+    });
+  });
 
   container.querySelectorAll('[data-say-vocab]').forEach((btn) => {
     btn.addEventListener('click', () => speakText(btn.dataset.sayVocab, { accent: getState().accent }));
+  });
+
+  container.querySelectorAll('[data-add-deck]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const item = allVocab.find((x) => x.id === btn.dataset.addDeck);
+      if (!item) return;
+      addVocabToDeck(item);
+      showToast(`"${item.term}" adicionado ao deck Anki!`, 'ok');
+      renderReviewView(root, { showToast });
+    });
   });
 }

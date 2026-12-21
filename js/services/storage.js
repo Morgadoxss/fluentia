@@ -8,8 +8,9 @@ import {
   getLessons,
   getAllVocabItems,
   getLessonsByLevel,
-} from '../data/curriculum.js?v=20261221l';
-import { saveCloudProgress } from './supabaseClient.js?v=20261221l';
+} from '../data/curriculum.js?v=20261221m';
+import { saveCloudProgress } from './supabaseClient.js?v=20261221m';
+import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261221m';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v2';
@@ -115,9 +116,21 @@ function buildInitialReviewDeck(lang = 'en') {
     }));
 }
 
+function generateBuddyCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 4; i += 1) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `FLU-${out}`;
+}
+
 export function createDefaultState() {
   return {
     userName: 'Estudante',
+    region: 'Brasil',
+    studyFocus: 'trabalho',
+    studyDaysPerWeek: 5,
     activeLanguage: 'en',
     activeLevel: 'iniciante',
     activeTutor: 'oddi',
@@ -134,6 +147,20 @@ export function createDefaultState() {
     showChatTranslationByDefault: false,
     theme: getSavedTheme(),
     xp: 0,
+    weeklyXp: 0,
+    weekKey: getCurrentWeekKey(),
+    league: 'bronze',
+    claimedLeagueWeek: '',
+    streakFreezes: 1,
+    xpBoostUntil: 0,
+    buddyCode: generateBuddyCode(),
+    buddyPartner: null,
+    buddyRewardWeek: '',
+    completedPills: {},
+    dailyPillDate: '',
+    customScenarios: [],
+    localForumPosts: [],
+    localForumLikes: {},
     dailyXp: 0,
     dailyMinutes: 15,
     dailyGoal: 80,
@@ -194,14 +221,38 @@ function mergeWithDefaults(parsed) {
     merged.onboardingDone = true;
   }
   merged.studioVoice = merged.studioVoice === 'male' ? 'male' : 'female';
-  // Resetar XP diário se virou o dia
+  if (!merged.buddyCode || !/^FLU-[A-Z0-9]{4,10}$/.test(String(merged.buddyCode))) {
+    merged.buddyCode = generateBuddyCode();
+  }
+  if (!Array.isArray(merged.customScenarios)) merged.customScenarios = [];
+  if (!Array.isArray(merged.localForumPosts)) merged.localForumPosts = [];
+  merged.completedPills = { ...(merged.completedPills || {}) };
+  merged.localForumLikes = { ...(merged.localForumLikes || {}) };
+
+  // Rotação semanal de liga
+  const thisWeek = getCurrentWeekKey();
+  if (merged.weekKey !== thisWeek) {
+    const prevLeague = getLeagueMeta(merged.league);
+    if ((merged.weeklyXp || 0) >= prevLeague.minPromoXp) {
+      merged.league = getNextLeagueId(merged.league);
+    }
+    merged.weeklyXp = 0;
+    merged.weekKey = thisWeek;
+  }
+
+  // Resetar XP diário se virou o dia (com proteção de escudo/streakFreeze!)
   const today = todayIso();
   if (merged.dailyDate !== today) {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
     const yIso = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
     if (merged.lastStudyDate !== yIso && merged.lastStudyDate !== today) {
-      merged.streak = 1;
+      if ((merged.streakFreezes || 0) > 0 && (merged.streak || 1) > 1) {
+        merged.streakFreezes = Math.max(0, (merged.streakFreezes || 0) - 1);
+        merged.lastStudyDate = yIso;
+      } else {
+        merged.streak = 1;
+      }
     }
     merged.dailyXp = 0;
     merged.dailyDate = today;
@@ -359,16 +410,35 @@ export function updateGeminiConfig(patch) {
 
 export function addXp(amount, skillBoosts = {}) {
   const today = todayIso();
+  const thisWeek = getCurrentWeekKey();
   const yesterday = new Date();
   yesterday.setDate(yesterday.getDate() - 1);
   const yIso = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
 
+  const boosted = Date.now() < (state.xpBoostUntil || 0);
+  const earned = Math.max(0, Math.round(amount * (boosted ? 2 : 1)));
+
   let nextStreak = state.streak;
+  let nextFreezes = state.streakFreezes ?? 0;
   if (state.lastStudyDate === yIso) {
     nextStreak += 1;
   } else if (state.lastStudyDate !== today) {
-    nextStreak = 1;
+    if (nextFreezes > 0 && nextStreak > 1) {
+      nextFreezes -= 1;
+    } else {
+      nextStreak = 1;
+    }
   }
+
+  let nextLeague = state.league || 'bronze';
+  let nextWeeklyXp = state.weekKey === thisWeek ? (state.weeklyXp || 0) : 0;
+  if (state.weekKey !== thisWeek) {
+    const prevLeague = getLeagueMeta(nextLeague);
+    if ((state.weeklyXp || 0) >= prevLeague.minPromoXp) {
+      nextLeague = getNextLeagueId(nextLeague);
+    }
+  }
+  nextWeeklyXp += earned;
 
   const nextSkills = { ...state.skills };
   for (const [k, delta] of Object.entries(skillBoosts)) {
@@ -379,8 +449,12 @@ export function addXp(amount, skillBoosts = {}) {
 
   state = {
     ...state,
-    xp: state.xp + amount,
-    dailyXp: (state.dailyDate === today ? state.dailyXp : 0) + amount,
+    xp: state.xp + earned,
+    weeklyXp: nextWeeklyXp,
+    weekKey: thisWeek,
+    league: nextLeague,
+    streakFreezes: nextFreezes,
+    dailyXp: (state.dailyDate === today ? state.dailyXp : 0) + earned,
     dailyDate: today,
     lastStudyDate: today,
     streak: nextStreak,
@@ -388,6 +462,129 @@ export function addXp(amount, skillBoosts = {}) {
   };
   persist();
   emit();
+  return earned;
+}
+
+export function setCustomGoals({ dailyMinutes, dailyGoal, studyFocus, studyDaysPerWeek, region }) {
+  state = {
+    ...state,
+    ...(dailyMinutes ? { dailyMinutes: Number(dailyMinutes) } : {}),
+    ...(dailyGoal ? { dailyGoal: Math.min(300, Math.max(20, Number(dailyGoal))) } : {}),
+    ...(studyFocus ? { studyFocus } : {}),
+    ...(studyDaysPerWeek ? { studyDaysPerWeek: Math.min(7, Math.max(1, Number(studyDaysPerWeek))) } : {}),
+    ...(region ? { region } : {}),
+  };
+  persist();
+  emit();
+}
+
+export function claimWeeklyLeagueReward() {
+  const thisWeek = getCurrentWeekKey();
+  const meta = getLeagueMeta(state.league);
+  if (state.claimedLeagueWeek === thisWeek) return { ok: false, error: 'Prêmio desta semana já resgatado!' };
+  if ((state.weeklyXp || 0) < meta.minPromoXp) {
+    return { ok: false, error: `Acumule pelo menos ${meta.minPromoXp} XP esta semana para resgatar.` };
+  }
+  const reward = meta.rewardXp;
+  state = {
+    ...state,
+    claimedLeagueWeek: thisWeek,
+    league: getNextLeagueId(state.league),
+  };
+  addXp(reward);
+  return { ok: true, reward, nextLeague: state.league };
+}
+
+export function buyShopItem(itemId) {
+  if (itemId === 'streak-freeze') {
+    const cost = 120;
+    if ((state.xp || 0) < cost) return { ok: false, error: `Você precisa de ${cost} XP (saldo: ${state.xp || 0} XP).` };
+    if ((state.streakFreezes || 0) >= 3) return { ok: false, error: 'Limite máximo de 3 escudos atingido!' };
+    state = { ...state, xp: state.xp - cost, streakFreezes: (state.streakFreezes || 0) + 1 };
+    persist();
+    emit();
+    return { ok: true, message: 'Escudo Congelar Ofensiva adicionado!' };
+  }
+  if (itemId === 'xp-boost') {
+    const cost = 100;
+    if ((state.xp || 0) < cost) return { ok: false, error: `Você precisa de ${cost} XP (saldo: ${state.xp || 0} XP).` };
+    const base = Math.max(Date.now(), state.xpBoostUntil || 0);
+    state = { ...state, xp: state.xp - cost, xpBoostUntil: base + 15 * 60 * 1000 };
+    persist();
+    emit();
+    return { ok: true, message: 'Boost 2x XP ativado por 15 minutos!' };
+  }
+  return { ok: false, error: 'Item inválido.' };
+}
+
+export function completeAudioPill(pillId, score = 100) {
+  const today = todayIso();
+  const prev = state.completedPills?.[pillId];
+  state = {
+    ...state,
+    dailyPillDate: today,
+    completedPills: {
+      ...(state.completedPills || {}),
+      [pillId]: { at: Date.now(), score: Math.max(prev?.score || 0, score) },
+    },
+  };
+  const earned = addXp(25, { listening: 4, vocabulary: 2 });
+  return earned;
+}
+
+export function saveCustomScenario(scenario) {
+  const list = Array.isArray(state.customScenarios) ? state.customScenarios : [];
+  state = {
+    ...state,
+    customScenarios: [scenario, ...list.filter((s) => s.id !== scenario.id)].slice(0, 12),
+  };
+  persist();
+  emit();
+}
+
+export function deleteCustomScenario(id) {
+  state = {
+    ...state,
+    customScenarios: (state.customScenarios || []).filter((s) => s.id !== id),
+  };
+  persist();
+  emit();
+}
+
+export function setBuddyPartner(partnerObj) {
+  state = { ...state, buddyPartner: partnerObj || null };
+  persist();
+  emit();
+}
+
+export function claimBuddyWeeklyBonus() {
+  const thisWeek = getCurrentWeekKey();
+  if (state.buddyRewardWeek === thisWeek) return { ok: false, error: 'Bônus de dupla já resgatado nesta semana!' };
+  const combined = (state.weeklyXp || 0) + (state.buddyPartner?.weeklyXp || 0);
+  if (!state.buddyPartner || combined < 400) {
+    return { ok: false, error: `Meta da dupla: 400 XP juntos (atual: ${combined} XP).` };
+  }
+  state = { ...state, buddyRewardWeek: thisWeek };
+  const earned = addXp(100);
+  return { ok: true, reward: earned };
+}
+
+export function saveLocalForumPost(post) {
+  state = {
+    ...state,
+    localForumPosts: [post, ...(state.localForumPosts || [])].slice(0, 30),
+  };
+  persist();
+  emit();
+}
+
+export function toggleForumLike(postId) {
+  const likes = { ...(state.localForumLikes || {}) };
+  likes[postId] = !likes[postId];
+  state = { ...state, localForumLikes: likes };
+  persist();
+  emit();
+  return Boolean(likes[postId]);
 }
 
 export function completeLesson(lessonId, accuracy, earnedXp) {
@@ -593,49 +790,25 @@ export function getGlobalStats(lang = state.activeLanguage || 'en') {
 export function getBadges(lang = state.activeLanguage || 'en') {
   const stats = getGlobalStats(lang);
   const levels = getLevels(lang);
+  const pillsDone = Object.keys(state.completedPills || {}).length;
+  const customCount = (state.customScenarios || []).length;
+  const highPronCount = Object.values(state.pronunciationScores || {}).filter((s) => s >= 80).length;
+  const maxPron = Math.max(0, ...Object.values(state.pronunciationScores || {}));
   return [
-    {
-      id: 'first-lesson',
-      icon: '🎯',
-      title: 'Primeiro Passo',
-      desc: 'Concluiu sua 1ª lição na trilha.',
-      unlocked: stats.completedCount >= 1,
-    },
-    {
-      id: 'daily-goal',
-      icon: '⚡',
-      title: 'Meta Batida',
-      desc: 'Alcançou a meta diária de XP.',
-      unlocked: state.dailyXp >= state.dailyGoal,
-    },
-    {
-      id: 'chat-brave',
-      icon: '🔥',
-      title: 'Encarou o Oddi',
-      desc: 'Trocou mensagens na Conversação IA.',
-      unlocked: (state.chatTurnsCount || 0) >= 1,
-    },
-    {
-      id: 'elsa-star',
-      icon: '🎙️',
-      title: 'Voz Afiada',
-      desc: 'Marcou 80%+ em um treino de pronúncia.',
-      unlocked: Object.values(state.pronunciationScores).some((s) => s >= 80),
-    },
-    {
-      id: 'mistake-hunter',
-      icon: '🛠️',
-      title: 'Caçador de Erros',
-      desc: 'Corrigiu um erro na Revisão Inteligente.',
-      unlocked: stats.resolvedMistakes >= 1,
-    },
-    {
-      id: 'polyglot-path',
-      icon: '👑',
-      title: 'Nível Completo',
-      desc: 'Completou 100% de um dos 5 níveis.',
-      unlocked: levels.some((l) => getLevelProgress(l.id, lang).percent === 100),
-    },
+    { id: 'first-lesson', icon: '🎯', title: 'Primeiro Passo', desc: 'Concluiu sua 1ª lição na trilha.', unlocked: stats.completedCount >= 1, current: Math.min(1, stats.completedCount), target: 1 },
+    { id: 'lessons-10', icon: '📘', title: 'Embalou!', desc: 'Completou 10 lições no idioma ativo.', unlocked: stats.completedCount >= 10, current: Math.min(10, stats.completedCount), target: 10 },
+    { id: 'lessons-50', icon: '🏅', title: 'Maratonista', desc: 'Completou 50 lições no idioma ativo.', unlocked: stats.completedCount >= 50, current: Math.min(50, stats.completedCount), target: 50 },
+    { id: 'daily-goal', icon: '⚡', title: 'Meta Batida', desc: 'Alcançou a meta diária de XP.', unlocked: state.dailyXp >= state.dailyGoal, current: Math.min(state.dailyGoal, state.dailyXp), target: state.dailyGoal },
+    { id: 'streak-7', icon: '🔥', title: 'Imparável 7d', desc: 'Manteve 7 dias seguidos de ofensiva.', unlocked: (state.streak || 1) >= 7, current: Math.min(7, state.streak || 1), target: 7 },
+    { id: 'xp-1000', icon: '💎', title: 'Milhar de XP', desc: 'Acumulou 1.000 XP totais.', unlocked: (state.xp || 0) >= 1000, current: Math.min(1000, state.xp || 0), target: 1000 },
+    { id: 'chat-brave', icon: '💬', title: 'Encarou o Oddi', desc: 'Trocou mensagens na Conversação IA.', unlocked: (state.chatTurnsCount || 0) >= 1, current: Math.min(1, state.chatTurnsCount || 0), target: 1 },
+    { id: 'chat-10', icon: '🗣️', title: 'Tagarela Bilíngue', desc: 'Enviou 10 turnos no chat com IA.', unlocked: (state.chatTurnsCount || 0) >= 10, current: Math.min(10, state.chatTurnsCount || 0), target: 10 },
+    { id: 'elsa-star', icon: '🎙️', title: 'Voz Afiada', desc: 'Marcou 80%+ em um treino de pronúncia.', unlocked: maxPron >= 80, current: Math.min(80, maxPron), target: 80 },
+    { id: 'elsa-5', icon: '🎤', title: 'Sotaque Limpo', desc: 'Bateu 80%+ em 5 treinos de pronúncia.', unlocked: highPronCount >= 5, current: Math.min(5, highPronCount), target: 5 },
+    { id: 'mistake-hunter', icon: '🛠️', title: 'Caçador de Erros', desc: 'Superou 1 erro na Revisão Inteligente.', unlocked: stats.resolvedMistakes >= 1, current: Math.min(1, stats.resolvedMistakes), target: 1 },
+    { id: 'first-pill', icon: '🎧', title: 'Pílula Diária', desc: 'Completou sua 1ª pílula de áudio 1 min.', unlocked: pillsDone >= 1, current: Math.min(1, pillsDone), target: 1 },
+    { id: 'creator', icon: '✨', title: 'Roteirista IA', desc: 'Criou um cenário livre na Conversação IA.', unlocked: customCount >= 1, current: Math.min(1, customCount), target: 1 },
+    { id: 'polyglot-path', icon: '👑', title: 'Nível Completo', desc: 'Completou 100% de um dos 5 níveis.', unlocked: levels.some((l) => getLevelProgress(l.id, lang).percent === 100), current: Math.max(0, ...levels.map((l) => getLevelProgress(l.id, lang).percent)), target: 100 },
   ];
 }
 

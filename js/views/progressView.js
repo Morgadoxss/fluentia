@@ -1,5 +1,6 @@
 /**
- * View: Progresso, Níveis, Certificados, Conquistas e Teste de Nivelamento.
+ * View: Progresso, Metas Personalizadas, Loja de XP, Central Modo Offline,
+ * Certificados, 14 Conquistas e Teste de Nivelamento Real (12 questões com áudio).
  */
 
 import {
@@ -7,19 +8,30 @@ import {
   getLevels,
   getLevelMeta,
   getPlacementQuestions,
-} from '../data/curriculum.js?v=20261221l';
+} from '../data/curriculum.js?v=20261221m';
 import {
   getState,
   updateSettings,
-  setDailyPlan,
+  setCustomGoals,
+  buyShopItem,
   getLevelProgress,
   getGlobalStats,
   getBadges,
   setPlacementResult,
   exportProgressJson,
   resetAllProgress,
-} from '../services/storage.js?v=20261221l';
-import { escapeHtml } from '../services/speech.js?v=20261221l';
+} from '../services/storage.js?v=20261221m';
+import { escapeHtml, speakText } from '../services/speech.js?v=20261221m';
+import { REGIONS } from '../services/socialService.js?v=20261221m';
+import {
+  isOnline,
+  getOfflineCacheStats,
+  downloadLevelAudioPack,
+  clearOfflineAudioCache,
+} from '../services/offlineManager.js?v=20261221m';
+
+let offlineDownloading = false;
+let offlineProgress = null;
 
 export function renderProgressView(root, { showToast, navigate }) {
   const state = getState();
@@ -32,15 +44,16 @@ export function renderProgressView(root, { showToast, navigate }) {
   const r = 56;
   const circ = 2 * Math.PI * r;
   const dashOffset = circ * (1 - dailyPct / 100);
+  const boostLeftMin = Math.max(0, Math.ceil(((state.xpBoostUntil || 0) - Date.now()) / 60000));
 
   root.innerHTML = `
     <div class="page-header">
       <div>
-        <h1>Progresso &amp; Conquistas</h1>
-        <p>Acompanhe sua evolução nos 5 níveis, habilidades, meta diária e emita seu certificado estilo Busuu.</p>
+        <h1>Progresso, Metas &amp; Offline</h1>
+        <p>Personalize metas diárias, use seus XP na loja, baixe áudios para estudar sem internet e emita certificados.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn btn-blue btn-sm" id="prog-placement-btn" type="button">🧭 Refazer Nivelamento</button>
+        <button class="btn btn-blue btn-sm" id="prog-placement-btn" type="button">🧭 Nivelamento (12 questões)</button>
         <button class="btn btn-secondary btn-sm" id="prog-export-btn" type="button">⬇️ Exportar JSON</button>
       </div>
     </div>
@@ -60,7 +73,7 @@ export function renderProgressView(root, { showToast, navigate }) {
           <text x="72" y="88" text-anchor="middle" fill="var(--text-muted)" font-size="12" font-weight="600">${state.dailyXp}/${state.dailyGoal} XP</text>
         </svg>
         <label class="muted" style="font-size:0.8rem;">
-          Plano diário:
+          Plano base:
           <select id="daily-goal-select" class="level-select" style="margin-left:4px;padding:3px 8px;">
             ${STUDY_PLANS
               .map(
@@ -75,11 +88,87 @@ export function renderProgressView(root, { showToast, navigate }) {
       <div class="kpi-grid">
         <div class="kpi-card"><span>XP Total</span><strong style="color:var(--primary);">${state.xp}</strong></div>
         <div class="kpi-card"><span>Ofensiva (Streak)</span><strong>🔥 ${state.streak} dia(s)</strong></div>
+        <div class="kpi-card"><span>Escudos de Ofensiva</span><strong>🛡️ ${state.streakFreezes || 0}/3</strong></div>
         <div class="kpi-card"><span>Lições Concluídas</span><strong>${stats.completedCount}/${stats.totalLessons}</strong></div>
         <div class="kpi-card"><span>Média Pronúncia</span><strong>${stats.avgPronunciation ? `${stats.avgPronunciation}%` : '—'}</strong></div>
-        <div class="kpi-card"><span>Erros Dominados</span><strong>${stats.resolvedMistakes}</strong></div>
         <div class="kpi-card"><span>Palavras no Deck</span><strong>${stats.totalVocab}</strong></div>
       </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-bottom:22px;">
+      <section class="card" style="display:flex;flex-direction:column;gap:12px;">
+        <h3>🎯 Metas Diárias Personalizadas</h3>
+        <label class="field-label" for="custom-xp-range">Meta diária customizada: <strong id="custom-xp-label">${state.dailyGoal} XP</strong></label>
+        <input id="custom-xp-range" type="range" min="20" max="300" step="10" value="${state.dailyGoal}" />
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label class="field-label" for="custom-focus">Foco principal</label>
+            <select id="custom-focus" class="level-select" style="width:100%;">
+              <option value="trabalho" ${(state.studyFocus || 'trabalho') === 'trabalho' ? 'selected' : ''}>💼 Trabalho</option>
+              <option value="viagem" ${state.studyFocus === 'viagem' ? 'selected' : ''}>✈️ Viagem</option>
+              <option value="entrevista" ${state.studyFocus === 'entrevista' ? 'selected' : ''}>🎤 Entrevista</option>
+              <option value="fluencia" ${state.studyFocus === 'fluencia' ? 'selected' : ''}>👑 Fluência Geral</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="custom-days">Dias por semana</label>
+            <select id="custom-days" class="level-select" style="width:100%;">
+              ${[3, 4, 5, 6, 7].map((d) => `<option value="${d}" ${Number(state.studyDaysPerWeek || 5) === d ? 'selected' : ''}>${d}x na semana</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="custom-region">Região (para ranking localizado)</label>
+          <select id="custom-region" class="level-select" style="width:100%;">
+            ${REGIONS.map((reg) => `<option value="${escapeHtml(reg)}" ${(state.region || 'Brasil') === reg ? 'selected' : ''}>📍 ${escapeHtml(reg)}</option>`).join('')}
+          </select>
+        </div>
+        <button class="btn btn-primary btn-sm" id="btn-save-goals" type="button" style="align-self:flex-start;">Salvar metas</button>
+      </section>
+
+      <section class="card" style="display:flex;flex-direction:column;gap:12px;">
+        <h3>🛍️ Loja de XP &amp; Poderes</h3>
+        <div class="shop-item">
+          <div>
+            <strong>🛡️ Congelar Ofensiva (${state.streakFreezes || 0}/3)</strong>
+            <p class="muted" style="font-size:0.8rem;">Se você perder 1 dia, o escudo salva sua ofensiva automaticamente.</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" data-buy="streak-freeze" type="button">120 XP</button>
+        </div>
+        <div class="shop-item">
+          <div>
+            <strong>⚡ Boost 2x XP (15 min)</strong>
+            <p class="muted" style="font-size:0.8rem;">${boostLeftMin > 0 ? `Ativo agora! Restam ~${boostLeftMin} min.` : 'Dobra todo o XP de lições, pílulas e chat por 15 minutos.'}</p>
+          </div>
+          <button class="btn btn-primary btn-sm" data-buy="xp-boost" type="button">100 XP</button>
+        </div>
+        <div class="muted" style="font-size:0.8rem;">Saldo disponível: <strong>${state.xp} XP</strong></div>
+      </section>
+
+      <section class="card" style="display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <h3>📶 Central Modo Offline</h3>
+          <span class="tag ${isOnline() ? 'tag-green' : 'tag-warn'}">${isOnline() ? 'Online' : 'Offline'}</span>
+        </div>
+        <p class="muted" style="font-size:0.83rem;" id="offline-stats-text">Verificando cache local...</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <select id="offline-level-select" class="level-select" style="flex:1;min-width:140px;">
+            ${levels.map((l) => `<option value="${l.id}" ${l.id === state.activeLevel ? 'selected' : ''}>${l.icon} ${l.name} (${l.cefr})</option>`).join('')}
+          </select>
+          <button class="btn btn-primary btn-sm" id="btn-download-offline" type="button" ${offlineDownloading ? 'disabled' : ''}>
+            ${offlineDownloading ? 'Baixando...' : '⬇️ Baixar nível'}
+          </button>
+        </div>
+        ${
+          offlineProgress
+            ? `<div>
+                <div class="skill-bar-track"><div class="skill-bar-fill" style="width:${offlineProgress.percent}%;"></div></div>
+                <span class="muted" style="font-size:0.78rem;">${offlineProgress.done}/${offlineProgress.total} áudios (${offlineProgress.percent}%)</span>
+              </div>`
+            : ''
+        }
+        <button class="btn-ghost-sm" id="btn-clear-offline" type="button" style="align-self:flex-start;">Limpar áudios baixados</button>
+      </section>
     </div>
 
     <h2 style="font-size:1.2rem;margin-bottom:12px;">Escada dos 5 Níveis &amp; Certificados (${langName})</h2>
@@ -127,12 +216,12 @@ export function renderProgressView(root, { showToast, navigate }) {
 
       <section class="card" style="display:flex;flex-direction:column;gap:12px;">
         <h3>Seu Perfil</h3>
-        <label class="field-label" for="student-name-input">Nome exibido no certificado</label>
+        <label class="field-label" for="student-name-input">Nome exibido no certificado &amp; ranking</label>
         <input id="student-name-input" class="text-input" type="text" value="${escapeHtml(state.userName || 'Estudante')}" />
         ${
           state.placementResult
             ? `<div class="info-banner">Último nivelamento: <strong>${getLevelMeta(state.placementResult.recommendedLevel, lang).name}</strong> (${state.placementResult.correct}/${state.placementResult.total} acertos).</div>`
-            : `<p class="muted" style="font-size:0.85rem;">Ainda não fez o teste de nivelamento? Ele recomenda exatamente por onde começar em menos de 1 minuto.</p>`
+            : `<p class="muted" style="font-size:0.85rem;">Faça o teste de nivelamento de 12 questões com áudio para saber exatamente por onde começar.</p>`
         }
         <div style="display:flex;gap:8px;margin-top:auto;flex-wrap:wrap;">
           <button class="btn btn-primary btn-sm" id="prog-go-trail" type="button">Ir para Trilha</button>
@@ -141,33 +230,105 @@ export function renderProgressView(root, { showToast, navigate }) {
       </section>
     </div>
 
-    <h2 style="font-size:1.2rem;margin-bottom:12px;">Conquistas</h2>
+    <h2 style="font-size:1.2rem;margin-bottom:12px;">Conquistas (${badges.filter((b) => b.unlocked).length}/${badges.length})</h2>
     <div class="badges-grid">
       ${badges
-        .map(
-          (b) => `
-          <div class="badge-card ${b.unlocked ? '' : 'locked'}">
-            <div class="badge-emoji">${b.icon}</div>
-            <strong style="font-size:0.92rem;">${escapeHtml(b.title)}</strong>
-            <span class="muted" style="font-size:0.78rem;">${escapeHtml(b.desc)}</span>
-            <span class="tag ${b.unlocked ? 'tag-green' : ''}">${b.unlocked ? 'Desbloqueada' : 'Bloqueada'}</span>
-          </div>`
-        )
+        .map((b) => {
+          const pct = Math.min(100, Math.round(((b.current || 0) / Math.max(1, b.target || 1)) * 100));
+          return `
+            <div class="badge-card ${b.unlocked ? '' : 'locked'}">
+              <div class="badge-emoji">${b.icon}</div>
+              <strong style="font-size:0.92rem;">${escapeHtml(b.title)}</strong>
+              <span class="muted" style="font-size:0.78rem;">${escapeHtml(b.desc)}</span>
+              <div class="level-mini-bar" style="width:100%;margin-top:4px;"><div class="level-mini-fill" style="width:${pct}%;"></div></div>
+              <span class="tag ${b.unlocked ? 'tag-green' : ''}">${b.unlocked ? 'Desbloqueada' : `${b.current}/${b.target}`}</span>
+            </div>`;
+        })
         .join('')}
     </div>
   `;
 
+  // Offline stats
+  getOfflineCacheStats().then((st) => {
+    const el = root.querySelector('#offline-stats-text');
+    if (!el) return;
+    if (!st.supported) {
+      el.textContent = 'Cache offline não disponível neste navegador.';
+      return;
+    }
+    el.textContent = `${st.audioFiles} áudios salvos (~${st.estimatedMb} MB) + ${st.appFiles} arquivos do app prontos para uso sem internet.`;
+  });
+
+  root.querySelector('#custom-xp-range')?.addEventListener('input', (e) => {
+    const lbl = root.querySelector('#custom-xp-label');
+    if (lbl) lbl.textContent = `${e.target.value} XP`;
+  });
+
+  root.querySelector('#btn-save-goals')?.addEventListener('click', () => {
+    const dailyGoal = Number(root.querySelector('#custom-xp-range')?.value) || 80;
+    const studyFocus = root.querySelector('#custom-focus')?.value || 'trabalho';
+    const studyDaysPerWeek = Number(root.querySelector('#custom-days')?.value) || 5;
+    const region = root.querySelector('#custom-region')?.value || 'Brasil';
+    setCustomGoals({ dailyGoal, studyFocus, studyDaysPerWeek, region });
+    showToast(`Metas salvas! (${dailyGoal} XP/dia · ${studyDaysPerWeek}x/sem · ${region})`, 'ok');
+    renderProgressView(root, { showToast, navigate });
+  });
+
+  root.querySelectorAll('[data-buy]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = buyShopItem(btn.dataset.buy);
+      if (res.ok) {
+        showToast(res.message, 'ok');
+        renderProgressView(root, { showToast, navigate });
+      } else {
+        showToast(res.error, 'warn');
+      }
+    });
+  });
+
+  root.querySelector('#btn-download-offline')?.addEventListener('click', async () => {
+    const lvlId = root.querySelector('#offline-level-select')?.value || state.activeLevel;
+    offlineDownloading = true;
+    offlineProgress = { done: 0, total: 1, percent: 0 };
+    renderProgressView(root, { showToast, navigate });
+    try {
+      const res = await downloadLevelAudioPack(
+        lvlId,
+        lang,
+        getState().studioVoice || 'female',
+        (prog) => {
+          offlineProgress = prog;
+          const statsTxt = root.querySelector('#offline-stats-text');
+          if (statsTxt) statsTxt.textContent = `Baixando pacote offline: ${prog.done}/${prog.total} áudios (${prog.percent}%)...`;
+        }
+      );
+      showToast(`✅ ${res.total} áudios prontos para uso offline! (${res.cachedNow} novos baixados)`, 'ok');
+    } catch (err) {
+      showToast(err.message || 'Falha ao baixar pacote offline.', 'warn');
+    } finally {
+      offlineDownloading = false;
+      renderProgressView(root, { showToast, navigate });
+    }
+  });
+
+  root.querySelector('#btn-clear-offline')?.addEventListener('click', async () => {
+    await clearOfflineAudioCache();
+    offlineProgress = null;
+    showToast('Cache de áudios offline limpo.');
+    renderProgressView(root, { showToast, navigate });
+  });
+
   root.querySelector('#daily-goal-select')?.addEventListener('change', (e) => {
     const mins = Number(e.target.value) || 15;
     const plan = STUDY_PLANS.find((p) => p.minutes === mins) || STUDY_PLANS[2];
-    setDailyPlan(plan.minutes, plan.dailyXp);
+    setCustomGoals({ dailyMinutes: plan.minutes, dailyGoal: plan.dailyXp });
     showToast(`Plano diário atualizado para ${plan.label} (${plan.dailyXp} XP)!`, 'ok');
     renderProgressView(root, { showToast, navigate });
   });
 
   root.querySelector('#student-name-input')?.addEventListener('change', (e) => {
     updateSettings({ userName: e.target.value.trim() || 'Estudante' });
-    showToast('Nome atualizado para o certificado!', 'ok');
+    showToast('Nome atualizado para o certificado e ranking!', 'ok');
   });
 
   root.querySelectorAll('[data-cert-level]').forEach((btn) => {
@@ -243,13 +404,14 @@ export function openCertificateModal(levelId) {
 }
 
 // =========================================================
-// Modal: Teste de Nivelamento Rápido (5 questões)
+// Modal: Teste de Nivelamento Real (12 questões com áudio)
 // =========================================================
 export function openPlacementModal({ showToast, onDone }) {
   const modal = document.getElementById('placement-modal');
   const body = document.getElementById('placement-modal-body');
   const lang = getState().activeLanguage || 'en';
   const questions = getPlacementQuestions(lang);
+  const byLevel = {};
   let step = 0;
   let correct = 0;
   let selected = null;
@@ -257,25 +419,39 @@ export function openPlacementModal({ showToast, onDone }) {
 
   const renderStep = () => {
     if (step >= questions.length) {
+      const pct = correct / Math.max(1, questions.length);
       const rec =
-        correct <= 1
+        pct < 0.3
           ? 'iniciante'
-          : correct === 2
+          : pct < 0.55
             ? 'intermediario'
-            : correct === 3
+            : pct < 0.78
               ? 'avancado'
-              : correct === 4
+              : pct < 0.92
                 ? 'fluente'
                 : 'nativo';
       const meta = getLevelMeta(rec, lang);
-      setPlacementResult({ correct, total: questions.length, recommendedLevel: rec, at: Date.now() });
+      setPlacementResult({ correct, total: questions.length, recommendedLevel: rec, byLevel, at: Date.now() });
 
+      const levels = getLevels(lang);
       body.innerHTML = `
-        <div class="player-wrap" style="text-align:center;align-items:center;padding:30px;">
+        <div class="player-wrap" style="text-align:center;align-items:center;padding:28px;gap:14px;">
           <div style="font-size:3rem;">${meta.icon}</div>
           <h2>Seu nível recomendado: ${escapeHtml(meta.name)} (${meta.cefr})</h2>
-          <p class="muted">Você acertou <strong>${correct} de ${questions.length}</strong> questões.</p>
-          <p style="max-width:420px;">${escapeHtml(meta.tagline)}</p>
+          <p class="muted">Você acertou <strong>${correct} de ${questions.length}</strong> questões (${Math.round(pct * 100)}%).</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;width:100%;max-width:520px;">
+            ${levels
+              .map((l) => {
+                const st = byLevel[l.id] || { ok: 0, total: 0 };
+                return `<div class="card" style="padding:10px;text-align:center;">
+                  <div style="font-size:1.1rem;">${l.icon}</div>
+                  <strong style="font-size:0.78rem;">${l.name}</strong>
+                  <div class="muted" style="font-size:0.75rem;">${st.ok}/${st.total}</div>
+                </div>`;
+              })
+              .join('')}
+          </div>
+          <p style="max-width:440px;">${escapeHtml(meta.tagline)}</p>
           <button class="btn btn-primary" id="pm-done" type="button">Ir para ${escapeHtml(meta.name)} →</button>
         </div>
       `;
@@ -296,6 +472,14 @@ export function openPlacementModal({ showToast, onDone }) {
           <span class="muted">${step + 1}/${questions.length}</span>
         </div>
         <div class="exercise-prompt">${escapeHtml(q.promptPt)}</div>
+        ${
+          q.isListening
+            ? `<div class="audio-controls-row" style="margin-bottom:10px;">
+                <button class="btn btn-blue btn-sm" id="pm-listen-normal" type="button">🔊 Ouvir áudio (0ms)</button>
+                <button class="btn btn-secondary btn-sm" id="pm-listen-slow" type="button">🐢 Devagar (0.75x)</button>
+              </div>`
+            : ''
+        }
         <div class="option-grid">
           ${q.options
             .map((opt, idx) => {
@@ -331,6 +515,12 @@ export function openPlacementModal({ showToast, onDone }) {
     `;
 
     body.querySelector('#pm-close')?.addEventListener('click', () => (modal.hidden = true));
+    body.querySelector('#pm-listen-normal')?.addEventListener('click', () => {
+      speakText(q.audioText, { accent: getState().accent, rate: 1.0 });
+    });
+    body.querySelector('#pm-listen-slow')?.addEventListener('click', () => {
+      speakText(q.audioText, { accent: getState().accent, rate: 0.75 });
+    });
     body.querySelectorAll('[data-pm-opt]').forEach((btn) => {
       btn.addEventListener('click', () => {
         selected = Number(btn.dataset.pmOpt);
@@ -338,7 +528,11 @@ export function openPlacementModal({ showToast, onDone }) {
       });
     });
     body.querySelector('#pm-check')?.addEventListener('click', () => {
-      if (selected === q.correctIndex) correct += 1;
+      const ok = selected === q.correctIndex;
+      if (ok) correct += 1;
+      byLevel[q.level] = byLevel[q.level] || { ok: 0, total: 0 };
+      byLevel[q.level].total += 1;
+      if (ok) byLevel[q.level].ok += 1;
       revealed = true;
       renderStep();
     });

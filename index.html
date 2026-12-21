@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261221l" />
+  <link rel="stylesheet" href="./styles.css?v=20261221m" />
 </head>
 <body>
   <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
@@ -165,6 +165,10 @@
           <span class="nav-label">Revisão</span>
           <span class="nav-badge" id="nav-mistakes-badge" hidden>0</span>
         </button>
+        <button class="nav-item" data-tab="social" type="button">
+          <span class="nav-icon" aria-hidden="true">🏆</span>
+          <span class="nav-label">Social</span>
+        </button>
         <button class="nav-item" data-tab="progress" type="button">
           <span class="nav-icon" aria-hidden="true">📊</span>
           <span class="nav-label">Progresso</span>
@@ -209,6 +213,10 @@
             <span>⚡</span>
             <strong id="hud-xp">0 XP</strong>
           </div>
+          <div class="stat-pill boost-pill" id="hud-boost-pill" title="Boost 2x XP ativo" hidden>
+            <span>⚡</span>
+            <strong>2x</strong>
+          </div>
           <div class="daily-pill" title="Meta diária de XP">
             <div class="daily-bar"><div class="daily-bar-fill" id="hud-daily-fill"></div></div>
             <span id="hud-daily-text">0/50</span>
@@ -226,6 +234,9 @@
           <button class="icon-btn" id="btn-theme-toggle" type="button" aria-label="Alternar tema claro e escuro">🌙</button>
         </div>
       </header>
+      <div id="offline-banner" class="offline-banner" role="status" hidden>
+        📶 Modo Offline ativo — suas lições, revisão e áudios baixados continuam funcionando sem internet.
+      </div>
 
       <!-- Conteúdo Dinâmico das Views -->
       <main id="view-root" class="view-root" tabindex="-1"></main>
@@ -367,6 +378,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261221l"></script>
+  <script type="module" src="./js/app.js?v=20261221m"></script>
 </body>
 </html>
