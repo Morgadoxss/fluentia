@@ -224,8 +224,24 @@ let speechBusy = false;
 const speechBusyListeners = new Set();
 const ttsAudioCache = new Map(); // cacheKey -> { kind: 'pcm'|'wav', ... }
 const ttsInflight = new Map(); // cacheKey -> Promise<{ ok, entry?, error? }>
+const rateLimitedTtsModels = new Map(); // model -> timestamp until cooldown expires
 const staticAudioCache = new Map(); // url -> { decoded: AudioBuffer|null, raw: ArrayBuffer|null }
 const staticAudioInflight = new Map(); // url -> Promise<{ decoded, raw }|null>
+
+function pickTtsModelsToTry() {
+  const all = [GEMINI_TTS_PRIMARY_MODEL, GEMINI_TTS_FALLBACK_MODEL];
+  const now = Date.now();
+  const ready = all.filter((m) => (rateLimitedTtsModels.get(m) || 0) <= now);
+  return ready.length > 0 ? ready : all;
+}
+
+function formatTtsError(status, detail) {
+  const msg = String(detail || '');
+  if (status === 429 || /rate limit|too_many_requests|quota/i.test(msg)) {
+    return 'Limite diário gratuito do Gemini TTS atingido (Free Tier) — usando voz do navegador';
+  }
+  return `HTTP ${status}${msg ? ` — ${msg.slice(0, 120)}` : ''}`;
+}
 
 function getStaticAudioUrl(text, accent = 'en-US') {
   return resolveStaticAudioPath(langPrefixOf(accent), text, speechConfig.studioVoice || 'female');
@@ -619,6 +635,15 @@ function scoreBrowserVoice(v, accent) {
     /\b(samantha|daniel|ava|allison|karen|serena|oliver|moira|aria|guy|jenny|libby|sonia|ryan|elvira|alvaro|dalia|jorge|paloma|elena|tomas|monica|paulina|francisca|antonio|thalita|luciana|felipe)\b/i.test(name)
   ) {
     score += 32;
+  }
+
+  // Preferir gênero escolhido quando em modo studio/auto (ex.: frases fora do manifesto)
+  if (prefix !== 'pt' && (speechConfig.voiceEngine === 'studio' || speechConfig.voiceEngine === 'auto')) {
+    const wantMale = speechConfig.studioVoice === 'male';
+    const maleRx = /\b(guy|ryan|daniel|oliver|george|andrew|christopher|eric|roger|alvaro|jorge|tomas|antonio|felipe|david|mark|male)\b/i;
+    const femaleRx = /\b(ava|aria|jenny|samantha|allison|karen|serena|sonia|libby|elvira|dalia|paloma|elena|monica|paulina|francisca|thalita|luciana|zira|hazel|susan|female)\b/i;
+    if (wantMale && maleRx.test(name)) score += 45;
+    if (!wantMale && femaleRx.test(name)) score += 45;
   }
 
   // Penalizar vozes robóticas antigas (SAPI5 legado desktop)
@@ -1041,7 +1066,7 @@ async function fetchGeminiAudioEntry(clean, accent, rate, externalSignal) {
   }
 
   const style = buildGeminiStyle(accent, slowFlag);
-  const modelsToTry = [GEMINI_TTS_PRIMARY_MODEL, GEMINI_TTS_FALLBACK_MODEL];
+  const modelsToTry = pickTtsModelsToTry();
 
   const runner = (async () => {
     let lastErrorMsg = '';
@@ -1103,7 +1128,10 @@ async function fetchGeminiAudioEntry(clean, accent, rate, externalSignal) {
         }
         const errBody = await res.json().catch(() => ({}));
         const detail = String(errBody?.error?.message || '').slice(0, 120);
-        lastErrorMsg = `HTTP ${res.status}${detail ? ` — ${detail}` : ''}`;
+        if (res.status === 429) {
+          rateLimitedTtsModels.set(ttsModel, Date.now() + 10 * 60 * 1000);
+        }
+        lastErrorMsg = formatTtsError(res.status, detail);
         if (res.status !== 503 && res.status !== 429) {
           break;
         }
@@ -1175,9 +1203,8 @@ async function streamGeminiTts(clean, { accent, rate, playbackRate, voice, cache
   const ctx = unlockAudio();
   const slowFlag = rate < 0.85 ? 'slow' : 'normal';
   const style = buildGeminiStyle(accent, slowFlag);
-  const modelsToTry = [GEMINI_TTS_PRIMARY_MODEL, GEMINI_TTS_FALLBACK_MODEL];
-  const startedAt = Date.now();
-  const FIRST_AUDIO_TIMEOUT_MS = waitForNeural ? 5000 : 2500;
+  const modelsToTry = pickTtsModelsToTry();
+  const FIRST_AUDIO_TIMEOUT_MS = waitForNeural ? 9000 : 6500;
 
   let firstChunkPlayed = false;
   let lastErrorMsg = '';
@@ -1215,7 +1242,6 @@ async function streamGeminiTts(clean, { accent, rate, playbackRate, voice, cache
     for (let i = 0; i < modelsToTry.length; i += 1) {
       const ttsModel = modelsToTry[i];
       if (seq !== speechSeqId || timedOut) break;
-      if (i > 0 && Date.now() - startedAt > 2000) break;
 
       const res = await fetch(GEMINI_TTS_ENDPOINT, {
         method: 'POST',
@@ -1255,7 +1281,10 @@ async function streamGeminiTts(clean, { accent, rate, playbackRate, voice, cache
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
         const detail = String(errBody?.error?.message || '').slice(0, 120);
-        lastErrorMsg = `HTTP ${res.status}${detail ? ` — ${detail}` : ''}`;
+        if (res.status === 429) {
+          rateLimitedTtsModels.set(ttsModel, Date.now() + 10 * 60 * 1000);
+        }
+        lastErrorMsg = formatTtsError(res.status, detail);
         if (res.status !== 503 && res.status !== 429) break;
         continue;
       }
