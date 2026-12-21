@@ -4,7 +4,7 @@
  */
 
 import { LEVELS, LESSONS, getAllVocabItems, getLessonsByLevel } from '../data/curriculum.js';
-import { saveCloudProgress } from './supabaseClient.js?v=20261221c';
+import { saveCloudProgress } from './supabaseClient.js?v=20261221d';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v2';
@@ -119,6 +119,7 @@ export function createDefaultState() {
     autoSpeak: true,
     voiceEngine: 'auto',
     geminiVoice: 'Sulafat',
+    kokoroVoice: 'af_heart',
     browserVoiceName: '',
     showChatTranslationByDefault: false,
     theme: getSavedTheme(),

@@ -13,7 +13,7 @@ import {
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js?v=20261221c';
+} from './services/storage.js?v=20261221d';
 import {
   authGetCurrentUser,
   authLogin,
@@ -23,16 +23,20 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221c';
+} from './services/supabaseClient.js?v=20261221d';
 import {
   escapeHtml,
   configureSpeechEngine,
   GEMINI_TTS_VOICES,
+  KOKORO_VOICES,
+  activateKokoroVoice,
+  getKokoroStatus,
+  subscribeVoiceStatus,
   getRankedEnglishVoices,
   getActiveVoiceSummary,
   speakEnglish,
-} from './services/speech.js?v=20261221c';
-import { renderTrailView } from './views/trailView.js?v=20261221c';
+} from './services/speech.js?v=20261221d';
+import { renderTrailView } from './views/trailView.js?v=20261221d';
 import { renderChatView } from './views/chatView.js';
 import { renderPronunciationView } from './views/pronunciationView.js';
 import { renderReviewView } from './views/reviewView.js';
@@ -116,13 +120,15 @@ function syncHud() {
   document.getElementById('ai-status-dot').classList.toggle('online', hasGemini);
   document.getElementById('ai-status-label').textContent = hasGemini ? '✨ Gemini + Voz Neural' : 'IA Local';
 
-  // Sincronizar motor de voz (Gemini 3.8 Neural TTS ou melhor voz local)
+  // Sincronizar motor de voz (Kokoro-82M grátis, Gemini 3.8 Flash TTS ou navegador)
   configureSpeechEngine({
     apiKey: state.geminiConfig?.apiKey || '',
     voiceEngine: state.voiceEngine || 'auto',
     geminiVoice: state.geminiVoice || 'Sulafat',
+    kokoroVoice: state.kokoroVoice || 'af_heart',
     browserVoiceName: state.browserVoiceName || '',
   });
+  updateNeuralVoiceButton(getKokoroStatus());
 
   // Usuário logado
   const uName = currentUser?.name || state.userName || 'Estudante';
@@ -203,6 +209,25 @@ function openTutorModal() {
   modal.hidden = false;
 }
 
+function updateNeuralVoiceButton(st = getKokoroStatus()) {
+  const btn = document.getElementById('btn-neural-voice');
+  if (!btn) return;
+  const state = getState();
+  const hasGemini = Boolean(state.geminiConfig?.apiKey) && (state.voiceEngine === 'gemini' || state.voiceEngine === 'auto');
+  if (st.state === 'loading') {
+    btn.textContent = `⏳ Baixando Voz... ${st.progress}%`;
+    btn.classList.remove('online');
+  } else if (st.state === 'ready' && (state.voiceEngine === 'kokoro' || !hasGemini)) {
+    btn.textContent = '✨ Voz Humana ON';
+  } else if (hasGemini) {
+    btn.textContent = '✨ Voz Neural ON';
+  } else if (st.state === 'error') {
+    btn.textContent = '⚠️ Tentar Voz Humana';
+  } else {
+    btn.textContent = '🎙️ Voz Humana';
+  }
+}
+
 // Modal: Configurar IA (Gemini) & Voz
 function refreshVoiceNoteFromModal() {
   const state = getState();
@@ -210,19 +235,28 @@ function refreshVoiceNoteFromModal() {
     apiKey: document.getElementById('gemini-key-input')?.value.trim() || '',
     voiceEngine: document.getElementById('voice-engine-select')?.value || 'auto',
     geminiVoice: document.getElementById('gemini-voice-select')?.value || 'Sulafat',
+    kokoroVoice: document.getElementById('kokoro-voice-select')?.value || 'af_heart',
     browserVoiceName: document.getElementById('browser-voice-select')?.value || '',
   });
   const note = document.getElementById('voice-active-note');
   if (note) note.textContent = getActiveVoiceSummary(state.accent || 'en-US');
+  updateNeuralVoiceButton(getKokoroStatus());
 }
 
 function populateVoiceControls() {
   const state = getState();
   const engineSel = document.getElementById('voice-engine-select');
+  const kokSel = document.getElementById('kokoro-voice-select');
   const gemSel = document.getElementById('gemini-voice-select');
   const brSel = document.getElementById('browser-voice-select');
 
   if (engineSel) engineSel.value = state.voiceEngine || 'auto';
+  if (kokSel) {
+    kokSel.innerHTML = KOKORO_VOICES.map(
+      (v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.label)}</option>`
+    ).join('');
+    kokSel.value = state.kokoroVoice || 'af_heart';
+  }
   if (gemSel) {
     gemSel.innerHTML = GEMINI_TTS_VOICES.map(
       (v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.label)}</option>`
@@ -301,26 +335,64 @@ function wireGlobalEvents() {
     renderCurrentView();
   });
 
+  document.getElementById('btn-neural-voice')?.addEventListener('click', async () => {
+    const st = getKokoroStatus();
+    if (st.ready) {
+      openAiModal();
+      return;
+    }
+    if (st.state === 'loading') {
+      showToast(`Baixando Voz Humana Grátis... ${st.progress}%`);
+      return;
+    }
+    updateSettings({ voiceEngine: 'kokoro' });
+    showToast('Baixando Voz Humana Grátis (Kokoro-82M) uma única vez...');
+    try {
+      await activateKokoroVoice();
+      showToast('✨ Voz Humana Neural ativada!', 'ok');
+      speakEnglish("Hi! Your natural human voice is ready. Let's practice English!", {
+        accent: getState().accent || 'en-US',
+        rate: 0.98,
+        waitForNeural: true,
+      });
+    } catch (err) {
+      showToast(`Não foi possível baixar a Voz Humana agora: ${err?.message || 'erro'}`, 'warn');
+    }
+  });
+
+  document.addEventListener('fluentia:activate-kokoro', () => {
+    document.getElementById('btn-neural-voice')?.click();
+  });
+
   document.getElementById('btn-save-gemini').addEventListener('click', () => {
     const apiKey = document.getElementById('gemini-key-input').value.trim();
     const rememberInBrowser = Boolean(document.getElementById('gemini-remember-input')?.checked);
     const model = document.getElementById('gemini-model-select').value;
     const voiceEngine = document.getElementById('voice-engine-select')?.value || 'auto';
+    const kokoroVoice = document.getElementById('kokoro-voice-select')?.value || 'af_heart';
     const geminiVoice = document.getElementById('gemini-voice-select')?.value || 'Sulafat';
     const browserVoiceName = document.getElementById('browser-voice-select')?.value || '';
     updateGeminiConfig({ apiKey, model, rememberInBrowser });
-    updateSettings({ voiceEngine, geminiVoice, browserVoiceName });
-    showToast(apiKey ? `Gemini (${model}) + Voz Neural ${geminiVoice} salvos!` : 'Configuração de voz salva.', 'ok');
+    updateSettings({ voiceEngine, kokoroVoice, geminiVoice, browserVoiceName });
+    showToast(
+      voiceEngine === 'kokoro'
+        ? `🎙️ Voz Humana Grátis (${kokoroVoice}) salva!`
+        : apiKey
+          ? `Gemini (${model}) + Voz Neural ${geminiVoice} salvos!`
+          : 'Configuração de voz salva.',
+      'ok'
+    );
     document.getElementById('ai-modal').hidden = true;
     renderCurrentView();
   });
 
-  ['gemini-key-input', 'voice-engine-select', 'gemini-voice-select', 'browser-voice-select'].forEach((id) => {
+  ['gemini-key-input', 'voice-engine-select', 'kokoro-voice-select', 'gemini-voice-select', 'browser-voice-select'].forEach((id) => {
     document.getElementById(id)?.addEventListener('change', () => {
       refreshVoiceNoteFromModal();
       if (id !== 'gemini-key-input') {
         updateSettings({
           voiceEngine: document.getElementById('voice-engine-select')?.value || 'auto',
+          kokoroVoice: document.getElementById('kokoro-voice-select')?.value || 'af_heart',
           geminiVoice: document.getElementById('gemini-voice-select')?.value || 'Sulafat',
           browserVoiceName: document.getElementById('browser-voice-select')?.value || '',
         });
@@ -332,30 +404,41 @@ function wireGlobalEvents() {
   document.getElementById('btn-test-voice')?.addEventListener('click', () => {
     refreshVoiceNoteFromModal();
     const accent = getState().accent || 'en-US';
+    const engineChoice = document.getElementById('voice-engine-select')?.value || 'auto';
     const typedKey = document.getElementById('gemini-key-input')?.value.trim() || '';
     const vfb = document.getElementById('voice-test-feedback');
     if (vfb) {
       vfb.hidden = false;
       vfb.className = 'form-feedback';
-      vfb.textContent = typedKey
-        ? '⏳ Gerando áudio na Voz Neural Gemini...'
-        : '🔊 Tocando com voz do navegador...';
+      if (engineChoice === 'kokoro') {
+        vfb.textContent = getKokoroStatus().ready
+          ? '⏳ Gerando áudio na Voz Humana Grátis (Kokoro-82M)...'
+          : '⏳ Baixando Voz Humana Grátis (Kokoro-82M) pela 1ª vez — acompanhe no botão do topo...';
+      } else if (typedKey && (engineChoice === 'gemini' || engineChoice === 'auto')) {
+        vfb.textContent = '⏳ Gerando áudio na Voz Neural Gemini...';
+      } else {
+        vfb.textContent = '🔊 Tocando com voz do navegador...';
+      }
     }
     speakEnglish('Hi! Welcome to FluentIA. Your English is going to sound super natural.', {
       accent,
       rate: 0.98,
+      waitForNeural: true,
       onStatus: ({ engine, model, voice, error }) => {
         if (!vfb) return;
         vfb.hidden = false;
-        if (engine === 'gemini') {
+        if (engine === 'kokoro') {
+          vfb.className = 'form-feedback ok';
+          vfb.textContent = `✅ Tocando Voz Humana Grátis (${model} · ${voice})!`;
+        } else if (engine === 'gemini') {
           vfb.className = 'form-feedback ok';
           vfb.textContent = `✅ Tocando Voz Neural Gemini (${model} · ${voice})!`;
         } else if (error) {
           vfb.className = 'form-feedback err';
-          vfb.textContent = `⚠️ Gemini TTS falhou (${error}) — usando voz do navegador (${voice}).`;
+          vfb.textContent = `⚠️ Voz neural indisponível (${error}) — usando voz do navegador (${voice}).`;
         } else {
           vfb.className = 'form-feedback';
-          vfb.textContent = `ℹ️ Sem chave Gemini colada — usando voz do navegador (${voice}). Cole sua chave acima e salve para ativar a Voz Neural ultra-natural!`;
+          vfb.textContent = `ℹ️ Usando voz do navegador (${voice}). Escolha "Kokoro-82M" grátis acima para voz humana real!`;
         }
       },
     });
@@ -638,6 +721,14 @@ function wireAuthEvents() {
 
 async function bootstrap() {
   subscribe(syncHud);
+  subscribeVoiceStatus((st) => {
+    updateNeuralVoiceButton(st);
+    const modal = document.getElementById('ai-modal');
+    if (modal && !modal.hidden) {
+      const note = document.getElementById('voice-active-note');
+      if (note) note.textContent = getActiveVoiceSummary(getState().accent || 'en-US');
+    }
+  });
   syncHud();
   wireGlobalEvents();
   wireAuthEvents();

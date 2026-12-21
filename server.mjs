@@ -60,12 +60,13 @@ const MIME_TYPES = {
 
 const CSP_HEADER = [
   "default-src 'self'",
-  "script-src 'self' https://esm.sh",
+  "script-src 'self' 'wasm-unsafe-eval' https://esm.sh https://cdn.jsdelivr.net",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data:",
   "media-src 'self' blob:",
-  "connect-src 'self' https://esm.sh https://igyzounaknumtjqaxhjj.supabase.co https://generativelanguage.googleapis.com",
+  "worker-src 'self' blob:",
+  "connect-src 'self' https://esm.sh https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://igyzounaknumtjqaxhjj.supabase.co https://generativelanguage.googleapis.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

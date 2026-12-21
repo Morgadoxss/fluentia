@@ -27,7 +27,7 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221c';
+} from '../services/storage.js?v=20261221d';
 import {
   escapeHtml,
   isSameEnglishAnswer,
@@ -37,8 +37,9 @@ import {
   startListening,
   startVoiceRecorder,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221c';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221c';
+  isNeuralVoiceReady,
+} from '../services/speech.js?v=20261221d';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221d';
 
 let activePlayer = null;
 
@@ -975,6 +976,11 @@ function renderPlayer() {
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <span class="tag tag-blue">${exerciseTypeLabel(ex.type)}</span>
         <span class="tag">${lesson.icon} ${escapeHtml(lesson.title)}</span>
+        ${
+          !isNeuralVoiceReady()
+            ? `<button class="autospeak-pill" id="pl-upgrade-voice" type="button" title="Ativar Voz Humana Grátis (Kokoro-82M)">🎙️ Ativar Voz Humana Grátis</button>`
+            : ''
+        }
       </div>
 
       <div class="exercise-prompt">${escapeHtml(ex.promptPt)}</div>
@@ -995,6 +1001,9 @@ function renderPlayer() {
 
   // Listeners
   body.querySelector('#pl-close')?.addEventListener('click', closeLessonPlayer);
+  body.querySelector('#pl-upgrade-voice')?.addEventListener('click', () => {
+    document.dispatchEvent(new CustomEvent('fluentia:activate-kokoro'));
+  });
   body.querySelector('#pl-autospeak-toggle')?.addEventListener('click', () => {
     const next = !(getState().autoSpeak !== false);
     updateSettings({ autoSpeak: next });

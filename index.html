@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261221c" />
+  <link rel="stylesheet" href="./styles.css?v=20261221d" />
 </head>
 <body>
   <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
@@ -200,7 +200,8 @@
             <span id="hud-daily-text">0/50</span>
           </div>
           <button class="pill-btn" id="btn-accent-toggle" type="button" title="Alternar sotaque US / UK">🌐 US</button>
-          <button class="pill-btn" id="btn-ai-config" type="button" title="Configurar motor de IA">
+          <button class="pill-btn" id="btn-neural-voice" type="button" title="Ativar Voz Humana Neural gratuita (Kokoro-82M)">🎙️ Voz Humana</button>
+          <button class="pill-btn" id="btn-ai-config" type="button" title="Configurar motor de IA e voz">
             <span class="dot-status" id="ai-status-dot"></span>
             <span id="ai-status-label">IA Local</span>
           </button>
@@ -262,10 +263,14 @@
 
         <label class="field-label" for="voice-engine-select">Motor de voz</label>
         <select id="voice-engine-select" class="text-input">
-          <option value="auto">Automático (Voz Neural Gemini com chave / melhor voz local)</option>
-          <option value="gemini">Voz Neural Gemini (estúdio · requer chave acima)</option>
-          <option value="browser">Voz do navegador (gratuita)</option>
+          <option value="kokoro">🎙️ Voz Humana Grátis (Kokoro-82M · 100% no navegador, sem chave)</option>
+          <option value="auto">Automático (Gemini com chave · Kokoro se ativado · navegador)</option>
+          <option value="gemini">✨ Voz Neural Gemini (3.8 Flash TTS · requer chave acima)</option>
+          <option value="browser">🔊 Voz do navegador (padrão/robótica)</option>
         </select>
+
+        <label class="field-label" for="kokoro-voice-select">Voz Humana Gratuita (Kokoro-82M · US/UK)</label>
+        <select id="kokoro-voice-select" class="text-input"></select>
 
         <label class="field-label" for="gemini-voice-select">Voz Neural Gemini (3.8 Flash TTS · qualidade de estúdio)</label>
         <select id="gemini-voice-select" class="text-input"></select>
@@ -317,6 +322,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261221c"></script>
+  <script type="module" src="./js/app.js?v=20261221d"></script>
 </body>
 </html>
