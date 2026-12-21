@@ -4,48 +4,90 @@
  * (normal e devagar), mapa de calor palavra por palavra e avaliação 0-100%.
  */
 
-import { PRONUNCIATION_CATEGORIES, PRONUNCIATION_DRILLS } from '../data/scenarios.js';
-import { getLevelMeta } from '../data/curriculum.js';
+import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261221f';
+import { getLevelMeta } from '../data/curriculum.js?v=20261221f';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
-import { getState, recordPronunciationScore } from '../services/storage.js?v=20261221e';
+import { getState, recordPronunciationScore } from '../services/storage.js?v=20261221f';
 import {
   escapeHtml,
   scorePronunciation,
-  speakEnglish,
+  speakText,
   startListening,
+  startVoiceRecorder,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221e';
+} from '../services/speech.js?v=20261221f';
 
+let activeLang = 'en';
 let activeCategory = 'all';
-let activeDrillId = PRONUNCIATION_DRILLS[0].id;
+let activeDrillId = '';
 let lastEval = null;
 let typedTest = '';
 let stopRec = null;
+let activeMediaRec = null;
+let recordedAudioUrl = null;
+
+function accentLabelFor(accent) {
+  if (accent === 'es-MX') return 'América Latina (MX)';
+  if (accent === 'es-ES') return 'Espanha (ES)';
+  if (accent === 'en-GB') return 'Britânico (UK)';
+  return 'Americano (US)';
+}
+
+function playRecordedVoice(url, showToast) {
+  if (!url) {
+    showToast?.('Grave sua voz primeiro para ouvir!', 'warn');
+    return;
+  }
+  try {
+    const a = new Audio(url);
+    a.play().catch(() => showToast?.('Não foi possível reproduzir sua gravação.', 'warn'));
+  } catch {
+    showToast?.('Não foi possível reproduzir sua gravação.', 'warn');
+  }
+}
 
 export function renderPronunciationView(root, { showToast }) {
   const state = getState();
+  const lang = state.activeLanguage || 'en';
+  if (lang !== activeLang) {
+    activeLang = lang;
+    activeCategory = 'all';
+    activeDrillId = '';
+    lastEval = null;
+    typedTest = '';
+    if (recordedAudioUrl) {
+      try { URL.revokeObjectURL(recordedAudioUrl); } catch { /* ignore */ }
+      recordedAudioUrl = null;
+    }
+  }
+  const categories = getPronunciationCategories(lang);
+  const drills = getPronunciationDrills(lang);
   const tutor = getTutor(state.activeTutor);
 
-  const filtered = PRONUNCIATION_DRILLS.filter(
+  const filtered = drills.filter(
     (d) => activeCategory === 'all' || d.category === activeCategory
   );
-  const drill = filtered.find((d) => d.id === activeDrillId) || filtered[0] || PRONUNCIATION_DRILLS[0];
+  const drill = filtered.find((d) => d.id === activeDrillId) || filtered[0] || drills[0];
   activeDrillId = drill.id;
 
-  const lvl = getLevelMeta(drill.level);
+  const lvl = getLevelMeta(drill.level, lang);
   const bestScore = state.pronunciationScores[drill.id] || 0;
 
   root.innerHTML = `
     <div class="page-header">
       <div>
-        <h1>Laboratório de Pronúncia (ELSA Lab)</h1>
-        <p>Domine os sons que mais entregam o sotaque brasileiro (TH, R americano, -ED, vogais curtas/longas, letras mudas e <em>connected speech</em>) com nota palavra por palavra.</p>
+        <h1>Laboratório de Pronúncia (${lang === 'es' ? '🇪🇸 Espanhol' : '🇺🇸 Inglês'})</h1>
+        <p>${
+          lang === 'es'
+            ? 'Domine os sons que mais entregam o Portunhol (RR vibrante, J/G forte, Ñ & LL, B/V/D suave, Z/C e ritmo natural) com nota palavra por palavra.'
+            : 'Domine os sons que mais entregam o sotaque brasileiro (TH, R americano, -ED, vogais curtas/longas, letras mudas e <em>connected speech</em>) com nota palavra por palavra.'
+        }</p>
       </div>
-      <span class="tag tag-blue">Sotaque ativo: ${state.accent === 'en-GB' ? 'Britânico (UK)' : 'Americano (US)'}</span>
+      <span class="tag tag-blue">Sotaque ativo: ${accentLabelFor(state.accent)}</span>
     </div>
 
     <div class="filter-pills" role="tablist" aria-label="Categorias de pronúncia">
-      ${PRONUNCIATION_CATEGORIES.map(
+      ${categories.map(
         (cat) => `
         <button class="filter-pill ${activeCategory === cat.id ? 'active' : ''}" data-cat="${cat.id}" type="button">
           ${escapeHtml(cat.label)}
@@ -58,7 +100,7 @@ export function renderPronunciationView(root, { showToast }) {
         ${filtered
           .map((d) => {
             const dBest = state.pronunciationScores[d.id];
-            const dLvl = getLevelMeta(d.level);
+            const dLvl = getLevelMeta(d.level, lang);
             return `
               <button class="drill-item ${d.id === drill.id ? 'active' : ''}" data-drill-id="${d.id}" type="button">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;">
@@ -90,6 +132,11 @@ export function renderPronunciationView(root, { showToast }) {
             <button class="btn btn-oddi" id="pron-record-btn" type="button">
               ${stopRec ? '⏹️ Parar gravação' : isSpeechRecognitionSupported() ? '🎙️ Gravar minha voz' : '🎙️ Mic indisponível'}
             </button>
+            ${
+              recordedAudioUrl && !stopRec
+                ? `<button class="btn btn-secondary btn-sm" id="pron-play-mine" type="button">▶️ Ouvir minha voz</button>`
+                : ''
+            }
           </div>
 
           ${
@@ -98,7 +145,7 @@ export function renderPronunciationView(root, { showToast }) {
                   ${lastEval.words
                     .map(
                       (w) =>
-                        `<span class="heat-word ${w.status}" title="Similaridade: ${w.similarity}%${w.spoken ? ` (ouvido: ${escapeHtml(w.spoken)})` : ''}">${escapeHtml(w.target)}</span>`
+                        `<button class="heat-word ${w.status}" data-speak-word="${escapeHtml(w.target.replace(/[¿¡.,!?]/g, ''))}" type="button" title="Clique para ouvir · Similaridade: ${w.similarity}%${w.spoken ? ` (ouvido: ${escapeHtml(w.spoken)})` : ''}">${escapeHtml(w.target)}</button>`
                     )
                     .join('')}
                 </div>`
@@ -173,10 +220,18 @@ export function renderPronunciationView(root, { showToast }) {
   });
 
   root.querySelector('#pron-play-normal')?.addEventListener('click', () => {
-    speakEnglish(drill.phrase, { accent: getState().accent, rate: 1.0 });
+    speakText(drill.phrase, { accent: getState().accent, rate: 1.0 });
   });
   root.querySelector('#pron-play-slow')?.addEventListener('click', () => {
-    speakEnglish(drill.phrase, { accent: getState().accent, rate: 0.7 });
+    speakText(drill.phrase, { accent: getState().accent, rate: 0.72 });
+  });
+  root.querySelector('#pron-play-mine')?.addEventListener('click', () => {
+    playRecordedVoice(recordedAudioUrl, showToast);
+  });
+  root.querySelectorAll('[data-speak-word]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      speakText(btn.dataset.speakWord, { accent: getState().accent, rate: 0.85 });
+    });
   });
 
   const inputEl = root.querySelector('#pron-manual-input');
@@ -210,13 +265,26 @@ export function renderPronunciationView(root, { showToast }) {
     evaluate(inputEl?.value || '');
   });
 
-  root.querySelector('#pron-record-btn')?.addEventListener('click', () => {
+  root.querySelector('#pron-record-btn')?.addEventListener('click', async () => {
     if (stopRec) {
       stopRec();
       stopRec = null;
+      if (activeMediaRec) {
+        const url = await activeMediaRec.stop();
+        activeMediaRec = null;
+        if (url) {
+          if (recordedAudioUrl) {
+            try { URL.revokeObjectURL(recordedAudioUrl); } catch { /* ignore */ }
+          }
+          recordedAudioUrl = url;
+        }
+      }
       renderPronunciationView(root, { showToast });
       return;
     }
+    startVoiceRecorder().then((rec) => {
+      if (rec) activeMediaRec = rec;
+    }).catch(() => {});
     const session = startListening({
       accent: getState().accent,
       onInterim: (txt) => {
@@ -228,8 +296,18 @@ export function renderPronunciationView(root, { showToast }) {
         if (inputEl) inputEl.value = txt;
       },
       onError: (msg) => showToast(msg, 'warn'),
-      onEnd: () => {
+      onEnd: async () => {
         stopRec = null;
+        if (activeMediaRec) {
+          const url = await activeMediaRec.stop();
+          activeMediaRec = null;
+          if (url) {
+            if (recordedAudioUrl) {
+              try { URL.revokeObjectURL(recordedAudioUrl); } catch { /* ignore */ }
+            }
+            recordedAudioUrl = url;
+          }
+        }
         if (typedTest.trim()) evaluate(typedTest);
         else renderPronunciationView(root, { showToast });
       },
@@ -237,6 +315,9 @@ export function renderPronunciationView(root, { showToast }) {
     if (session.supported) {
       stopRec = session.stop;
       renderPronunciationView(root, { showToast });
+    } else if (activeMediaRec) {
+      activeMediaRec.cancel();
+      activeMediaRec = null;
     }
   });
 }

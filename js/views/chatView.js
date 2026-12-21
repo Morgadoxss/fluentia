@@ -3,23 +3,23 @@
  * sugestão nativa, microfone e tradução sob demanda).
  */
 
-import { SCENARIOS } from '../data/scenarios.js';
+import { getScenarios } from '../data/scenarios.js?v=20261221f';
 import { TUTORS, getTutor } from '../data/tutors.js';
-import { getLevelMeta } from '../data/curriculum.js';
+import { getLevelMeta } from '../data/curriculum.js?v=20261221f';
 import {
   getState,
   updateSettings,
   appendChatTurn,
   clearScenarioChat,
   logMistake,
-} from '../services/storage.js?v=20261221e';
+} from '../services/storage.js?v=20261221f';
 import {
   escapeHtml,
-  speakEnglish,
+  speakText,
   startListening,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221e';
-import { aiChatTurn } from '../services/supabaseClient.js?v=20261221e';
+} from '../services/speech.js?v=20261221f';
+import { aiChatTurn } from '../services/supabaseClient.js?v=20261221f';
 
 let activeScenarioId = 'cafe';
 let openTranslations = new Set();
@@ -27,15 +27,20 @@ let isSending = false;
 let activeRecorder = null;
 let lastSuggestions = null;
 
-function getScenario(id) {
-  return SCENARIOS.find((s) => s.id === id) || SCENARIOS[0];
+function getScenario(id, lang = 'en') {
+  const list = getScenarios(lang);
+  return list.find((s) => s.id === id) || list[0];
 }
 
 export function renderChatView(root, { showToast }) {
   const state = getState();
-  const scenario = getScenario(activeScenarioId);
+  const lang = state.activeLanguage || 'en';
+  const scenarios = getScenarios(lang);
+  const scenario = getScenario(activeScenarioId, lang);
+  activeScenarioId = scenario.id;
   const tutor = getTutor(state.activeTutor);
-  const levelMeta = getLevelMeta(state.activeLevel);
+  const levelMeta = getLevelMeta(state.activeLevel, lang);
+  const langName = lang === 'es' ? 'espanhol' : 'inglês';
   const savedMessages = state.chatHistory[scenario.id] || [];
   const messages = savedMessages.length
     ? savedMessages
@@ -54,11 +59,11 @@ export function renderChatView(root, { showToast }) {
   root.innerHTML = `
     <div class="page-header">
       <div>
-        <h1>Conversação &amp; Fala com IA</h1>
-        <p>Converse por voz ou texto em 8 cenários reais. A IA corrige cada frase sua, explica em português e o <strong>🔥 Modo Oddi</strong> não deixa passar um único vício!</p>
+        <h1>Conversação &amp; Fala com IA (${lang === 'es' ? '🇪🇸 Espanhol' : '🇺🇸 Inglês'})</h1>
+        <p>Converse por voz ou texto em 8 cenários reais em ${langName}. A IA corrige cada frase sua, explica em português e o <strong>🔥 Modo Oddi</strong> não deixa passar um único vício!</p>
       </div>
       <span class="tag ${state.geminiConfig?.apiKey ? 'tag-green' : 'tag-warn'}">
-        ${state.geminiConfig?.apiKey ? `🤖 Gemini (${escapeHtml(state.geminiConfig.model)})` : '⚡ Motor Local PT-BR → EN ativo'}
+        ${state.geminiConfig?.apiKey ? `🤖 Gemini (${escapeHtml(state.geminiConfig.model)})` : `⚡ Motor Local PT-BR → ${lang.toUpperCase()} ativo`}
       </span>
     </div>
 
@@ -90,8 +95,8 @@ export function renderChatView(root, { showToast }) {
         </div>
 
         <div class="scenario-list" aria-label="Cenários de conversação">
-          ${SCENARIOS.map((sc) => {
-            const scLvl = getLevelMeta(sc.level);
+          ${scenarios.map((sc) => {
+            const scLvl = getLevelMeta(sc.level, lang);
             return `
               <button class="scenario-item ${sc.id === scenario.id ? 'active' : ''}" data-scenario="${sc.id}" type="button">
                 <span class="sc-icon">${sc.icon}</span>
@@ -172,7 +177,7 @@ export function renderChatView(root, { showToast }) {
           <input
             id="chat-input"
             type="text"
-            placeholder="Fale no microfone ou escreva em inglês... (ex: I have 24 years and I am agree)"
+            placeholder="${lang === 'es' ? 'Fale no microfone ou escreva em espanhol... (ex: Yo gusto de mucho bueno café)' : 'Fale no microfone ou escreva em inglês... (ex: I have 24 years and I am agree)'}"
             autocomplete="off"
           />
           <button class="btn btn-primary" id="chat-send" type="submit" ${isSending ? 'disabled' : ''}>Enviar</button>
@@ -222,7 +227,7 @@ export function renderChatView(root, { showToast }) {
 
   root.querySelectorAll('[data-say]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      speakEnglish(btn.dataset.say, { accent: getState().accent, rate: Number(btn.dataset.rate) || 1 });
+      speakText(btn.dataset.say, { accent: getState().accent, rate: Number(btn.dataset.rate) || 1 });
     });
   });
 
@@ -337,7 +342,8 @@ function renderCorrectionCard(corr, tutorId) {
 
 async function sendChatMessage(text, root, showToast) {
   const state = getState();
-  const scenario = getScenario(activeScenarioId);
+  const lang = state.activeLanguage || 'en';
+  const scenario = getScenario(activeScenarioId, lang);
   const currentHistory = state.chatHistory[scenario.id] || [];
 
   isSending = true;
@@ -347,6 +353,7 @@ async function sendChatMessage(text, root, showToast) {
     const data = await aiChatTurn(
       {
         message: text,
+        lang,
         scenarioId: scenario.id,
         scenarioTitle: scenario.title,
         scenarioDescription: scenario.description,
@@ -412,7 +419,7 @@ async function sendChatMessage(text, root, showToast) {
     }
 
     if (getState().autoSpeak) {
-      speakEnglish(data.reply, { accent: getState().accent, rate: 0.96 });
+      speakText(data.reply, { accent: getState().accent, rate: 0.96 });
     }
   } catch (err) {
     showToast(err?.message || 'Erro de conexão com o servidor local.', 'warn');

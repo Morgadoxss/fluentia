@@ -1,5 +1,7 @@
-﻿/**
- * Motor local inteligente de correÃ§Ã£o de inglÃªs (foco PT-BR -> EN)
+﻿import { analyzeSpanish, generateSpanishConversationTurn } from './localAiSpanish.js?v=20261221f';
+
+/**
+ * Motor local inteligente de correção de inglês (foco PT-BR -> EN)
  * e conversaÃ§Ã£o multi-turno com 4 personalidades (incluindo Modo Oddi).
  * Funciona 100% sem chave externa.
  */
@@ -936,7 +938,11 @@ function buildTutorComment({ hasErrors, issuesCount, tutorId, oddiIntensity, see
   return 'Mandou muito bem! Sua frase estÃ¡ correta e super clara. Continue assim!';
 }
 
-export function analyzeEnglish(text, { level = 'intermediario', tutorId = 'oddi', oddiIntensity = 'raiz', targetSentence = '' } = {}) {
+export function analyzeEnglish(text, opts = {}) {
+  if (opts?.lang === 'es') {
+    return analyzeSpanish(text, opts);
+  }
+  const { level = 'intermediario', tutorId = 'oddi', oddiIntensity = 'raiz', targetSentence = '' } = opts;
   const original = String(text || '').trim();
   if (!original) {
     return {
@@ -1309,14 +1315,18 @@ function pickContextualReply(scenarioId, level, message, historyLen) {
   return pool[historyLen % pool.length];
 }
 
-export function generateConversationTurn({
-  message,
-  scenarioId = 'free',
-  level = 'intermediario',
-  tutorId = 'oddi',
-  oddiIntensity = 'raiz',
-  history = [],
-}) {
+export function generateConversationTurn(opts = {}) {
+  if (opts?.lang === 'es') {
+    return generateSpanishConversationTurn(opts);
+  }
+  const {
+    message,
+    scenarioId = 'free',
+    level = 'intermediario',
+    tutorId = 'oddi',
+    oddiIntensity = 'raiz',
+    history = [],
+  } = opts;
   const correction = analyzeEnglish(message, { level, tutorId, oddiIntensity });
   const contextual = pickContextualReply(scenarioId, level, message, history.length);
 

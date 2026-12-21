@@ -3,8 +3,13 @@
  * Salva em localStorage + backup silencioso no servidor local (/api/progress).
  */
 
-import { LEVELS, LESSONS, getAllVocabItems, getLessonsByLevel } from '../data/curriculum.js';
-import { saveCloudProgress } from './supabaseClient.js?v=20261221e';
+import {
+  getLevels,
+  getLessons,
+  getAllVocabItems,
+  getLessonsByLevel,
+} from '../data/curriculum.js?v=20261221f';
+import { saveCloudProgress } from './supabaseClient.js?v=20261221f';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v2';
@@ -97,11 +102,12 @@ function todayIso() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function buildInitialReviewDeck() {
-  return getAllVocabItems()
+function buildInitialReviewDeck(lang = 'en') {
+  return getAllVocabItems(lang)
     .slice(0, 12)
     .map((v) => ({
       ...v,
+      lang,
       box: 1,
       nextReview: Date.now(),
       mastered: false,
@@ -112,10 +118,12 @@ function buildInitialReviewDeck() {
 export function createDefaultState() {
   return {
     userName: 'Estudante',
+    activeLanguage: 'en',
     activeLevel: 'iniciante',
     activeTutor: 'oddi',
     oddiIntensity: 'raiz',
     accent: 'en-US',
+    accentByLang: { en: 'en-US', es: 'es-ES' },
     autoSpeak: true,
     voiceEngine: 'auto',
     geminiVoice: 'Sulafat',
@@ -139,7 +147,7 @@ export function createDefaultState() {
       speaking: 20,
       pronunciation: 22,
     },
-    reviewDeck: buildInitialReviewDeck(),
+    reviewDeck: buildInitialReviewDeck('en'),
     mistakesLog: [],
     chatHistory: {},
     chatTurnsCount: 0,
@@ -161,14 +169,21 @@ function mergeWithDefaults(parsed) {
   const merged = {
     ...base,
     ...parsed,
+    activeLanguage: parsed?.activeLanguage === 'es' ? 'es' : 'en',
+    accentByLang: { ...base.accentByLang, ...(parsed?.accentByLang || {}) },
     skills: { ...base.skills, ...(parsed?.skills || {}) },
     geminiConfig: { ...base.geminiConfig, ...(parsed?.geminiConfig || {}) },
     completedLessons: { ...(parsed?.completedLessons || {}) },
     pronunciationScores: { ...(parsed?.pronunciationScores || {}) },
     chatHistory: { ...(parsed?.chatHistory || {}) },
   };
+  if (merged.activeLanguage === 'es' && !String(merged.accent || '').startsWith('es')) {
+    merged.accent = merged.accentByLang.es || 'es-ES';
+  } else if (merged.activeLanguage === 'en' && !String(merged.accent || '').startsWith('en')) {
+    merged.accent = merged.accentByLang.en || 'en-US';
+  }
   if (!Array.isArray(merged.reviewDeck) || merged.reviewDeck.length === 0) {
-    merged.reviewDeck = buildInitialReviewDeck();
+    merged.reviewDeck = buildInitialReviewDeck(merged.activeLanguage);
   }
   if (!Array.isArray(merged.mistakesLog)) {
     merged.mistakesLog = [];
@@ -218,8 +233,12 @@ export function initUserSession(user, serverState = null) {
     state.userName = user.name;
   }
   state.theme = getSavedTheme();
-  // Chave Gemini fica SOMENTE na sessão temporária da aba (nunca gravada em localStorage nem no servidor)
+  // Chave Gemini fica SOMENTE na sessão/localStorage do navegador (nunca gravada no servidor)
   state.geminiConfig = loadGeminiFromSession();
+  // Se já existe chave salva e estava em kokoro/auto, prioriza Voz Neural Gemini em nuvem (rápida, 0% CPU)
+  if (state.geminiConfig?.apiKey && state.voiceEngine === 'kokoro') {
+    state.voiceEngine = 'gemini';
+  }
 
   try {
     if (activeUserId) {
@@ -281,8 +300,43 @@ export function setDailyPlan(minutes, dailyXp) {
   emit();
 }
 
+export function setActiveLanguage(lang) {
+  const nextLang = lang === 'es' ? 'es' : 'en';
+  const accentByLang = { ...(state.accentByLang || { en: 'en-US', es: 'es-ES' }) };
+  const curLang = state.activeLanguage || 'en';
+  if (state.accent) accentByLang[curLang] = state.accent;
+  const nextAccent =
+    nextLang === 'es'
+      ? (accentByLang.es && accentByLang.es.startsWith('es') ? accentByLang.es : 'es-ES')
+      : (accentByLang.en && accentByLang.en.startsWith('en') ? accentByLang.en : 'en-US');
+
+  let reviewDeck = state.reviewDeck || [];
+  const hasDeckForLang = reviewDeck.some((c) => (c.lang || 'en') === nextLang);
+  if (!hasDeckForLang) {
+    reviewDeck = [...reviewDeck, ...buildInitialReviewDeck(nextLang)];
+  }
+
+  state = {
+    ...state,
+    activeLanguage: nextLang,
+    accent: nextAccent,
+    accentByLang,
+    reviewDeck,
+  };
+  persist();
+  emit();
+}
+
 export function updateSettings(patch) {
-  state = { ...state, ...patch };
+  const nextPatch = { ...patch };
+  if (nextPatch.accent) {
+    const lang = String(nextPatch.accent).startsWith('es') ? 'es' : 'en';
+    nextPatch.accentByLang = {
+      ...(state.accentByLang || { en: 'en-US', es: 'es-ES' }),
+      [lang]: nextPatch.accent,
+    };
+  }
+  state = { ...state, ...nextPatch };
   persist();
   emit();
 }
@@ -369,18 +423,20 @@ export function recordPronunciationScore(drillId, score) {
 
 export function addVocabToDeck(item) {
   const key = String(item.term || '').toLowerCase();
+  const itemLang = item.lang || state.activeLanguage || 'en';
   if (!key) return false;
-  if (state.reviewDeck.some((v) => v.term.toLowerCase() === key)) return false;
+  if (state.reviewDeck.some((v) => v.term.toLowerCase() === key && (v.lang || 'en') === itemLang)) return false;
   state = {
     ...state,
     reviewDeck: [
       {
-        id: `v-${key.replace(/[^a-z0-9]+/g, '-')}-${Date.now()}`,
+        id: `v-${itemLang}-${key.replace(/[^a-z0-9]+/g, '-')}-${Date.now()}`,
         term: item.term,
         pt: item.pt,
         example: item.example || '',
         level: item.level || state.activeLevel,
         lessonTitle: item.lessonTitle || 'Salvo manualmente',
+        lang: itemLang,
         box: 1,
         nextReview: Date.now(),
         mastered: false,
@@ -417,10 +473,13 @@ export function reviewCard(cardId, quality) {
   addXp(quality === 'again' ? 3 : 6, { vocabulary: 2 });
 }
 
-export function logMistake({ wrong, fix, explanationPt, translationPt = '', source = 'Lição' }) {
+export function logMistake({ wrong, fix, explanationPt, translationPt = '', source = 'Lição', lang = null }) {
   const normWrong = String(wrong || '').trim().toLowerCase();
+  const itemLang = lang || state.activeLanguage || 'en';
   if (!normWrong) return;
-  const existing = state.mistakesLog.find((m) => m.wrong.toLowerCase() === normWrong && !m.resolved);
+  const existing = state.mistakesLog.find(
+    (m) => m.wrong.toLowerCase() === normWrong && (m.lang || 'en') === itemLang && !m.resolved
+  );
   if (existing) {
     existing.count = (existing.count || 1) + 1;
     existing.timestamp = Date.now();
@@ -438,12 +497,13 @@ export function logMistake({ wrong, fix, explanationPt, translationPt = '', sour
         explanationPt: String(explanationPt || '').trim(),
         translationPt: String(translationPt || '').trim(),
         source,
+        lang: itemLang,
         resolved: false,
         count: 1,
         timestamp: Date.now(),
       },
       ...state.mistakesLog,
-    ].slice(0, 80),
+    ].slice(0, 120),
   };
   persist();
   emit();
@@ -488,25 +548,29 @@ export function setPlacementResult(result) {
   emit();
 }
 
-export function getLevelProgress(levelId) {
-  const lessons = getLessonsByLevel(levelId);
+export function getLevelProgress(levelId, lang = state.activeLanguage || 'en') {
+  const lessons = getLessonsByLevel(levelId, lang);
   const done = lessons.filter((l) => Boolean(state.completedLessons[l.id])).length;
   const percent = lessons.length ? Math.round((done / lessons.length) * 100) : 0;
   return { done, total: lessons.length, percent };
 }
 
-export function getGlobalStats() {
-  const totalLessons = LESSONS.length;
-  const completedCount = Object.keys(state.completedLessons).length;
-  const drillsCount = Object.keys(state.pronunciationScores).length;
+export function getGlobalStats(lang = state.activeLanguage || 'en') {
+  const langLessons = getLessons(lang);
+  const totalLessons = langLessons.length;
+  const completedCount = langLessons.filter((l) => Boolean(state.completedLessons[l.id])).length;
+  const drillEntries = Object.entries(state.pronunciationScores || {}).filter(([id]) =>
+    lang === 'es' ? id.startsWith('es-') : !id.startsWith('es-')
+  );
+  const drillsCount = drillEntries.length;
   const avgPronunciation = drillsCount
-    ? Math.round(
-        Object.values(state.pronunciationScores).reduce((a, b) => a + b, 0) / drillsCount
-      )
+    ? Math.round(drillEntries.reduce((a, [, s]) => a + s, 0) / drillsCount)
     : 0;
-  const resolvedMistakes = state.mistakesLog.filter((m) => m.resolved).length;
-  const openMistakes = state.mistakesLog.filter((m) => !m.resolved).length;
-  const masteredVocab = state.reviewDeck.filter((c) => c.mastered).length;
+  const langMistakes = (state.mistakesLog || []).filter((m) => (m.lang || 'en') === lang);
+  const resolvedMistakes = langMistakes.filter((m) => m.resolved).length;
+  const openMistakes = langMistakes.filter((m) => !m.resolved).length;
+  const langDeck = (state.reviewDeck || []).filter((c) => (c.lang || 'en') === lang);
+  const masteredVocab = langDeck.filter((c) => c.mastered).length;
 
   return {
     totalLessons,
@@ -516,12 +580,13 @@ export function getGlobalStats() {
     resolvedMistakes,
     openMistakes,
     masteredVocab,
-    totalVocab: state.reviewDeck.length,
+    totalVocab: langDeck.length,
   };
 }
 
-export function getBadges() {
-  const stats = getGlobalStats();
+export function getBadges(lang = state.activeLanguage || 'en') {
+  const stats = getGlobalStats(lang);
+  const levels = getLevels(lang);
   return [
     {
       id: 'first-lesson',
@@ -563,7 +628,7 @@ export function getBadges() {
       icon: '👑',
       title: 'Nível Completo',
       desc: 'Completou 100% de um dos 5 níveis.',
-      unlocked: LEVELS.some((l) => getLevelProgress(l.id).percent === 100),
+      unlocked: levels.some((l) => getLevelProgress(l.id, lang).percent === 100),
     },
   ];
 }

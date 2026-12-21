@@ -1,7 +1,7 @@
 /**
- * Utilitários de sanitização, áudio TTS (Web Speech API),
+ * Utilitários de sanitização, áudio TTS (Gemini 3.8 Neural + Navegador Instantâneo + Kokoro Worker),
  * reconhecimento de voz (SpeechRecognition) e avaliação de pronúncia
- * palavra por palavra estilo ELSA Speak.
+ * palavra por palavra estilo ELSA Speak — suporte completo a Inglês e Espanhol.
  */
 
 export function escapeHtml(str) {
@@ -39,6 +39,9 @@ export function normalizeText(text) {
   let s = String(text || '')
     .toLowerCase()
     .replace(/[’‘]/g, "'")
+    .replace(/[¿¡]/g, ' ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .trim();
 
   for (const [rx, rep] of contractions) {
@@ -51,8 +54,12 @@ export function normalizeText(text) {
     .trim();
 }
 
-export function isSameEnglishAnswer(userText, targetText) {
+export function isSameAnswer(userText, targetText) {
   return normalizeText(userText) === normalizeText(targetText);
+}
+
+export function isSameEnglishAnswer(userText, targetText) {
+  return isSameAnswer(userText, targetText);
 }
 
 function levenshtein(a, b) {
@@ -100,12 +107,11 @@ export function scorePronunciation(targetPhrase, spokenTranscript) {
   }
 
   let totalSim = 0;
-  let usedIndexes = new Set();
+  const usedIndexes = new Set();
   const words = rawTargets.map((raw, idx) => {
-    const cleanTarget = raw.toLowerCase().replace(/[^a-z0-9']/g, '');
+    const cleanTarget = normalizeText(raw).replace(/\s+/g, '');
     const normTarget = normalizeText(raw);
 
-    // Procurar melhor correspondência próxima no texto falado
     let bestSim = 0;
     let bestWord = '';
     let bestIdx = -1;
@@ -114,7 +120,7 @@ export function scorePronunciation(targetPhrase, spokenTranscript) {
       if (usedIndexes.has(j)) continue;
       const distPenalty = Math.abs(j - idx) > 3 ? 0.12 : 0;
       const sim = Math.max(
-        wordSimilarity(cleanTarget.replace(/[^a-z0-9]/g, ''), spokenWords[j]),
+        wordSimilarity(cleanTarget, spokenWords[j]),
         wordSimilarity(normTarget.replace(/\s+/g, ''), spokenWords[j])
       ) - distPenalty;
 
@@ -144,8 +150,8 @@ export function scorePronunciation(targetPhrase, spokenTranscript) {
   const lengthRatio = Math.min(1, spokenWords.length / Math.max(1, rawTargets.length));
   const fluencyScore = Math.round(overallScore * 0.72 + lengthRatio * 100 * 0.28);
 
-  const missed = words.filter((w) => w.status === 'missing').map((w) => w.target.replace(/[^a-zA-Z'-]/g, ''));
-  const close = words.filter((w) => w.status === 'close').map((w) => w.target.replace(/[^a-zA-Z'-]/g, ''));
+  const missed = words.filter((w) => w.status === 'missing').map((w) => w.target.replace(/[¿¡.,!?]/g, ''));
+  const close = words.filter((w) => w.status === 'close').map((w) => w.target.replace(/[¿¡.,!?]/g, ''));
 
   let tipPt = 'Pronúncia excelente! Ritmo natural e palavras muito bem articuladas.';
   if (missed.length > 0) {
@@ -158,7 +164,7 @@ export function scorePronunciation(targetPhrase, spokenTranscript) {
 }
 
 // =========================================================
-// Síntese de Voz (Gemini 3.8 Flash-Lite TTS Neural + Kokoro Web Worker + Ranking Local)
+// Síntese de Voz (AudioContext + Gemini 3.8 Flash-Lite TTS + Browser + Kokoro Worker)
 // =========================================================
 const GEMINI_TTS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const GEMINI_TTS_PRIMARY_MODEL = 'gemini-3.8-flash-lite-tts';
@@ -175,16 +181,16 @@ export const GEMINI_TTS_VOICES = [
 ];
 
 export const KOKORO_VOICES = [
-  { id: 'af_heart', label: 'Heart (US Feminina · ultra-natural #1)', lang: 'en-US' },
-  { id: 'af_bella', label: 'Bella (US Feminina · calorosa)', lang: 'en-US' },
-  { id: 'am_michael', label: 'Michael (US Masculina · natural)', lang: 'en-US' },
-  { id: 'bf_emma', label: 'Emma (UK Feminina · britânica natural)', lang: 'en-GB' },
-  { id: 'bm_george', label: 'George (UK Masculina · britânica natural)', lang: 'en-GB' },
+  { id: 'af_heart', label: 'Heart (US Feminina · só Inglês)', lang: 'en-US' },
+  { id: 'af_bella', label: 'Bella (US Feminina · só Inglês)', lang: 'en-US' },
+  { id: 'am_michael', label: 'Michael (US Masculina · só Inglês)', lang: 'en-US' },
+  { id: 'bf_emma', label: 'Emma (UK Feminina · só Inglês)', lang: 'en-GB' },
+  { id: 'bm_george', label: 'George (UK Masculina · só Inglês)', lang: 'en-GB' },
 ];
 
 let speechConfig = {
   apiKey: '',
-  voiceEngine: 'auto', // 'auto' | 'kokoro' | 'gemini' | 'browser'
+  voiceEngine: 'auto', // 'auto' | 'browser' | 'gemini' | 'kokoro'
   geminiVoice: 'Sulafat',
   kokoroVoice: 'af_heart',
   browserVoiceName: '',
@@ -200,6 +206,50 @@ let kokoroError = '';
 let kokoroJobSeq = 0;
 const kokoroPendingJobs = new Map();
 const voiceStatusListeners = new Set();
+
+let sharedAudioCtx = null;
+let activeSourceNode = null;
+let activeAudioEl = null;
+let activeUtterance = null;
+let browserSpeakTimer = null;
+let activeAbort = null;
+let speechSeqId = 0;
+let cachedVoices = [];
+const ttsAudioCache = new Map(); // cacheKey -> { buffer: ArrayBuffer, mimeType: string, model: string }
+const ttsInflight = new Map(); // cacheKey -> Promise<{ buffer, mimeType, model } | null>
+
+export function unlockAudio() {
+  if (typeof window === 'undefined') return null;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+    try {
+      sharedAudioCtx = new AudioCtx();
+    } catch {
+      return null;
+    }
+  }
+  if (sharedAudioCtx.state === 'suspended') {
+    sharedAudioCtx.resume().catch(() => {});
+  }
+  return sharedAudioCtx;
+}
+
+if (typeof window !== 'undefined') {
+  const onFirstGesture = () => {
+    unlockAudio();
+  };
+  window.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
+  window.addEventListener('keydown', onFirstGesture, { once: true, passive: true });
+
+  if ('speechSynthesis' in window) {
+    const loadVoices = () => {
+      cachedVoices = window.speechSynthesis.getVoices() || [];
+    };
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+  }
+}
 
 function emitVoiceStatus() {
   const snap = getKokoroStatus();
@@ -240,7 +290,7 @@ function ensureKokoroWorker() {
     throw new Error('Seu navegador não suporta Web Workers para voz local.');
   }
 
-  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221e', import.meta.url), {
+  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221f', import.meta.url), {
     type: 'module',
   });
 
@@ -378,20 +428,6 @@ export async function activateKokoroVoice(onProgress) {
   return loadKokoroModel(onProgress);
 }
 
-let cachedVoices = [];
-let activeAudioEl = null;
-let activeAbort = null;
-let speechSeqId = 0;
-const ttsBlobCache = new Map();
-
-if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-  const loadVoices = () => {
-    cachedVoices = window.speechSynthesis.getVoices() || [];
-  };
-  loadVoices();
-  window.speechSynthesis.onvoiceschanged = loadVoices;
-}
-
 export function configureSpeechEngine(cfg = {}) {
   speechConfig = {
     apiKey: String(cfg.apiKey ?? speechConfig.apiKey ?? '').trim(),
@@ -404,27 +440,38 @@ export function configureSpeechEngine(cfg = {}) {
   };
 }
 
+function langPrefixOf(accent = 'en-US') {
+  return String(accent || 'en-US').toLowerCase().startsWith('es') ? 'es' : 'en';
+}
+
 function scoreBrowserVoice(v, accent) {
   const name = String(v?.name || '').toLowerCase();
   const lang = String(v?.lang || '').toLowerCase();
   const target = String(accent || 'en-US').toLowerCase();
+  const prefix = langPrefixOf(target);
 
   let score = 0;
-  if (lang === target) score += 40;
-  else if (lang.startsWith('en-us') || lang.startsWith('en-gb')) score += 20;
-  else if (lang.startsWith('en')) score += 8;
+  if (lang === target) score += 45;
+  else if (prefix === 'es' && (lang.startsWith('es-es') || lang.startsWith('es-mx') || lang.startsWith('es-419') || lang.startsWith('es-us'))) score += 25;
+  else if (prefix === 'en' && (lang.startsWith('en-us') || lang.startsWith('en-gb'))) score += 22;
+  else if (lang.startsWith(prefix)) score += 10;
 
-  // Priorizar vozes neurais / naturais reais
-  if (/online\s*\(natural\)|natural|neural/i.test(name)) score += 90;
-  if (/google us english|google uk english/i.test(name)) score += 70;
-  else if (/^google /i.test(name)) score += 55;
-  if (/\b(enhanced|premium)\b/i.test(name)) score += 60;
-  if (/\b(samantha|daniel|ava|allison|karen|serena|oliver|moira|aria|guy|jenny|libby|sonia|ryan)\b/i.test(name)) {
+  // Priorizar vozes neurais / naturais reais (Edge, Chrome, Safari/macOS)
+  if (/online\s*\(natural\)|natural|neural/i.test(name)) score += 95;
+  if (/google us english|google uk english|google español|google espanol/i.test(name)) score += 72;
+  else if (/^google /i.test(name)) score += 58;
+  if (/\b(enhanced|premium)\b/i.test(name)) score += 62;
+  if (
+    /\b(samantha|daniel|ava|allison|karen|serena|oliver|moira|aria|guy|jenny|libby|sonia|ryan|elvira|alvaro|dalia|jorge|paloma|elena|tomas|monica|paulina)\b/i.test(name)
+  ) {
     score += 32;
   }
 
-  // Penalizar fortemente vozes robóticas antigas (SAPI5 legado)
-  if (/microsoft\s+(david|zira|mark|hazel|george|susan|richard|james|linda|heera)/i.test(name) && !/natural|online/i.test(name)) {
+  // Penalizar vozes robóticas antigas (SAPI5 legado desktop)
+  if (
+    /microsoft\s+(david|zira|mark|hazel|george|susan|richard|james|linda|heera|helena|sabina|pablo|raul|laura)/i.test(name) &&
+    !/natural|online/i.test(name)
+  ) {
     score -= 70;
   }
   if (/espeak|festival|desktop/i.test(name) && !/natural|online/i.test(name)) {
@@ -434,18 +481,23 @@ function scoreBrowserVoice(v, accent) {
   return score;
 }
 
-export function getRankedEnglishVoices(accent = 'en-US') {
+export function getRankedVoices(accent = 'en-US') {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
   const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices();
+  const prefix = langPrefixOf(accent);
   return voices
-    .filter((v) => String(v?.lang || '').toLowerCase().startsWith('en'))
+    .filter((v) => String(v?.lang || '').toLowerCase().startsWith(prefix))
     .map((v) => ({ voice: v, score: scoreBrowserVoice(v, accent) }))
     .sort((a, b) => b.score - a.score)
     .map((x) => x.voice);
 }
 
+export function getRankedEnglishVoices(accent = 'en-US') {
+  return getRankedVoices(accent);
+}
+
 function pickBestBrowserVoice(accent) {
-  const ranked = getRankedEnglishVoices(accent);
+  const ranked = getRankedVoices(accent);
   if (ranked.length === 0) return null;
   if (speechConfig.browserVoiceName) {
     const chosen = ranked.find((v) => v.name === speechConfig.browserVoiceName);
@@ -454,10 +506,9 @@ function pickBestBrowserVoice(accent) {
   return ranked[0];
 }
 
-export function isKokoroVoiceActive() {
-  if (speechConfig.voiceEngine === 'kokoro') return true;
-  if (speechConfig.voiceEngine === 'auto' && !speechConfig.apiKey && kokoroState === 'ready') return true;
-  return false;
+export function isKokoroVoiceActive(accent = 'en-US') {
+  if (langPrefixOf(accent) !== 'en') return false;
+  return speechConfig.voiceEngine === 'kokoro';
 }
 
 export function isGeminiVoiceActive() {
@@ -467,8 +518,8 @@ export function isGeminiVoiceActive() {
   );
 }
 
-export function isNeuralVoiceReady() {
-  return isGeminiVoiceActive() || kokoroState === 'ready';
+export function isNeuralVoiceReady(accent = 'en-US') {
+  return isGeminiVoiceActive() || (langPrefixOf(accent) === 'en' && kokoroState === 'ready');
 }
 
 function resolveKokoroVoiceForAccent(accent) {
@@ -479,45 +530,46 @@ function resolveKokoroVoiceForAccent(accent) {
 }
 
 export function getActiveVoiceSummary(accent = 'en-US') {
+  const isEs = langPrefixOf(accent) === 'es';
   if (speechConfig.voiceEngine === 'kokoro') {
+    if (isEs) {
+      if (speechConfig.apiKey) {
+        return `🇪🇸 Kokoro é só para Inglês — usando Gemini 3.8 (${speechConfig.geminiVoice}) no Espanhol.`;
+      }
+      const best = pickBestBrowserVoice(accent);
+      return `🇪🇸 Kokoro é só para Inglês — usando voz do navegador${best ? ` (${best.name})` : ''} no Espanhol.`;
+    }
     const kv = resolveKokoroVoiceForAccent(accent);
-    if (kokoroState === 'ready') {
-      return `✨ Voz Humana Grátis ativa (Kokoro-82M · ${kv})`;
-    }
-    if (kokoroState === 'loading') {
-      return `⏳ Baixando Voz Humana Grátis (Kokoro-82M)... ${kokoroProgress}%`;
-    }
-    if (kokoroState === 'error') {
-      return `⚠️ Falha ao carregar Kokoro (${kokoroError}) — usando navegador por enquanto.`;
-    }
-    return `🎙️ Kokoro-82M selecionado (${kv}) — clique em "▶ Ouvir teste de voz" ou "Voz Humana" no topo para baixar uma única vez.`;
+    if (kokoroState === 'ready') return `💻 Offline pronta (Kokoro-82M · ${kv}).`;
+    if (kokoroState === 'loading') return `⏳ Baixando Kokoro-82M... ${kokoroProgress}%`;
+    if (kokoroState === 'error') return `⚠️ Falha no Kokoro (${kokoroError}) — usando navegador.`;
+    return `💻 Kokoro-82M (${kv}) — 1º clique baixa o modelo (~90MB) e roda na sua CPU.`;
   }
+
   if (isGeminiVoiceActive()) {
-    return `✨ Voz Neural Gemini ativa (${GEMINI_TTS_PRIMARY_MODEL} · ${speechConfig.geminiVoice})`;
+    return `✨ Gemini 3.8 Neural (${speechConfig.geminiVoice}) · ${isEs ? 'Espanhol' : 'Inglês'} com pré-carregamento rápido.`;
   }
-  if (speechConfig.voiceEngine === 'auto' && kokoroState === 'ready') {
-    const kv = resolveKokoroVoiceForAccent(accent);
-    return `✨ Voz Humana Grátis ativa (Kokoro-82M · ${kv})`;
-  }
+
   if (speechConfig.voiceEngine === 'gemini' && !speechConfig.apiKey) {
-    return '⚠️ Cole sua chave Gemini acima para ativar a Voz Neural (ou escolha Kokoro-82M grátis!).';
+    return '⚠️ Cole sua chave Gemini acima para ativar a Voz Natural (ou escolha "Instantânea").';
   }
+
   const best = pickBestBrowserVoice(accent);
   if (best) {
     const isNatural = /natural|neural|google|enhanced|premium/i.test(best.name);
-    return `${isNatural ? '🟢' : '🌐'} Navegador: ${best.name} (${best.lang})${isNatural ? '' : ' — clique em "🎙️ Voz Humana" no topo para ativar voz neural grátis!'}`;
+    return `⚡ Instantânea (${best.name} · ${best.lang})${isNatural ? '' : ' — dica: no Edge/Chrome há vozes mais naturais, ou use Gemini.'}`;
   }
-  return '🌐 Voz padrão do navegador — clique em "🎙️ Voz Humana" no topo para ativar voz neural grátis!';
+  return `⚡ Instantânea (voz padrão do sistema para ${isEs ? 'Espanhol' : 'Inglês'}).`;
 }
 
-function base64ToBlob(base64, mimeType = 'audio/wav') {
+function base64ToArrayBuffer(base64) {
   const binStr = atob(base64);
   const len = binStr.length;
   const bytes = new Uint8Array(len);
   for (let i = 0; i < len; i += 1) {
     bytes[i] = binStr.charCodeAt(i);
   }
-  return new Blob([bytes], { type: mimeType });
+  return bytes.buffer;
 }
 
 function extractAudioFromInteraction(data) {
@@ -540,22 +592,20 @@ function extractAudioFromInteraction(data) {
   return null;
 }
 
-function rememberTtsUrl(cacheKey, url) {
-  if (ttsBlobCache.size >= TTS_CACHE_LIMIT) {
-    const oldestKey = ttsBlobCache.keys().next().value;
-    const oldestUrl = ttsBlobCache.get(oldestKey);
-    ttsBlobCache.delete(oldestKey);
-    try {
-      URL.revokeObjectURL(oldestUrl);
-    } catch {
-      // ignore
-    }
+function rememberTtsBuffer(cacheKey, entry) {
+  if (ttsAudioCache.size >= TTS_CACHE_LIMIT) {
+    const oldestKey = ttsAudioCache.keys().next().value;
+    ttsAudioCache.delete(oldestKey);
   }
-  ttsBlobCache.set(cacheKey, url);
+  ttsAudioCache.set(cacheKey, entry);
 }
 
 export function stopSpeaking() {
   speechSeqId += 1;
+  if (browserSpeakTimer) {
+    clearTimeout(browserSpeakTimer);
+    browserSpeakTimer = null;
+  }
   if (activeAbort) {
     try {
       activeAbort.abort();
@@ -563,6 +613,16 @@ export function stopSpeaking() {
       // ignore
     }
     activeAbort = null;
+  }
+  if (activeSourceNode) {
+    try {
+      activeSourceNode.onended = null;
+      activeSourceNode.stop();
+      activeSourceNode.disconnect();
+    } catch {
+      // ignore
+    }
+    activeSourceNode = null;
   }
   if (activeAudioEl) {
     try {
@@ -573,8 +633,11 @@ export function stopSpeaking() {
     }
     activeAudioEl = null;
   }
+  activeUtterance = null;
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+      window.speechSynthesis.cancel();
+    }
   }
 }
 
@@ -585,68 +648,249 @@ function speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus, 
     onEnd?.();
     return false;
   }
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(clean);
-  utter.lang = accent;
-  utter.rate = rate;
-  utter.pitch = 1.0;
 
+  const synth = window.speechSynthesis;
   const preferred = pickBestBrowserVoice(accent);
-  if (preferred) utter.voice = preferred;
-  onStatus?.({
-    engine: 'browser',
-    model: 'speechSynthesis',
-    voice: preferred ? preferred.name : 'padrão do sistema',
-    error: fallbackError,
-  });
-  utter.onstart = () => {
-    if (seq === speechSeqId) onStart?.();
-  };
-  utter.onend = () => {
-    if (seq === speechSeqId) onEnd?.();
-  };
-  utter.onerror = () => {
-    if (seq === speechSeqId) onEnd?.();
+
+  const runSpeak = () => {
+    if (seq !== speechSeqId) return;
+    try {
+      synth.resume();
+    } catch {
+      // ignore
+    }
+    const utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = accent;
+    utter.rate = Math.max(0.5, Math.min(1.5, Number(rate) || 1.0));
+    utter.pitch = 1.0;
+    if (preferred) utter.voice = preferred;
+    activeUtterance = utter;
+
+    onStatus?.({
+      engine: 'browser',
+      model: 'speechSynthesis',
+      voice: preferred ? preferred.name : 'padrão do sistema',
+      error: fallbackError,
+    });
+
+    utter.onstart = () => {
+      if (seq === speechSeqId) onStart?.();
+    };
+    utter.onend = () => {
+      if (activeUtterance === utter) activeUtterance = null;
+      if (seq === speechSeqId) onEnd?.();
+    };
+    utter.onerror = () => {
+      if (activeUtterance === utter) activeUtterance = null;
+      if (seq === speechSeqId) onEnd?.();
+    };
+
+    try {
+      synth.speak(utter);
+    } catch {
+      if (activeUtterance === utter) activeUtterance = null;
+      if (seq === speechSeqId) onEnd?.();
+    }
   };
 
-  window.speechSynthesis.speak(utter);
+  // Bug conhecido do Chromium no Windows: chamar cancel() imediatamente antes de speak()
+  // pode silenciar o áudio se não houver fala ativa ou sem um pequeno intervalo.
+  if (synth.speaking || synth.pending) {
+    synth.cancel();
+    browserSpeakTimer = setTimeout(() => {
+      browserSpeakTimer = null;
+      runSpeak();
+    }, 40);
+  } else {
+    runSpeak();
+  }
   return true;
 }
 
-function playAudioUrl(url, { playbackRate = 1.0, seq, onStart, onEnd, onFail }) {
+async function playAudioBufferData(buffer, mimeType, { playbackRate = 1.0, seq, onStart, onEnd, onFail }) {
   if (seq !== speechSeqId) return;
-  const audio = new Audio(url);
-  audio.playbackRate = playbackRate;
-  activeAudioEl = audio;
-  audio.onplay = () => {
-    if (seq === speechSeqId) onStart?.();
-  };
-  audio.onended = () => {
-    if (activeAudioEl === audio) activeAudioEl = null;
-    if (seq === speechSeqId) onEnd?.();
-  };
-  audio.onerror = () => {
-    if (activeAudioEl === audio) activeAudioEl = null;
+  const ctx = unlockAudio();
+  if (ctx) {
+    try {
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {});
+      }
+      const decoded = await ctx.decodeAudioData(buffer.slice(0));
+      if (seq !== speechSeqId) return;
+      const source = ctx.createBufferSource();
+      source.buffer = decoded;
+      source.playbackRate.value = playbackRate;
+      source.connect(ctx.destination);
+      activeSourceNode = source;
+      onStart?.();
+      source.onended = () => {
+        if (activeSourceNode === source) activeSourceNode = null;
+        if (seq === speechSeqId) onEnd?.();
+      };
+      source.start(0);
+      return;
+    } catch {
+      // Fallback para <audio>
+    }
+  }
+
+  try {
+    const blob = new Blob([buffer], { type: mimeType || 'audio/wav' });
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audio.playbackRate = playbackRate;
+    activeAudioEl = audio;
+    const cleanup = () => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // ignore
+      }
+      if (activeAudioEl === audio) activeAudioEl = null;
+    };
+    audio.onplay = () => {
+      if (seq === speechSeqId) onStart?.();
+    };
+    audio.onended = () => {
+      cleanup();
+      if (seq === speechSeqId) onEnd?.();
+    };
+    audio.onerror = () => {
+      cleanup();
+      if (seq === speechSeqId) onFail?.();
+    };
+    audio.play().catch(() => {
+      cleanup();
+      if (seq === speechSeqId) onFail?.();
+    });
+  } catch {
     if (seq === speechSeqId) onFail?.();
-  };
-  audio.play().catch(() => {
-    if (activeAudioEl === audio) activeAudioEl = null;
-    if (seq === speechSeqId) onFail?.();
-  });
+  }
+}
+
+function buildGeminiStyle(accent, slowFlag) {
+  if (accent === 'es-ES') {
+    return slowFlag === 'slow'
+      ? 'warm, patient native Spain Spanish tutor speaking slowly and clearly with natural intonation'
+      : 'warm, friendly native Spain Spanish speaker, relaxed and natural everyday conversation';
+  }
+  if (accent === 'es-MX' || String(accent).startsWith('es')) {
+    return slowFlag === 'slow'
+      ? 'warm, patient native Latin American Spanish tutor speaking slowly and clearly with natural intonation'
+      : 'warm, friendly native Latin American Mexican Spanish speaker, relaxed and natural everyday conversation';
+  }
+  if (accent === 'en-GB') {
+    return slowFlag === 'slow'
+      ? 'warm, patient native British English tutor speaking slowly and clearly with natural intonation'
+      : 'warm, friendly native British English speaker, relaxed and natural everyday conversation';
+  }
+  return slowFlag === 'slow'
+    ? 'warm, patient native American English tutor speaking slowly and clearly with natural intonation'
+    : 'warm, friendly native American English speaker, relaxed and natural everyday conversation';
+}
+
+function geminiCacheKey(clean, accent, rate) {
+  const voice = speechConfig.geminiVoice || 'Sulafat';
+  const slowFlag = rate < 0.85 ? 'slow' : 'normal';
+  return `${GEMINI_TTS_PRIMARY_MODEL}|${voice}|${accent}|${slowFlag}|${clean}`;
+}
+
+async function fetchGeminiAudioEntry(clean, accent, rate, signal) {
+  const voice = speechConfig.geminiVoice || 'Sulafat';
+  const slowFlag = rate < 0.85 ? 'slow' : 'normal';
+  const cacheKey = geminiCacheKey(clean, accent, rate);
+
+  const cached = ttsAudioCache.get(cacheKey);
+  if (cached) return { ok: true, entry: cached, fromCache: true };
+
+  if (ttsInflight.has(cacheKey) && !signal) {
+    return ttsInflight.get(cacheKey);
+  }
+
+  const style = buildGeminiStyle(accent, slowFlag);
+  const modelsToTry = [GEMINI_TTS_PRIMARY_MODEL, GEMINI_TTS_FALLBACK_MODEL];
+
+  const runner = (async () => {
+    let lastErrorMsg = '';
+    for (let i = 0; i < modelsToTry.length; i += 1) {
+      const ttsModel = modelsToTry[i];
+      const res = await fetch(GEMINI_TTS_ENDPOINT, {
+        method: 'POST',
+        signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': speechConfig.apiKey,
+        },
+        body: JSON.stringify({
+          model: ttsModel,
+          input: [
+            {
+              type: 'user_input',
+              content: [
+                {
+                  type: 'text',
+                  text: clean,
+                  annotations: [{ type: 'speech_metadata', style }],
+                },
+              ],
+            },
+          ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [{ voice }],
+          },
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const audioBlock = extractAudioFromInteraction(data);
+        if (!audioBlock?.data) {
+          lastErrorMsg = 'Resposta de áudio vazia';
+          continue;
+        }
+        const entry = {
+          buffer: base64ToArrayBuffer(audioBlock.data),
+          mimeType: audioBlock.mimeType || 'audio/wav',
+          model: ttsModel,
+        };
+        rememberTtsBuffer(cacheKey, entry);
+        return { ok: true, entry, fromCache: false };
+      }
+      const errBody = await res.json().catch(() => ({}));
+      const detail = String(errBody?.error?.message || '').slice(0, 120);
+      lastErrorMsg = `HTTP ${res.status}${detail ? ` — ${detail}` : ''}`;
+      if (res.status !== 503 && res.status !== 429) {
+        break;
+      }
+    }
+    return { ok: false, error: lastErrorMsg || 'Erro no Gemini TTS' };
+  })();
+
+  if (!signal) {
+    ttsInflight.set(cacheKey, runner);
+    runner.finally(() => ttsInflight.delete(cacheKey));
+  }
+  return runner;
+}
+
+export function prefetchSpeech(text, { accent = 'en-US', rate = 1.0 } = {}) {
+  const clean = String(text || '').trim();
+  if (!clean || !isGeminiVoiceActive()) return;
+  const cacheKey = geminiCacheKey(clean, accent, rate);
+  if (ttsAudioCache.has(cacheKey) || ttsInflight.has(cacheKey)) return;
+  fetchGeminiAudioEntry(clean, accent, rate, undefined).catch(() => {});
 }
 
 async function speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd, onStatus }) {
   const voice = speechConfig.geminiVoice || 'Sulafat';
   const slowFlag = rate < 0.85 ? 'slow' : 'normal';
-  const cacheKey = `${GEMINI_TTS_PRIMARY_MODEL}|${voice}|${accent}|${slowFlag}|${clean}`;
-  const playbackRate = rate < 0.85 ? 0.88 : 1.0;
+  const playbackRate = slowFlag === 'slow' ? 0.88 : 1.0;
+  const cacheKey = geminiCacheKey(clean, accent, rate);
 
-  const cachedEntry = ttsBlobCache.get(cacheKey);
-  if (cachedEntry) {
-    const cachedUrl = typeof cachedEntry === 'string' ? cachedEntry : cachedEntry.url;
-    const cachedModel = typeof cachedEntry === 'string' ? GEMINI_TTS_PRIMARY_MODEL : cachedEntry.model;
-    onStatus?.({ engine: 'gemini', model: cachedModel, voice, error: '' });
-    playAudioUrl(cachedUrl, {
+  const cached = ttsAudioCache.get(cacheKey);
+  if (cached) {
+    onStatus?.({ engine: 'gemini', model: cached.model, voice, error: '' });
+    playAudioBufferData(cached.buffer, cached.mimeType, {
       playbackRate,
       seq,
       onStart,
@@ -668,90 +912,39 @@ async function speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd, on
   const controller = new AbortController();
   activeAbort = controller;
 
-  const accentStyle =
-    accent === 'en-GB'
-      ? 'warm, friendly native British English speaker, relaxed and natural everyday conversation'
-      : 'warm, friendly native American English speaker, relaxed and natural everyday conversation';
-  const style =
-    slowFlag === 'slow'
-      ? 'warm, patient native English tutor speaking slowly and clearly with natural intonation'
-      : accentStyle;
-
-  const modelsToTry = [GEMINI_TTS_PRIMARY_MODEL, GEMINI_TTS_FALLBACK_MODEL];
-  let lastErrorMsg = '';
-
   try {
-    for (let i = 0; i < modelsToTry.length; i += 1) {
-      const ttsModel = modelsToTry[i];
-      if (seq !== speechSeqId) return;
-      const res = await fetch(GEMINI_TTS_ENDPOINT, {
-        method: 'POST',
-        signal: controller.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': speechConfig.apiKey,
-        },
-        body: JSON.stringify({
-          model: ttsModel,
-          store: false,
-          input: [
-            {
-              type: 'user_input',
-              content: [
-                {
-                  type: 'text',
-                  text: clean,
-                  annotations: [{ type: 'speech_metadata', style }],
-                },
-              ],
-            },
-          ],
-          response_format: { type: 'audio' },
-          generation_config: {
-            speech_config: [{ voice }],
-          },
-        }),
-      });
-      if (seq !== speechSeqId) return;
-      if (res.ok) {
-        if (activeAbort === controller) activeAbort = null;
-        const data = await res.json();
-        const audioBlock = extractAudioFromInteraction(data);
-        if (!audioBlock?.data) {
-          lastErrorMsg = 'Resposta de áudio vazia';
-          continue;
-        }
-        const blob = base64ToBlob(audioBlock.data, audioBlock.mimeType);
-        const url = URL.createObjectURL(blob);
-        rememberTtsUrl(cacheKey, url);
-        onStatus?.({ engine: 'gemini', model: ttsModel, voice, error: '' });
-        playAudioUrl(url, {
-          playbackRate,
-          seq,
-          onStart,
-          onEnd,
-          onFail: () =>
-            speakWithBrowser(clean, {
-              accent,
-              rate,
-              seq,
-              onStart,
-              onEnd,
-              onStatus,
-              fallbackError: 'Navegador bloqueou reprodução do áudio',
-            }),
-        });
-        return;
-      }
-      const errBody = await res.json().catch(() => ({}));
-      const detail = String(errBody?.error?.message || '').slice(0, 120);
-      lastErrorMsg = `HTTP ${res.status}${detail ? ` — ${detail}` : ''}`;
-      if (res.status !== 503 && res.status !== 429) {
-        break;
-      }
-    }
+    const result = await fetchGeminiAudioEntry(clean, accent, rate, controller.signal);
     if (activeAbort === controller) activeAbort = null;
-    speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus, fallbackError: lastErrorMsg });
+    if (seq !== speechSeqId) return;
+    if (result.ok && result.entry) {
+      onStatus?.({ engine: 'gemini', model: result.entry.model, voice, error: '' });
+      playAudioBufferData(result.entry.buffer, result.entry.mimeType, {
+        playbackRate,
+        seq,
+        onStart,
+        onEnd,
+        onFail: () =>
+          speakWithBrowser(clean, {
+            accent,
+            rate,
+            seq,
+            onStart,
+            onEnd,
+            onStatus,
+            fallbackError: 'Navegador bloqueou reprodução do áudio',
+          }),
+      });
+      return;
+    }
+    speakWithBrowser(clean, {
+      accent,
+      rate,
+      seq,
+      onStart,
+      onEnd,
+      onStatus,
+      fallbackError: result.error || 'Gemini TTS indisponível',
+    });
   } catch (err) {
     if (activeAbort === controller) activeAbort = null;
     if (err?.name === 'AbortError' || seq !== speechSeqId) return;
@@ -770,13 +963,13 @@ async function speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd, on
 function speakWithKokoro(clean, { accent, rate, seq, waitForNeural = false, onStart, onEnd, onStatus }) {
   const voice = resolveKokoroVoiceForAccent(accent);
   const slowFlag = rate < 0.85 ? 'slow' : 'normal';
-  const speed = slowFlag === 'slow' ? 0.8 : 1.0;
+  const speed = slowFlag === 'slow' ? 0.82 : 1.0;
   const cacheKey = `kokoro|${voice}|${slowFlag}|${clean}`;
 
-  const cachedUrl = ttsBlobCache.get(cacheKey);
-  if (cachedUrl) {
-    onStatus?.({ engine: 'kokoro', model: 'Kokoro-82M Neural', voice, error: '' });
-    playAudioUrl(cachedUrl, {
+  const cached = ttsAudioCache.get(cacheKey);
+  if (cached) {
+    onStatus?.({ engine: 'kokoro', model: 'Kokoro-82M Offline', voice, error: '' });
+    playAudioBufferData(cached.buffer, cached.mimeType, {
       playbackRate: 1.0,
       seq,
       onStart,
@@ -806,7 +999,7 @@ function speakWithKokoro(clean, { accent, rate, seq, waitForNeural = false, onSt
       onStart,
       onEnd,
       onStatus,
-      fallbackError: kokoroState === 'loading' ? `Baixando Voz Humana (${kokoroProgress}%)...` : '',
+      fallbackError: kokoroState === 'loading' ? `Baixando Kokoro (${kokoroProgress}%)...` : '',
     });
     return;
   }
@@ -825,11 +1018,14 @@ function speakWithKokoro(clean, { accent, rate, seq, waitForNeural = false, onSt
         worker.postMessage({ type: 'generate', id: jobId, text: clean, voice, speed });
       });
       if (!result || seq !== speechSeqId) return;
-      const blob = new Blob([result.buffer], { type: result.mimeType || 'audio/wav' });
-      const url = URL.createObjectURL(blob);
-      rememberTtsUrl(cacheKey, url);
-      onStatus?.({ engine: 'kokoro', model: 'Kokoro-82M Neural', voice, error: '' });
-      playAudioUrl(url, {
+      const entry = {
+        buffer: result.buffer,
+        mimeType: result.mimeType || 'audio/wav',
+        model: 'Kokoro-82M Offline',
+      };
+      rememberTtsBuffer(cacheKey, entry);
+      onStatus?.({ engine: 'kokoro', model: 'Kokoro-82M Offline', voice, error: '' });
+      playAudioBufferData(entry.buffer, entry.mimeType, {
         playbackRate: 1.0,
         seq,
         onStart,
@@ -860,17 +1056,30 @@ function speakWithKokoro(clean, { accent, rate, seq, waitForNeural = false, onSt
   })();
 }
 
-export function speakEnglish(text, { accent = 'en-US', rate = 1.0, waitForNeural = false, onStart, onEnd, onStatus } = {}) {
+export function speakText(text, { accent = 'en-US', rate = 1.0, waitForNeural = false, onStart, onEnd, onStatus } = {}) {
   const clean = String(text || '').trim();
   if (!clean) {
     onEnd?.();
     return false;
   }
 
+  unlockAudio();
   stopSpeaking();
   const seq = speechSeqId;
+  const isEs = langPrefixOf(accent) === 'es';
+
+  if (speechConfig.voiceEngine === 'browser') {
+    return speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus });
+  }
 
   if (speechConfig.voiceEngine === 'kokoro') {
+    if (isEs) {
+      if (speechConfig.apiKey) {
+        speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd, onStatus });
+        return true;
+      }
+      return speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus });
+    }
     speakWithKokoro(clean, { accent, rate, seq, waitForNeural, onStart, onEnd, onStatus });
     return true;
   }
@@ -880,13 +1089,10 @@ export function speakEnglish(text, { accent = 'en-US', rate = 1.0, waitForNeural
     return true;
   }
 
-  if (speechConfig.voiceEngine === 'auto' && kokoroState === 'ready') {
-    speakWithKokoro(clean, { accent, rate, seq, waitForNeural, onStart, onEnd, onStatus });
-    return true;
-  }
-
   return speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus });
 }
+
+export const speakEnglish = speakText;
 
 // =========================================================
 // Reconhecimento de Voz (STT / Microfone)

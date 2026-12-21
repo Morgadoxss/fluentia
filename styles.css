@@ -1666,3 +1666,68 @@ button, input, select, textarea { font-family: inherit; }
   #cert-modal { position: absolute; inset: 0; background: #fff; padding: 0; }
   .no-print { display: none !important; }
 }
+
+/* ======================== LANGUAGE SWITCHER & CLEAN VOICE UI ======================== */
+.lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 3px;
+}
+.sidebar-lang-switcher {
+  width: 100%;
+  margin: 4px 0 8px;
+}
+.sidebar-lang-switcher .lang-btn {
+  flex: 1;
+  justify-content: center;
+}
+.topbar-lang-switcher {
+  display: none;
+}
+.lang-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 700;
+  font-size: 0.78rem;
+  padding: 6px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.lang-btn:hover {
+  color: var(--text);
+}
+.lang-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+}
+.voice-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.voice-group[hidden] {
+  display: none;
+}
+.voice-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.voice-row .text-input {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 960px) {
+  .sidebar-lang-switcher { display: none; }
+  .topbar-lang-switcher { display: inline-flex; }
+}

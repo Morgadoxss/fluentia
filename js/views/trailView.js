@@ -5,8 +5,8 @@
  */
 
 import {
-  LEVELS,
   STUDY_PLANS,
+  getLevels,
   getLevelMeta,
   getLessonsByLevel,
   getLessonById,
@@ -16,7 +16,7 @@ import {
   buildChapterPracticeLesson,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js';
+} from '../data/curriculum.js?v=20261221f';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
 import {
   getState,
@@ -27,19 +27,22 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221e';
+} from '../services/storage.js?v=20261221f';
 import {
   escapeHtml,
+  isSameAnswer,
   isSameEnglishAnswer,
   scorePronunciation,
   speakEnglish,
+  speakText,
+  prefetchSpeech,
   stopSpeaking,
   startListening,
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221e';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221e';
+} from '../services/speech.js?v=20261221f';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221f';
 
 let activePlayer = null;
 
@@ -57,12 +60,16 @@ function exerciseTypeLabel(type) {
 
 export function renderTrailView(root, { showToast, navigate }) {
   const state = getState();
-  const levelMeta = getLevelMeta(state.activeLevel);
-  const lessons = getLessonsByLevel(state.activeLevel);
-  const chapters = getChaptersByLevel(state.activeLevel);
-  const courseStats = getTotalCourseStats();
-  const lvlProg = getLevelProgress(state.activeLevel);
-  const workload = getLevelWorkload(state.activeLevel);
+  const lang = state.activeLanguage || 'en';
+  const langName = lang === 'es' ? 'Espanhol' : 'Inglês';
+  const langFlag = lang === 'es' ? '🇪🇸' : '🇺🇸';
+  const levels = getLevels(lang);
+  const levelMeta = getLevelMeta(state.activeLevel, lang);
+  const lessons = getLessonsByLevel(state.activeLevel, lang);
+  const chapters = getChaptersByLevel(state.activeLevel, lang);
+  const courseStats = getTotalCourseStats(lang);
+  const lvlProg = getLevelProgress(state.activeLevel, lang);
+  const workload = getLevelWorkload(state.activeLevel, lang);
   const activePlan = getStudyPlan(state.dailyMinutes || 15);
   const tutor = getTutor(state.activeTutor);
   const remainingMinutes = lessons
@@ -74,7 +81,7 @@ export function renderTrailView(root, { showToast, navigate }) {
   root.innerHTML = `
     <div class="page-header">
       <div>
-        <h1>Trilha Intensiva — 5 Níveis</h1>
+        <h1>Trilha de ${langFlag} ${langName} — 5 Níveis</h1>
         <p>Estrutura estilo Busuu + Duolingo: <strong>${courseStats.chaptersCount} capítulos, ${courseStats.lessonsCount} lições (${courseStats.checkpointsCount} checkpoints) e ${courseStats.exercisesCount} exercícios</strong> com correção de <strong>${escapeHtml(tutor.emoji)} ${escapeHtml(tutor.name)}</strong> e <strong>tradução revelada após responder</strong>.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -124,9 +131,9 @@ export function renderTrailView(root, { showToast, navigate }) {
       </div>
     </section>
 
-    <div class="levels-strip" role="tablist" aria-label="Níveis de inglês">
-      ${LEVELS.map((lvl) => {
-        const p = getLevelProgress(lvl.id);
+    <div class="levels-strip" role="tablist" aria-label="Níveis de ${langName}">
+      ${levels.map((lvl) => {
+        const p = getLevelProgress(lvl.id, lang);
         return `
           <button
             class="level-chip ${lvl.id === state.activeLevel ? 'active' : ''}"
@@ -173,7 +180,7 @@ export function renderTrailView(root, { showToast, navigate }) {
     <div class="chapters-stack">
       ${chapters
         .map((ch) => {
-          const chLessons = getChapterLessons(ch.id);
+          const chLessons = getChapterLessons(ch.id, lang);
           const chDone = chLessons.filter((l) => Boolean(state.completedLessons[l.id])).length;
           const chPct = chLessons.length ? Math.round((chDone / chLessons.length) * 100) : 0;
           return `
@@ -274,7 +281,12 @@ export function renderTrailView(root, { showToast, navigate }) {
 
   root.querySelectorAll('[data-practice-chapter]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const practiceLesson = buildChapterPracticeLesson(btn.dataset.practiceChapter, getState().mistakesLog);
+      const st = getState();
+      const practiceLesson = buildChapterPracticeLesson(
+        btn.dataset.practiceChapter,
+        st.mistakesLog,
+        st.activeLanguage || 'en'
+      );
       if (!practiceLesson || practiceLesson.exercises.length === 0) return;
       openLessonPlayer(practiceLesson, {
         showToast,
@@ -446,7 +458,7 @@ async function toggleRecordingForTarget(target, targetPhrase, { onTranscript, on
       activePlayer.liveTranscript = txt;
       onTranscript?.(txt);
       const liveEl = document.getElementById('pl-live-transcript');
-      if (liveEl) liveEl.textContent = txt ? `"${txt}"` : 'Fale a frase em inglês agora...';
+      if (liveEl) liveEl.textContent = txt ? `"${txt}"` : `Fale a frase em ${getState().activeLanguage === 'es' ? 'espanhol' : 'inglês'} agora...`;
     },
     onFinal: (txt) => {
       latestTranscript = txt;
@@ -587,7 +599,7 @@ function renderPlayer() {
                     </div>
                     ${
                       isRecThis
-                        ? `<div class="rec-live-banner"><span class="rec-dot"></span><span>Gravando... fale em inglês: <strong id="pl-live-transcript">${escapeHtml(activePlayer.liveTranscript ? `"${activePlayer.liveTranscript}"` : 'aguardando sua voz...')}</strong></span></div>`
+                        ? `<div class="rec-live-banner"><span class="rec-dot"></span><span>Gravando... fale em ${state.activeLanguage === 'es' ? 'espanhol' : 'inglês'}: <strong id="pl-live-transcript">${escapeHtml(activePlayer.liveTranscript ? `"${activePlayer.liveTranscript}"` : 'aguardando sua voz...')}</strong></span></div>`
                         : ''
                     }
                     ${
@@ -769,7 +781,7 @@ function renderPlayer() {
                       `<button class="word-tile" data-wb-remove="${pos}" type="button" ${activePlayer.checked ? 'disabled' : ''}>${escapeHtml(ex.words[wordIdx])}</button>`
                   )
                   .join('')
-              : `<span class="muted" style="align-self:center;">Clique nas palavras abaixo para montar a frase em inglês...</span>`
+              : `<span class="muted" style="align-self:center;">Clique nas palavras abaixo para montar a frase em ${state.activeLanguage === 'es' ? 'espanhol' : 'inglês'}...</span>`
           }
         </div>
         <div class="word-bank-pool">
@@ -786,38 +798,66 @@ function renderPlayer() {
       </div>
     `;
   } else if (ex.type === 'fill-blank') {
-    const shown = ex.template.replace(
-      '___',
-      `<span class="blank-spot">${escapeHtml(activePlayer.selectedBlank || '_____')}</span>`
-    );
-    interactionHtml = `
-      <div class="blank-sentence">${shown}</div>
-      <div class="option-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
-        ${ex.options
-          .map((opt) => {
-            let cls = 'option-btn';
-            if (activePlayer.checked) {
-              if (ex.template.replace('___', opt).toLowerCase() === ex.answerEn.toLowerCase()) cls += ' correct';
-              else if (opt === activePlayer.selectedBlank) cls += ' wrong';
-            } else if (opt === activePlayer.selectedBlank) {
-              cls += ' selected';
-            }
-            return `<button class="${cls}" data-blank-opt="${escapeHtml(opt)}" type="button" ${activePlayer.checked ? 'disabled' : ''}>${escapeHtml(opt)}</button>`;
-          })
-          .join('')}
-      </div>
-    `;
+    if (ex.template && Array.isArray(ex.options)) {
+      const shown = ex.template.replace(
+        '___',
+        `<span class="blank-spot">${escapeHtml(activePlayer.selectedBlank || '_____')}</span>`
+      );
+      interactionHtml = `
+        <div class="blank-sentence">${shown}</div>
+        <div class="option-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+          ${ex.options
+            .map((opt) => {
+              let cls = 'option-btn';
+              if (activePlayer.checked) {
+                if (ex.template.replace('___', opt).toLowerCase() === ex.answerEn.toLowerCase()) cls += ' correct';
+                else if (opt === activePlayer.selectedBlank) cls += ' wrong';
+              } else if (opt === activePlayer.selectedBlank) {
+                cls += ' selected';
+              }
+              return `<button class="${cls}" data-blank-opt="${escapeHtml(opt)}" type="button" ${activePlayer.checked ? 'disabled' : ''}>${escapeHtml(opt)}</button>`;
+            })
+            .join('')}
+        </div>
+      `;
+    } else {
+      const rawSent = ex.sentenceWithBlank || '';
+      const shown = rawSent.replace(
+        '___',
+        `<span class="blank-spot">${escapeHtml(activePlayer.typedAnswer.trim() || '_____')}</span>`
+      );
+      interactionHtml = `
+        <div class="blank-sentence">${shown}</div>
+        <input
+          id="pl-text-input"
+          class="text-input"
+          type="text"
+          autocomplete="off"
+          placeholder="Digite a palavra que completa a frase..."
+          value="${escapeHtml(activePlayer.typedAnswer)}"
+          ${activePlayer.checked ? 'disabled' : ''}
+        />
+      `;
+    }
   } else if (ex.type === 'listening') {
+    const accentTag =
+      state.accent === 'es-MX'
+        ? 'MX'
+        : state.accent === 'es-ES'
+          ? 'ES'
+          : state.accent === 'en-GB'
+            ? 'UK'
+            : 'US';
     interactionHtml = `
       <div class="audio-controls-row">
-        <button class="btn btn-blue" id="pl-listen-normal" type="button">🔊 Ouvir normal (${state.accent === 'en-GB' ? 'UK' : 'US'})</button>
+        <button class="btn btn-blue" id="pl-listen-normal" type="button">🔊 Ouvir normal (${accentTag})</button>
         <button class="btn btn-secondary" id="pl-listen-slow" type="button">🐢 Devagar (0.75x)</button>
       </div>
       <input
         id="pl-text-input"
         class="text-input"
         type="text"
-        placeholder="Digite exatamente o que você ouviu em inglês..."
+        placeholder="Digite exatamente o que você ouviu em ${state.activeLanguage === 'es' ? 'espanhol' : 'inglês'}..."
         value="${escapeHtml(activePlayer.typedAnswer)}"
         ${activePlayer.checked ? 'disabled' : ''}
       />
@@ -830,7 +870,7 @@ function renderPlayer() {
         id="pl-text-input"
         class="text-input"
         type="text"
-        placeholder="Escreva a frase corrigida em inglês..."
+        placeholder="Escreva a frase corrigida em ${state.activeLanguage === 'es' ? 'espanhol' : 'inglês'}..."
         value="${escapeHtml(activePlayer.typedAnswer)}"
         ${activePlayer.checked ? 'disabled' : ''}
       />
@@ -856,7 +896,7 @@ function renderPlayer() {
         </div>
         ${
           isRecSpeaking
-            ? `<div class="rec-live-banner"><span class="rec-dot"></span><span>Gravando sua pronúncia... <strong id="pl-live-transcript">${escapeHtml(activePlayer.liveTranscript ? `"${activePlayer.liveTranscript}"` : 'fale a frase acima em inglês!')}</strong></span></div>`
+            ? `<div class="rec-live-banner"><span class="rec-dot"></span><span>Gravando sua pronúncia... <strong id="pl-live-transcript">${escapeHtml(activePlayer.liveTranscript ? `"${activePlayer.liveTranscript}"` : `fale a frase acima em ${state.activeLanguage === 'es' ? 'espanhol' : 'inglês'}!`)}</strong></span></div>`
             : ''
         }
         ${heat}
@@ -866,7 +906,7 @@ function renderPlayer() {
         id="pl-text-input"
         class="text-input"
         type="text"
-        placeholder="Sua fala aparece aqui (ou digite a frase em inglês para testar)..."
+        placeholder="Sua fala aparece aqui (ou digite a frase em ${state.activeLanguage === 'es' ? 'espanhol' : 'inglês'} para testar)..."
         value="${escapeHtml(activePlayer.typedAnswer)}"
         ${activePlayer.checked ? 'disabled' : ''}
       />
@@ -908,7 +948,7 @@ function renderPlayer() {
           <span class="translation-reveal-label">🇧🇷 Tradução &amp; Pronúncia pós-exercício</span>
           <div class="translation-reveal-pt">${escapeHtml(ex.translationPt)}</div>
           <div class="translation-reveal-en" style="flex-direction:column;align-items:flex-start;gap:8px;">
-            <div class="clickable-sentence"><strong>EN:</strong> ${renderClickableWords(ex.answerEn)}</div>
+            <div class="clickable-sentence"><strong>${state.activeLanguage === 'es' ? 'ES' : 'EN'}:</strong> ${renderClickableWords(ex.answerEn)}</div>
             <div class="pron-practice-bar">
               <button class="btn btn-secondary btn-sm" id="pl-speak-answer" type="button">🔊 Ouvir pronúncia correta</button>
               <button class="btn btn-secondary btn-sm" id="pl-speak-answer-slow" type="button">🐢 Devagar</button>
@@ -976,11 +1016,6 @@ function renderPlayer() {
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <span class="tag tag-blue">${exerciseTypeLabel(ex.type)}</span>
         <span class="tag">${lesson.icon} ${escapeHtml(lesson.title)}</span>
-        ${
-          !isNeuralVoiceReady()
-            ? `<button class="autospeak-pill" id="pl-upgrade-voice" type="button" title="Ativar Voz Humana Grátis (Kokoro-82M)">🎙️ Ativar Voz Humana Grátis</button>`
-            : ''
-        }
       </div>
 
       <div class="exercise-prompt">${escapeHtml(ex.promptPt)}</div>
@@ -1001,9 +1036,6 @@ function renderPlayer() {
 
   // Listeners
   body.querySelector('#pl-close')?.addEventListener('click', closeLessonPlayer);
-  body.querySelector('#pl-upgrade-voice')?.addEventListener('click', () => {
-    document.dispatchEvent(new CustomEvent('fluentia:activate-kokoro'));
-  });
   body.querySelector('#pl-autospeak-toggle')?.addEventListener('click', () => {
     const next = !(getState().autoSpeak !== false);
     updateSettings({ autoSpeak: next });
@@ -1114,19 +1146,28 @@ function renderPlayer() {
     });
   });
 
-  // Auto-fala inteligente: fala uma única vez ao entrar no exercício de áudio/fala
-  // ou logo após verificar qualquer exercício para fixar a pronúncia correta!
+  // Auto-fala inteligente + pré-carregamento do próximo exercício (0ms no próximo clique!)
   if (activePlayer.checked && ex.answerEn) {
     triggerAutoSpeakOnce(`ex-done-${lesson.id}-${index}`, ex.answerEn, 0.96);
   } else if (ex.type === 'listening' || ex.type === 'speaking') {
     triggerAutoSpeakOnce(`ex-start-${lesson.id}-${index}`, ex.audioText || ex.targetPhrase, 0.96);
+  }
+  const nextEx = lesson.exercises[index + 1];
+  if (nextEx) {
+    const nextAudio = nextEx.audioText || nextEx.targetPhrase || nextEx.answerEn;
+    if (nextAudio) prefetchSpeech(nextAudio, { accent: getState().accent, rate: 0.96 });
   }
 
   body.querySelectorAll('[data-save-vocab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const vi = Number(btn.dataset.saveVocab);
       const item = ex.vocab[vi];
-      addVocabToDeck({ ...item, level: lesson.level, lessonTitle: lesson.title });
+      addVocabToDeck({
+        ...item,
+        level: lesson.level,
+        lessonTitle: lesson.title,
+        lang: getState().activeLanguage || 'en',
+      });
       activePlayer.savedVocab[vi] = true;
       activePlayer.showToast(`"${item.term}" salvo na Revisão Inteligente!`, 'ok');
       renderPlayer();
@@ -1141,7 +1182,11 @@ function isExerciseReadyToCheck(ex) {
   if (!activePlayer) return false;
   if (ex.type === 'multiple-choice') return activePlayer.selectedIndex !== null;
   if (ex.type === 'word-bank') return activePlayer.wordBankSelected.length > 0;
-  if (ex.type === 'fill-blank') return Boolean(activePlayer.selectedBlank);
+  if (ex.type === 'fill-blank') {
+    return ex.template && Array.isArray(ex.options)
+      ? Boolean(activePlayer.selectedBlank)
+      : activePlayer.typedAnswer.trim().length > 0;
+  }
   return activePlayer.typedAnswer.trim().length > 0;
 }
 
@@ -1164,11 +1209,20 @@ async function verifyCurrentExercise() {
     userText = activePlayer.wordBankSelected.map((i) => ex.words[i]).join(' ');
     isCorrect = isSameEnglishAnswer(userText, ex.answerEn);
   } else if (ex.type === 'fill-blank') {
-    userText = ex.template.replace('___', activePlayer.selectedBlank);
-    isCorrect = isSameEnglishAnswer(userText, ex.answerEn);
+    if (ex.template && Array.isArray(ex.options)) {
+      userText = ex.template.replace('___', activePlayer.selectedBlank);
+      isCorrect = isSameAnswer(userText, ex.answerEn);
+    } else {
+      const typed = activePlayer.typedAnswer.trim();
+      const accepted = Array.isArray(ex.acceptedAnswers) ? ex.acceptedAnswers : [];
+      userText = (ex.sentenceWithBlank || '___').replace('___', typed);
+      isCorrect =
+        isSameAnswer(userText, ex.answerEn) ||
+        accepted.some((ans) => isSameAnswer(typed, ans));
+    }
   } else if (ex.type === 'listening' || ex.type === 'error-hunt') {
     userText = activePlayer.typedAnswer.trim();
-    isCorrect = isSameEnglishAnswer(userText, ex.answerEn);
+    isCorrect = isSameAnswer(userText, ex.answerEn);
     if (!isCorrect) {
       // Consultar motor de IA para dar feedback preciso dos erros cometidos
       try {
@@ -1176,6 +1230,7 @@ async function verifyCurrentExercise() {
           {
             text: userText,
             targetSentence: ex.answerEn,
+            lang: state.activeLanguage || 'en',
             level: lesson.level,
             tutorId: state.activeTutor,
             oddiIntensity: state.oddiIntensity,
@@ -1224,6 +1279,7 @@ async function verifyCurrentExercise() {
       explanationPt: ex.explanationPt,
       translationPt: ex.translationPt,
       source: `Lição: ${lesson.title}`,
+      lang: state.activeLanguage || 'en',
     });
   }
 

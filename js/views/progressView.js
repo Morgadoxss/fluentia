@@ -2,7 +2,12 @@
  * View: Progresso, Níveis, Certificados, Conquistas e Teste de Nivelamento.
  */
 
-import { LEVELS, STUDY_PLANS, PLACEMENT_QUESTIONS, getLevelMeta } from '../data/curriculum.js';
+import {
+  STUDY_PLANS,
+  getLevels,
+  getLevelMeta,
+  getPlacementQuestions,
+} from '../data/curriculum.js?v=20261221f';
 import {
   getState,
   updateSettings,
@@ -13,13 +18,16 @@ import {
   setPlacementResult,
   exportProgressJson,
   resetAllProgress,
-} from '../services/storage.js?v=20261221e';
-import { escapeHtml } from '../services/speech.js?v=20261221e';
+} from '../services/storage.js?v=20261221f';
+import { escapeHtml } from '../services/speech.js?v=20261221f';
 
 export function renderProgressView(root, { showToast, navigate }) {
   const state = getState();
-  const stats = getGlobalStats();
-  const badges = getBadges();
+  const lang = state.activeLanguage || 'en';
+  const langName = lang === 'es' ? 'Espanhol' : 'Inglês';
+  const levels = getLevels(lang);
+  const stats = getGlobalStats(lang);
+  const badges = getBadges(lang);
   const dailyPct = Math.min(100, Math.round((state.dailyXp / Math.max(1, state.dailyGoal)) * 100));
   const r = 56;
   const circ = 2 * Math.PI * r;
@@ -74,10 +82,10 @@ export function renderProgressView(root, { showToast, navigate }) {
       </div>
     </div>
 
-    <h2 style="font-size:1.2rem;margin-bottom:12px;">Escada dos 5 Níveis &amp; Certificados</h2>
+    <h2 style="font-size:1.2rem;margin-bottom:12px;">Escada dos 5 Níveis &amp; Certificados (${langName})</h2>
     <div class="ladder-grid">
-      ${LEVELS.map((lvl) => {
-        const p = getLevelProgress(lvl.id);
+      ${levels.map((lvl) => {
+        const p = getLevelProgress(lvl.id, lang);
         return `
           <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:8px;border-top:4px solid ${lvl.color};">
             <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -97,7 +105,7 @@ export function renderProgressView(root, { showToast, navigate }) {
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-bottom:22px;">
       <section class="card">
-        <h3 style="margin-bottom:14px;">Habilidades do Inglês</h3>
+        <h3 style="margin-bottom:14px;">Habilidades em ${langName}</h3>
         ${[
           ['Gramática', state.skills.grammar],
           ['Vocabulário', state.skills.vocabulary],
@@ -123,7 +131,7 @@ export function renderProgressView(root, { showToast, navigate }) {
         <input id="student-name-input" class="text-input" type="text" value="${escapeHtml(state.userName || 'Estudante')}" />
         ${
           state.placementResult
-            ? `<div class="info-banner">Último nivelamento: <strong>${getLevelMeta(state.placementResult.recommendedLevel).name}</strong> (${state.placementResult.correct}/${state.placementResult.total} acertos).</div>`
+            ? `<div class="info-banner">Último nivelamento: <strong>${getLevelMeta(state.placementResult.recommendedLevel, lang).name}</strong> (${state.placementResult.correct}/${state.placementResult.total} acertos).</div>`
             : `<p class="muted" style="font-size:0.85rem;">Ainda não fez o teste de nivelamento? Ele recomenda exatamente por onde começar em menos de 1 minuto.</p>`
         }
         <div style="display:flex;gap:8px;margin-top:auto;flex-wrap:wrap;">
@@ -199,8 +207,9 @@ export function openCertificateModal(levelId) {
   const modal = document.getElementById('cert-modal');
   const body = document.getElementById('cert-modal-body');
   const state = getState();
-  const lvl = getLevelMeta(levelId);
-  const prog = getLevelProgress(levelId);
+  const lang = state.activeLanguage || 'en';
+  const lvl = getLevelMeta(levelId, lang);
+  const prog = getLevelProgress(levelId, lang);
   const dateStr = new Date().toLocaleDateString('pt-BR');
 
   body.innerHTML = `
@@ -220,7 +229,7 @@ export function openCertificateModal(levelId) {
               : `está em progresso no nível ${escapeHtml(lvl.name)} (${prog.percent}% concluído — prévia do certificado). Complete todas as lições para selar 100%!`
           }
         </p>
-        <span style="font-size:0.82rem;color:#64748b;margin-top:8px;">Emitido em ${dateStr} · FluentIA English Platform</span>
+        <span style="font-size:0.82rem;color:#64748b;margin-top:8px;">Emitido em ${dateStr} · FluentIA Language Platform</span>
       </div>
       <div class="modal-actions no-print">
         <button class="btn btn-secondary" id="cert-close" type="button">Fechar</button>
@@ -239,13 +248,15 @@ export function openCertificateModal(levelId) {
 export function openPlacementModal({ showToast, onDone }) {
   const modal = document.getElementById('placement-modal');
   const body = document.getElementById('placement-modal-body');
+  const lang = getState().activeLanguage || 'en';
+  const questions = getPlacementQuestions(lang);
   let step = 0;
   let correct = 0;
   let selected = null;
   let revealed = false;
 
   const renderStep = () => {
-    if (step >= PLACEMENT_QUESTIONS.length) {
+    if (step >= questions.length) {
       const rec =
         correct <= 1
           ? 'iniciante'
@@ -256,14 +267,14 @@ export function openPlacementModal({ showToast, onDone }) {
               : correct === 4
                 ? 'fluente'
                 : 'nativo';
-      const meta = getLevelMeta(rec);
-      setPlacementResult({ correct, total: PLACEMENT_QUESTIONS.length, recommendedLevel: rec, at: Date.now() });
+      const meta = getLevelMeta(rec, lang);
+      setPlacementResult({ correct, total: questions.length, recommendedLevel: rec, at: Date.now() });
 
       body.innerHTML = `
         <div class="player-wrap" style="text-align:center;align-items:center;padding:30px;">
           <div style="font-size:3rem;">${meta.icon}</div>
           <h2>Seu nível recomendado: ${escapeHtml(meta.name)} (${meta.cefr})</h2>
-          <p class="muted">Você acertou <strong>${correct} de ${PLACEMENT_QUESTIONS.length}</strong> questões.</p>
+          <p class="muted">Você acertou <strong>${correct} de ${questions.length}</strong> questões.</p>
           <p style="max-width:420px;">${escapeHtml(meta.tagline)}</p>
           <button class="btn btn-primary" id="pm-done" type="button">Ir para ${escapeHtml(meta.name)} →</button>
         </div>
@@ -276,13 +287,13 @@ export function openPlacementModal({ showToast, onDone }) {
       return;
     }
 
-    const q = PLACEMENT_QUESTIONS[step];
+    const q = questions[step];
     body.innerHTML = `
       <div class="player-wrap">
         <div class="player-top">
           <button class="icon-btn" id="pm-close" type="button" aria-label="Fechar">✕</button>
-          <div class="player-progress"><div class="player-progress-fill" style="width:${Math.round((step / PLACEMENT_QUESTIONS.length) * 100)}%"></div></div>
-          <span class="muted">${step + 1}/${PLACEMENT_QUESTIONS.length}</span>
+          <div class="player-progress"><div class="player-progress-fill" style="width:${Math.round((step / questions.length) * 100)}%"></div></div>
+          <span class="muted">${step + 1}/${questions.length}</span>
         </div>
         <div class="exercise-prompt">${escapeHtml(q.promptPt)}</div>
         <div class="option-grid">

@@ -8,6 +8,37 @@
 import { EXTRA_LESSONS } from './curriculumExpanded.js';
 import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js';
 import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js';
+import {
+  LEVELS_ES,
+  CHAPTERS_ES,
+  LESSONS_ES,
+  PLACEMENT_QUESTIONS_ES,
+} from './curriculumEs.js?v=20261221f';
+
+export const LANGUAGES = [
+  {
+    id: 'en',
+    name: 'Inglês',
+    flag: '🇺🇸',
+    shortLabel: 'Inglês',
+    accents: [
+      { id: 'en-US', label: '🇺🇸 US', name: 'Americano (US)' },
+      { id: 'en-GB', label: '🇬🇧 UK', name: 'Britânico (UK)' },
+    ],
+  },
+  {
+    id: 'es',
+    name: 'Espanhol',
+    flag: '🇪🇸',
+    shortLabel: 'Espanhol',
+    accents: [
+      { id: 'es-ES', label: '🇪🇸 ES', name: 'Espanha (ES)' },
+      { id: 'es-MX', label: '🇲🇽 MX', name: 'América Latina (MX)' },
+    ],
+  },
+];
+
+export { LEVELS_ES, CHAPTERS_ES, LESSONS_ES, PLACEMENT_QUESTIONS_ES };
 
 export const STUDY_PLANS = [
   { minutes: 5, label: '5 min', tag: 'Expresso', dailyXp: 30, desc: 'Manter a ofensiva viva todo dia.', split: '3 min Trilha · 2 min Revisão' },
@@ -1403,37 +1434,61 @@ export function getStudyPlan(minutes) {
   return STUDY_PLANS.find((p) => p.minutes === Number(minutes)) || STUDY_PLANS[2];
 }
 
-export function getLevelWorkload(levelId) {
-  const list = getLessonsByLevel(levelId);
+export function getLevels(lang = 'en') {
+  return lang === 'es' ? LEVELS_ES : LEVELS;
+}
+
+export function getLessons(lang = 'en') {
+  return lang === 'es' ? LESSONS_ES : LESSONS;
+}
+
+export function getChapters(lang = 'en') {
+  return lang === 'es' ? CHAPTERS_ES : CHAPTERS;
+}
+
+export function getPlacementQuestions(lang = 'en') {
+  return lang === 'es' ? PLACEMENT_QUESTIONS_ES : PLACEMENT_QUESTIONS;
+}
+
+export function getLevelWorkload(levelId, lang = 'en') {
+  const list = getLessonsByLevel(levelId, lang);
   const lessonsCount = list.length;
   const exercisesCount = list.reduce((sum, l) => sum + l.exercises.length, 0);
   const totalMinutes = list.reduce((sum, l) => sum + (l.durationMin || 5), 0);
-  const chaptersCount = getChaptersByLevel(levelId).length;
+  const chaptersCount = getChaptersByLevel(levelId, lang).length;
   const checkpointsCount = list.filter((l) => l.isCheckpoint).length;
   return { lessonsCount, exercisesCount, totalMinutes, chaptersCount, checkpointsCount };
 }
 
-export function getChaptersByLevel(levelId) {
-  return CHAPTERS.filter((c) => c.level === levelId).sort((a, b) => a.order - b.order);
+export function getChaptersByLevel(levelId, lang = 'en') {
+  return getChapters(lang).filter((c) => c.level === levelId).sort((a, b) => a.order - b.order);
 }
 
-export function getChapterById(chapterId) {
-  return CHAPTERS.find((c) => c.id === chapterId) || null;
+export function getChapterById(chapterId, lang = 'en') {
+  return (
+    getChapters(lang).find((c) => c.id === chapterId) ||
+    CHAPTERS.find((c) => c.id === chapterId) ||
+    CHAPTERS_ES.find((c) => c.id === chapterId) ||
+    null
+  );
 }
 
-export function getChapterLessons(chapterId) {
-  const ch = getChapterById(chapterId);
+export function getChapterLessons(chapterId, lang = 'en') {
+  const ch = getChapterById(chapterId, lang);
   if (!ch) return [];
   return ch.lessonIds.map((id) => getLessonById(id)).filter(Boolean);
 }
 
-export function getTotalCourseStats() {
+export function getTotalCourseStats(lang = 'en') {
+  const lvls = getLevels(lang);
+  const chs = getChapters(lang);
+  const ls = getLessons(lang);
   return {
-    levelsCount: LEVELS.length,
-    chaptersCount: CHAPTERS.length,
-    lessonsCount: LESSONS.length,
-    exercisesCount: LESSONS.reduce((sum, l) => sum + l.exercises.length, 0),
-    checkpointsCount: LESSONS.filter((l) => l.isCheckpoint).length,
+    levelsCount: lvls.length,
+    chaptersCount: chs.length,
+    lessonsCount: ls.length,
+    exercisesCount: ls.reduce((sum, l) => sum + l.exercises.length, 0),
+    checkpointsCount: ls.filter((l) => l.isCheckpoint).length,
   };
 }
 
@@ -1450,10 +1505,10 @@ function shuffleArray(arr) {
  * Gera dinamicamente uma sessão de reforço (6 exercícios) para qualquer capítulo,
  * misturando exercícios reais do capítulo + remixes de escuta/fala + erros recentes.
  */
-export function buildChapterPracticeLesson(chapterId, mistakesLog = []) {
-  const ch = getChapterById(chapterId);
+export function buildChapterPracticeLesson(chapterId, mistakesLog = [], lang = 'en') {
+  const ch = getChapterById(chapterId, lang);
   if (!ch) return null;
-  const chLessons = getChapterLessons(chapterId);
+  const chLessons = getChapterLessons(chapterId, lang);
   const pool = [];
   for (const l of chLessons) {
     for (const ex of l.exercises) {
@@ -1594,34 +1649,36 @@ export const PLACEMENT_QUESTIONS = [
   },
 ];
 
-export function getLevelMeta(levelId) {
-  return LEVELS.find((l) => l.id === levelId) || LEVELS[0];
+export function getLevelMeta(levelId, lang = 'en') {
+  const list = getLevels(lang);
+  return list.find((l) => l.id === levelId) || list[0];
 }
 
-export function getLessonsByLevel(levelId) {
-  return LESSONS.filter((l) => l.level === levelId).sort((a, b) => a.order - b.order);
+export function getLessonsByLevel(levelId, lang = 'en') {
+  return getLessons(lang).filter((l) => l.level === levelId).sort((a, b) => a.order - b.order);
 }
 
 export function getLessonById(lessonId) {
-  return LESSONS.find((l) => l.id === lessonId) || null;
+  return LESSONS.find((l) => l.id === lessonId) || LESSONS_ES.find((l) => l.id === lessonId) || null;
 }
 
-export function getAllVocabItems() {
+export function getAllVocabItems(lang = 'en') {
   const items = [];
   const seen = new Set();
-  for (const lesson of LESSONS) {
+  for (const lesson of getLessons(lang)) {
     for (const ex of lesson.exercises) {
       for (const v of ex.vocab || []) {
-        const key = v.term.toLowerCase();
+        const key = `${lang}:${v.term.toLowerCase()}`;
         if (!seen.has(key)) {
           seen.add(key);
           items.push({
-            id: `v-${key.replace(/[^a-z0-9]+/g, '-')}`,
+            id: `v-${lang}-${v.term.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
             term: v.term,
             pt: v.pt,
             example: v.example,
             level: lesson.level,
             lessonTitle: lesson.title,
+            lang,
           });
         }
       }

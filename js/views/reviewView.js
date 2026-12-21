@@ -3,9 +3,9 @@
  * 3 sub-abas: Flashcards 3D com repetição espaçada, Erros Capturados e Banco de Vocabulário.
  */
 
-import { getLevelMeta } from '../data/curriculum.js';
-import { getState, reviewCard, resolveMistake } from '../services/storage.js?v=20261221e';
-import { escapeHtml, isSameEnglishAnswer, speakEnglish } from '../services/speech.js?v=20261221e';
+import { getLevelMeta } from '../data/curriculum.js?v=20261221f';
+import { getState, reviewCard, resolveMistake } from '../services/storage.js?v=20261221f';
+import { escapeHtml, isSameAnswer, speakText } from '../services/speech.js?v=20261221f';
 
 let activeSubtab = 'flashcards';
 let cardIndex = 0;
@@ -14,9 +14,13 @@ let practicingMistakeId = null;
 
 export function renderReviewView(root, { showToast }) {
   const state = getState();
-  const deck = state.reviewDeck;
-  const openMistakes = state.mistakesLog.filter((m) => !m.resolved);
-  const resolvedMistakes = state.mistakesLog.filter((m) => m.resolved);
+  const lang = state.activeLanguage || 'en';
+  const langLabel = lang === 'es' ? 'Espanhol' : 'Inglês';
+  const langFlag = lang === 'es' ? '🇪🇸' : '🇺🇸';
+  const deck = (state.reviewDeck || []).filter((c) => (c.lang || 'en') === lang);
+  const langMistakes = (state.mistakesLog || []).filter((m) => (m.lang || 'en') === lang);
+  const openMistakes = langMistakes.filter((m) => !m.resolved);
+  const resolvedMistakes = langMistakes.filter((m) => m.resolved);
 
   const safeIdx = deck.length ? cardIndex % deck.length : 0;
   const currentCard = deck[safeIdx];
@@ -24,7 +28,7 @@ export function renderReviewView(root, { showToast }) {
   root.innerHTML = `
     <div class="page-header">
       <div>
-        <h1>Revisão Inteligente (Busuu + Anki)</h1>
+        <h1>Revisão Inteligente (${langFlag} ${langLabel})</h1>
         <p>Fixe vocabulário com repetição espaçada e elimine para sempre os erros capturados nas suas lições e na Conversação com IA.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -57,7 +61,7 @@ export function renderReviewView(root, { showToast }) {
       container.innerHTML = `<div class="card"><p class="muted">Seu deck está vazio. Salve palavras dentro das lições para revisar aqui!</p></div>`;
       return;
     }
-    const lvl = getLevelMeta(currentCard.level);
+    const lvl = getLevelMeta(currentCard.level, lang);
     container.innerHTML = `
       <div style="text-align:center;margin-bottom:10px;" class="muted">
         Carta ${safeIdx + 1} de ${deck.length} · Caixa Leitner <strong>${currentCard.box}/5</strong> · ${lvl.icon} ${lvl.name}
@@ -68,7 +72,7 @@ export function renderReviewView(root, { showToast }) {
           ${
             !flipped
               ? `
-                <span class="tag tag-blue">Inglês — clique para revelar a tradução</span>
+                <span class="tag tag-blue">${langFlag} ${langLabel} — clique para revelar a tradução</span>
                 <div class="flashcard-term">${escapeHtml(currentCard.term)}</div>
                 ${currentCard.example ? `<p class="muted" style="max-width:420px;">"${escapeHtml(currentCard.example)}"</p>` : ''}
                 <button class="btn btn-secondary btn-sm" id="fc-speak" type="button">🔊 Ouvir pronúncia</button>
@@ -76,7 +80,7 @@ export function renderReviewView(root, { showToast }) {
               : `
                 <span class="tag tag-green">🇧🇷 Tradução &amp; Fixação</span>
                 <div class="flashcard-term" style="font-size:1.5rem;">${escapeHtml(currentCard.pt)}</div>
-                <div style="font-weight:700;">EN: ${escapeHtml(currentCard.term)}</div>
+                <div style="font-weight:700;">${lang.toUpperCase()}: ${escapeHtml(currentCard.term)}</div>
                 ${currentCard.example ? `<p class="muted" style="max-width:420px;">Exemplo: "${escapeHtml(currentCard.example)}"</p>` : ''}
               `
           }
@@ -102,7 +106,7 @@ export function renderReviewView(root, { showToast }) {
     };
     container.querySelector('#fc-speak')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      speakEnglish(currentCard.example || currentCard.term, { accent: getState().accent, rate: 0.95 });
+      speakText(currentCard.example || currentCard.term, { accent: getState().accent, rate: 0.95 });
     });
     container.querySelector('#fc-card')?.addEventListener('click', toggleFlip);
     container.querySelector('#fc-flip-btn')?.addEventListener('click', toggleFlip);
@@ -119,7 +123,7 @@ export function renderReviewView(root, { showToast }) {
   }
 
   if (activeSubtab === 'mistakes') {
-    if (state.mistakesLog.length === 0) {
+    if (langMistakes.length === 0) {
       container.innerHTML = `
         <div class="card" style="text-align:center;padding:40px 24px;">
           <div style="font-size:2.6rem;">✨</div>
@@ -170,7 +174,7 @@ export function renderReviewView(root, { showToast }) {
     `;
 
     container.querySelectorAll('[data-say-fix]').forEach((btn) => {
-      btn.addEventListener('click', () => speakEnglish(btn.dataset.sayFix, { accent: getState().accent }));
+      btn.addEventListener('click', () => speakText(btn.dataset.sayFix, { accent: getState().accent }));
     });
     container.querySelectorAll('[data-practice]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -189,9 +193,9 @@ export function renderReviewView(root, { showToast }) {
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const mid = form.dataset.mid;
-        const m = state.mistakesLog.find((x) => x.id === mid);
+        const m = langMistakes.find((x) => x.id === mid);
         const val = form.querySelector('input')?.value || '';
-        if (m && isSameEnglishAnswer(val, m.fix)) {
+        if (m && isSameAnswer(val, m.fix)) {
           resolveMistake(mid);
           practicingMistakeId = null;
           showToast('Na mosca! +10 XP e erro marcado como dominado!', 'ok');
@@ -209,7 +213,7 @@ export function renderReviewView(root, { showToast }) {
     <div class="vocab-grid">
       ${deck
         .map((v) => {
-          const lvl = getLevelMeta(v.level);
+          const lvl = getLevelMeta(v.level, lang);
           return `
             <article class="card" style="padding:16px;display:flex;flex-direction:column;gap:8px;">
               <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -228,6 +232,6 @@ export function renderReviewView(root, { showToast }) {
   `;
 
   container.querySelectorAll('[data-say-vocab]').forEach((btn) => {
-    btn.addEventListener('click', () => speakEnglish(btn.dataset.sayVocab, { accent: getState().accent }));
+    btn.addEventListener('click', () => speakText(btn.dataset.sayVocab, { accent: getState().accent }));
   });
 }
