@@ -4,11 +4,11 @@
  * (normal e devagar), mapa de calor palavra por palavra e avaliação 0-100%.
  */
 
-import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261221n';
-import { getLevelMeta } from '../data/curriculum.js?v=20261221n';
+import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261221o';
+import { getLevelMeta } from '../data/curriculum.js?v=20261221o';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
-import { getState, recordPronunciationScore } from '../services/storage.js?v=20261221n';
-import { aiPronunciationCoach, buildLocalPronunciationTips } from '../services/supabaseClient.js?v=20261221n';
+import { getState, recordPronunciationScore } from '../services/storage.js?v=20261221o';
+import { aiPronunciationCoach, buildLocalPronunciationTips } from '../services/supabaseClient.js?v=20261221o';
 import {
   escapeHtml,
   scorePronunciation,
@@ -17,7 +17,7 @@ import {
   startListening,
   startVoiceRecorder,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221n';
+} from '../services/speech.js?v=20261221o';
 
 let activeLang = 'en';
 let activeCategory = 'all';

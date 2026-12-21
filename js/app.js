@@ -4,7 +4,7 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261221n';
+import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261221o';
 import { TUTORS, getTutor } from './data/tutors.js';
 import {
   getState,
@@ -15,7 +15,7 @@ import {
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js?v=20261221n';
+} from './services/storage.js?v=20261221o';
 import {
   authGetCurrentUser,
   authLogin,
@@ -25,7 +25,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221n';
+} from './services/supabaseClient.js?v=20261221o';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -37,16 +37,16 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221n';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221n';
-import { renderChatView } from './views/chatView.js?v=20261221n';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221n';
-import { renderReviewView } from './views/reviewView.js?v=20261221n';
-import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221n';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221n';
-import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221n';
-import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221n';
-import { setBuddyPartner } from './services/storage.js?v=20261221n';
+} from './services/speech.js?v=20261221o';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221o';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221o';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221o';
+import { renderReviewView } from './views/reviewView.js?v=20261221o';
+import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221o';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221o';
+import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221o';
+import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221o';
+import { setBuddyPartner } from './services/storage.js?v=20261221o';
 
 let activeTab = 'trail';
 let currentUser = null;
@@ -67,9 +67,15 @@ function showToast(message, type = 'default') {
 }
 
 function navigate(tab, opts = {}) {
+  if (activeTab === 'chat' && tab !== 'chat') {
+    stopLiveVoiceSession();
+  }
   activeTab = tab;
   if (tab === 'social' && opts?.subtab) {
     setCommunitySubtab(opts.subtab);
+  }
+  if (tab === 'chat' && opts?.mode) {
+    setChatMode(opts.mode);
   }
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tab);
@@ -114,10 +120,15 @@ function syncHud() {
     tutor.id === 'oddi' ? `Oddi · ${state.oddiIntensity === 'leve' ? 'Leve' : 'Sem Filtro'}` : tutor.name;
   document.getElementById('top-tutor-pill').classList.toggle('oddi-active', tutor.id === 'oddi');
 
-  document.getElementById('sidebar-tutor-emoji').textContent = tutor.emoji;
-  document.getElementById('sidebar-tutor-name').textContent = tutor.name;
-  document.getElementById('sidebar-tutor-mode').textContent =
-    tutor.id === 'oddi' ? (state.oddiIntensity === 'leve' ? 'Modo Leve' : 'Sem Filtro 🔥') : tutor.badge;
+  const sbEmoji = document.getElementById('sidebar-tutor-emoji');
+  const sbName = document.getElementById('sidebar-tutor-name');
+  const sbMode = document.getElementById('sidebar-tutor-mode');
+  if (sbEmoji) sbEmoji.textContent = tutor.emoji;
+  if (sbName) sbName.textContent = tutor.name;
+  if (sbMode) {
+    sbMode.textContent =
+      tutor.id === 'oddi' ? (state.oddiIntensity === 'leve' ? 'Modo Leve' : 'Sem Filtro 🔥') : tutor.badge;
+  }
 
   // Estatísticas
   document.getElementById('hud-streak').textContent = String(state.streak || 1);
@@ -334,9 +345,9 @@ function wireGlobalEvents() {
     renderCurrentView();
   });
 
-  document.getElementById('top-tutor-pill').addEventListener('click', openTutorModal);
-  document.getElementById('btn-switch-tutor').addEventListener('click', openTutorModal);
-  document.getElementById('tutor-modal-close').addEventListener('click', () => {
+  document.getElementById('top-tutor-pill')?.addEventListener('click', openTutorModal);
+  document.getElementById('btn-switch-tutor')?.addEventListener('click', openTutorModal);
+  document.getElementById('tutor-modal-close')?.addEventListener('click', () => {
     document.getElementById('tutor-modal').hidden = true;
   });
 
@@ -344,6 +355,7 @@ function wireGlobalEvents() {
     btn.addEventListener('click', () => {
       const nextLang = btn.dataset.switchLang;
       if (getState().activeLanguage === nextLang) return;
+      stopLiveVoiceSession();
       setActiveLanguage(nextLang);
       const langObj = LANGUAGES.find((l) => l.id === nextLang);
       showToast(`Idioma alterado para ${langObj ? `${langObj.flag} ${langObj.name}` : nextLang}!`, 'ok');
@@ -576,7 +588,7 @@ function openOnboardingModal() {
           </div>
           <div class="player-progress"><div class="player-progress-fill" style="width:${pct}%"></div></div>
           <h2>Qual idioma você quer destravar primeiro?</h2>
-          <p class="muted">Você pode alternar entre Inglês e Espanhol a qualquer momento na barra lateral.</p>
+          <p class="muted">Você pode alternar entre Inglês e Espanhol a qualquer momento na barra superior.</p>
           <div class="onboard-grid">
             <button class="onboard-choice ${pickedLang === 'en' ? 'active' : ''}" data-ob-lang="en" type="button">
               <span class="ob-emoji">🇺🇸</span>
@@ -915,6 +927,7 @@ function wireAuthEvents() {
   });
 
   document.getElementById('btn-logout').addEventListener('click', async () => {
+    stopLiveVoiceSession();
     await authLogout();
     currentUser = null;
     clearSessionState();

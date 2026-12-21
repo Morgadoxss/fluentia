@@ -6,7 +6,7 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { analyzeEnglish, generateConversationTurn } from './localAiEngine.js?v=20261221n';
+import { analyzeEnglish, generateConversationTurn } from './localAiEngine.js?v=20261221o';
 
 export const SUPABASE_URL = 'https://igyzounaknumtjqaxhjj.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qgJFyQ2JhUTzqp_tbLfuEQ_L8IlF6ax';
@@ -446,7 +446,7 @@ export async function aiChatTurn(payload, geminiConfig) {
             ? 'Oddi (Modo Leve): direto, engraçado, sarcástico na medida certa sem ofensas pesadas.'
             : 'Oddi (Sem Filtro): professor brasileiro rígido e hilário, bronca divertida nos erros e elogio sarcástico quando acerta.'
           : `Tutor: ${payload.tutorId}`;
-      const sys = `Você ensina ${targetLangName} para brasileiros. ${tutorDesc}. Nível: ${payload.level}. Cenário: ${payload.scenarioTitle} (${payload.scenarioDescription}). Responda apenas JSON.`;
+      const sys = `Você ensina ${targetLangName} para brasileiros. ${tutorDesc}. Nível: ${payload.level}. Cenário: ${payload.scenarioTitle} (${payload.scenarioDescription}). REGRA ANTI-INVENÇÃO: nunca invente erros nem corrija uma frase já gramaticalmente correta e natural em ${targetLangName}; quando a frase estiver válida, retorne hasErrors: false e issues: []. Só aponte erros reais e inequívocos. Responda apenas JSON.`;
       const hist = (payload.history || []).slice(-8).map((m) => `${m.role === 'user' ? 'Aluno' : 'IA'}: ${m.text}`).join('\n');
       const { parsed, usedModel } = await callGeminiDirect({
         apiKey: geminiConfig.apiKey,

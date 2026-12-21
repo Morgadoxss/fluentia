@@ -3,19 +3,36 @@
  * sugestão nativa, microfone e tradução sob demanda).
  */
 
-import { getScenarios } from '../data/scenarios.js?v=20261221n';
+import { getScenarios } from '../data/scenarios.js?v=20261221o';
 import { TUTORS, getTutor } from '../data/tutors.js';
-import { getLevelMeta } from '../data/curriculum.js?v=20261221n';
-import { getState, updateSettings, appendChatTurn, clearScenarioChat, logMistake, saveCustomScenario, deleteCustomScenario } from '../services/storage.js?v=20261221n';
+import { getLevelMeta } from '../data/curriculum.js?v=20261221o';
+import {
+  getState,
+  updateSettings,
+  updateGeminiConfig,
+  addXp,
+  appendChatTurn,
+  clearScenarioChat,
+  logMistake,
+  saveCustomScenario,
+  deleteCustomScenario,
+} from '../services/storage.js?v=20261221o';
 import {
   escapeHtml,
   speakText,
   stopSpeaking,
   startListening,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221n';
-import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261221n';
+} from '../services/speech.js?v=20261221o';
+import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261221o';
+import {
+  GeminiLiveSession,
+  GEMINI_LIVE_MODEL,
+  GEMINI_LIVE_VOICES,
+  buildLiveCoachInstruction,
+} from '../services/geminiLiveClient.js?v=20261221o';
 
+let chatMode = 'live'; // 'live' | 'text'
 let activeScenarioId = 'cafe';
 let openTranslations = new Set();
 let isSending = false;
@@ -24,6 +41,330 @@ let lastSuggestions = null;
 let callMode = false;
 let callListenTimer = null;
 let showCustomForm = false;
+
+// Estado do estúdio Gemini 4 Live (voz simultânea bidirecional)
+let liveSession = null;
+let liveState = 'idle'; // 'idle' | 'connecting' | 'listening' | 'speaking' | 'muted' | 'error'
+let liveFocusMode = 'balanced'; // 'balanced' | 'strict' | 'fluent'
+let liveScenarioId = 'free';
+let liveTranscript = []; // { id, role: 'user' | 'ai', text }
+let liveInterimUser = '';
+let liveErrorMsg = '';
+let liveStartedAt = 0;
+let liveTimerInterval = null;
+let liveMuted = false;
+let liveAiTurnOpen = false;
+let liveUserTurns = 0;
+let liveAwardedXp = false;
+let liveActiveRoot = null;
+let liveActiveToast = null;
+
+export function setChatMode(mode) {
+  if (mode === 'live' || mode === 'text') {
+    chatMode = mode;
+  }
+}
+
+export function stopLiveVoiceSession({ quiet = false } = {}) {
+  if (liveTimerInterval) {
+    clearInterval(liveTimerInterval);
+    liveTimerInterval = null;
+  }
+  const hadTurns = liveUserTurns;
+  const shouldReward = !liveAwardedXp && hadTurns >= 2;
+  const session = liveSession;
+  liveSession = null;
+  liveMuted = false;
+  liveAiTurnOpen = false;
+  liveInterimUser = '';
+  liveStartedAt = 0;
+  if (session) {
+    session.stop();
+  }
+  liveState = 'idle';
+  if (shouldReward) {
+    liveAwardedXp = true;
+    try {
+      const gained = addXp(15, { speaking: 2, listening: 1 });
+      if (!quiet && liveActiveToast) {
+        liveActiveToast(`+${gained} XP pela conversa ao vivo (${hadTurns} falas)!`, 'ok');
+      }
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function formatCallDuration(startedAt) {
+  if (!startedAt) return '00:00';
+  const secs = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+  const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+  const ss = String(secs % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
+}
+
+function liveStatusCopy(state) {
+  switch (state) {
+    case 'connecting':
+      return { title: 'Conectando ao Gemini 4 Live...', hint: 'Liberando microfone e canal de voz em tempo real.' };
+    case 'listening':
+      return { title: 'Ouvindo você', hint: 'Fale naturalmente — você pode interromper o tutor quando quiser.' };
+    case 'speaking':
+      return { title: 'Tutor falando', hint: 'Fale a qualquer momento para interromper (barge-in simultâneo).' };
+    case 'muted':
+      return { title: 'Microfone silenciado', hint: 'Reative o microfone para continuar a conversa.' };
+    case 'error':
+      return { title: 'Ligação interrompida', hint: liveErrorMsg || 'Verifique sua chave Gemini e conexão.' };
+    default:
+      return { title: 'Pronto para conversar ao vivo', hint: 'Voz bidirecional simultânea com correção real e sem erros inventados.' };
+  }
+}
+
+function updateLiveOrbVisual(mic = 0, ai = 0) {
+  const orb = document.getElementById('live-orb');
+  if (!orb) return;
+  const energy = liveState === 'speaking' ? ai : liveState === 'listening' ? mic : 0;
+  const scale = (1 + energy * 0.28).toFixed(3);
+  const glow = (0.28 + energy * 0.65).toFixed(3);
+  orb.style.setProperty('--orb-scale', scale);
+  orb.style.setProperty('--orb-glow', glow);
+}
+
+function renderLiveStatusDom() {
+  const stage = document.getElementById('live-orb-stage');
+  const titleEl = document.getElementById('live-status-text');
+  const hintEl = document.getElementById('live-status-hint');
+  const errEl = document.getElementById('live-error-box');
+  const timerEl = document.getElementById('live-timer');
+  const muteBtn = document.getElementById('live-btn-mute');
+  const intBtn = document.getElementById('live-btn-interrupt');
+  const startBtn = document.getElementById('live-btn-start');
+  const stopBtn = document.getElementById('live-btn-stop');
+  const nudgeInput = document.getElementById('live-nudge-input');
+  const nudgeBtn = document.getElementById('live-nudge-btn');
+
+  const copy = liveStatusCopy(liveState);
+  const isActive = Boolean(liveSession) && ['connecting', 'listening', 'speaking', 'muted'].includes(liveState);
+
+  if (stage) stage.dataset.state = liveState;
+  if (titleEl) titleEl.textContent = copy.title;
+  if (hintEl) hintEl.textContent = copy.hint;
+  if (errEl) {
+    errEl.hidden = !liveErrorMsg;
+    errEl.textContent = liveErrorMsg;
+  }
+  if (timerEl) timerEl.textContent = formatCallDuration(liveStartedAt);
+  if (muteBtn) {
+    muteBtn.hidden = !isActive;
+    muteBtn.disabled = liveState === 'connecting';
+    muteBtn.textContent = liveMuted ? '🎙️ Ativar Mic' : '🔇 Mutar';
+    muteBtn.classList.toggle('is-muted', liveMuted);
+  }
+  if (intBtn) {
+    intBtn.hidden = !isActive;
+    intBtn.disabled = liveState !== 'speaking';
+  }
+  if (stopBtn) stopBtn.hidden = !isActive;
+  if (startBtn) startBtn.hidden = isActive;
+  if (nudgeInput) nudgeInput.disabled = !isActive || liveState === 'connecting';
+  if (nudgeBtn) nudgeBtn.disabled = !isActive || liveState === 'connecting';
+
+  document.querySelectorAll('[data-live-lock]').forEach((el) => {
+    el.disabled = isActive;
+  });
+}
+
+function renderLiveTranscriptDom() {
+  const box = document.getElementById('live-transcript-box');
+  if (!box) return;
+  if (liveTranscript.length === 0 && !liveInterimUser) {
+    box.innerHTML = `<div class="live-transcript-empty muted">A legenda em tempo real da sua voz e do tutor aparece aqui durante a chamada.</div>`;
+    return;
+  }
+  const items = liveTranscript
+    .slice(-40)
+    .map((m) => {
+      if (m.role === 'ai') {
+        return `
+          <div class="live-msg ai">
+            <span class="live-msg-who">Tutor</span>
+            <div class="live-msg-text clickable-sentence">${renderClickableChatWords(m.text)}</div>
+          </div>`;
+      }
+      return `
+        <div class="live-msg user">
+          <span class="live-msg-who">Você</span>
+          <div class="live-msg-text">${escapeHtml(m.text)}</div>
+        </div>`;
+    })
+    .join('');
+  const interim = liveInterimUser
+    ? `<div class="live-msg user is-interim"><span class="live-msg-who">Você (falando...)</span><div class="live-msg-text">${escapeHtml(liveInterimUser)}</div></div>`
+    : '';
+  box.innerHTML = items + interim;
+  box.querySelectorAll('[data-chat-word]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (liveState === 'speaking') return;
+      speakText(btn.dataset.chatWord, { accent: getState().accent, rate: 0.85 });
+    });
+  });
+  box.scrollTop = box.scrollHeight;
+}
+
+async function startLiveCall(root, showToast) {
+  if (liveSession) return;
+  const state = getState();
+  const apiKey = String(state.geminiConfig?.apiKey || '').trim();
+  if (!apiKey) {
+    showToast('Adicione sua chave Google Gemini para iniciar a chamada ao vivo.', 'warn');
+    document.getElementById('live-inline-key')?.focus();
+    return;
+  }
+
+  liveActiveRoot = root;
+  liveActiveToast = showToast;
+  liveErrorMsg = '';
+  liveMuted = false;
+  liveAiTurnOpen = false;
+  liveInterimUser = '';
+  liveUserTurns = 0;
+  liveAwardedXp = false;
+  liveTranscript = [];
+  liveState = 'connecting';
+  liveStartedAt = Date.now();
+
+  const lang = state.activeLanguage || 'en';
+  const scenarios = getAllScenariosForLang(lang);
+  const picked = liveScenarioId === 'free'
+    ? { title: 'Conversa Livre', description: 'Prática espontânea do dia a dia' }
+    : (scenarios.find((s) => s.id === liveScenarioId) || { title: 'Conversa Livre', description: 'Prática espontânea do dia a dia' });
+
+  const systemInstruction = buildLiveCoachInstruction({
+    lang,
+    level: state.activeLevel || 'iniciante',
+    tutorId: state.activeTutor || 'maya',
+    oddiIntensity: state.oddiIntensity || 'raiz',
+    scenarioTitle: picked.title,
+    scenarioDescription: picked.description,
+    focusMode: liveFocusMode,
+  });
+
+  const targetLangName = lang === 'es' ? 'espanhol' : 'inglês';
+  const openingPrompt =
+    liveScenarioId === 'free'
+      ? `Cumprimente o aluno brevemente em ${targetLangName} (1 ou 2 frases curtas), diga em 1 linha curta que você vai conversar naturalmente e só corrigir erros reais, e faça uma primeira pergunta leve.`
+      : `Inicie o cenário "${picked.title}" falando naturalmente em ${targetLangName} (1 ou 2 frases curtas) com uma pergunta aberta para o aluno responder.`;
+
+  const session = new GeminiLiveSession({
+    apiKey,
+    voiceName: state.geminiVoice || 'Sulafat',
+    systemInstruction,
+    lang,
+    openingPrompt,
+    onStateChange: (next) => {
+      liveState = next;
+      renderLiveStatusDom();
+      if (next !== 'speaking' && next !== 'listening') updateLiveOrbVisual(0, 0);
+    },
+    onLevels: ({ mic, ai }) => {
+      updateLiveOrbVisual(mic, ai);
+    },
+    onTranscript: (ev) => {
+      if (ev.role === 'turnComplete') {
+        liveAiTurnOpen = false;
+        return;
+      }
+      if (ev.role === 'interrupted') {
+        liveAiTurnOpen = false;
+        return;
+      }
+      if (ev.role === 'user') {
+        const clean = String(ev.text || '').trim();
+        if (!clean) return;
+        if (ev.interim) {
+          liveInterimUser = clean;
+        } else {
+          liveInterimUser = '';
+          liveAiTurnOpen = false;
+          const prev = liveTranscript[liveTranscript.length - 1];
+          if (prev && prev.role === 'user' && Date.now() - (prev.ts || 0) < 2500) {
+            prev.text = `${prev.text} ${clean}`.trim();
+            prev.ts = Date.now();
+          } else {
+            liveTranscript.push({ id: `u-${Date.now()}`, role: 'user', text: clean, ts: Date.now() });
+            liveUserTurns += 1;
+          }
+        }
+        renderLiveTranscriptDom();
+        return;
+      }
+      if (ev.role === 'ai') {
+        const chunk = String(ev.text || '');
+        if (!chunk) return;
+        if (liveAiTurnOpen && liveTranscript.length > 0 && liveTranscript[liveTranscript.length - 1].role === 'ai') {
+          const prev = liveTranscript[liveTranscript.length - 1];
+          prev.text += chunk;
+        } else {
+          liveAiTurnOpen = true;
+          liveTranscript.push({ id: `a-${Date.now()}`, role: 'ai', text: chunk.trimStart(), ts: Date.now() });
+        }
+        renderLiveTranscriptDom();
+      }
+    },
+    onError: (msg, meta) => {
+      if (meta?.nonFatal) {
+        showToast(msg, 'warn');
+        return;
+      }
+      liveErrorMsg = msg;
+      renderLiveStatusDom();
+      showToast(msg, 'warn');
+    },
+    onClose: () => {
+      if (liveSession === session) {
+        liveSession = null;
+      }
+      if (liveTimerInterval) {
+        clearInterval(liveTimerInterval);
+        liveTimerInterval = null;
+      }
+      liveMuted = false;
+      liveAiTurnOpen = false;
+      liveInterimUser = '';
+      if (liveState !== 'error') {
+        liveState = 'idle';
+      }
+      updateLiveOrbVisual(0, 0);
+      renderLiveStatusDom();
+      renderLiveTranscriptDom();
+    },
+  });
+
+  liveSession = session;
+  if (liveTimerInterval) clearInterval(liveTimerInterval);
+  liveTimerInterval = setInterval(() => {
+    const el = document.getElementById('live-timer');
+    if (el) el.textContent = formatCallDuration(liveStartedAt);
+  }, 1000);
+
+  renderLiveStatusDom();
+  renderLiveTranscriptDom();
+
+  try {
+    await session.start();
+  } catch (err) {
+    liveErrorMsg = err?.message || 'Não foi possível iniciar a chamada ao vivo.';
+    liveState = 'error';
+    liveSession = null;
+    if (liveTimerInterval) {
+      clearInterval(liveTimerInterval);
+      liveTimerInterval = null;
+    }
+    session.stop();
+    renderLiveStatusDom();
+    showToast(liveErrorMsg, 'warn');
+  }
+}
 
 function stopCallMode() {
   callMode = false;
@@ -111,6 +452,251 @@ export function renderChatView(root, { showToast }) {
   const tutor = getTutor(state.activeTutor);
   const levelMeta = getLevelMeta(state.activeLevel, lang);
   const langName = lang === 'es' ? 'espanhol' : 'inglês';
+  const hasKey = Boolean(state.geminiConfig?.apiKey);
+
+  const modeSwitchHtml = `
+    <div class="chat-top-bar">
+      <div>
+        <h1>Estúdio Ao Vivo &amp; Conversação (${lang === 'es' ? '🇪🇸 Espanhol' : '🇺🇸 Inglês'})</h1>
+        <p class="muted">Pratique ${langName} em chamada simultânea via <strong>${escapeHtml(GEMINI_LIVE_MODEL)}</strong> ou no chat por cenários com correção detalhada.</p>
+      </div>
+      <div class="chat-mode-switch" role="tablist" aria-label="Modo de conversação">
+        <button class="chat-mode-btn ${chatMode === 'live' ? 'active' : ''}" data-chat-mode="live" role="tab" aria-selected="${chatMode === 'live'}" type="button">
+          🎙️ Chamada Ao Vivo
+        </button>
+        <button class="chat-mode-btn ${chatMode === 'text' ? 'active' : ''}" data-chat-mode="text" role="tab" aria-selected="${chatMode === 'text'}" type="button">
+          💬 Chat &amp; Cenários
+        </button>
+      </div>
+    </div>
+  `;
+
+  if (chatMode === 'live') {
+    const statusCopy = liveStatusCopy(liveState);
+    const isActive = Boolean(liveSession) && ['connecting', 'listening', 'speaking', 'muted'].includes(liveState);
+    const pickedVoice = state.geminiVoice || 'Sulafat';
+
+    root.innerHTML = `
+      ${modeSwitchHtml}
+
+      <div class="live-studio-grid">
+        <section class="live-stage-card" aria-label="Estúdio de voz ao vivo">
+          <div class="live-stage-badges">
+            <span class="tag tag-green">⚡ ${escapeHtml(GEMINI_LIVE_MODEL)} · Simultâneo</span>
+            <span class="tag tag-blue">✅ Correção real · zero erros inventados</span>
+            <span class="live-timer-pill" id="live-timer">${formatCallDuration(liveStartedAt)}</span>
+          </div>
+
+          <div class="live-orb-stage" id="live-orb-stage" data-state="${liveState}">
+            <div class="live-orb-ring ring-3" aria-hidden="true"></div>
+            <div class="live-orb-ring ring-2" aria-hidden="true"></div>
+            <div class="live-orb" id="live-orb" aria-hidden="true">
+              <span class="live-orb-emoji">${tutor.emoji}</span>
+            </div>
+          </div>
+
+          <div class="live-status-copy">
+            <h2 id="live-status-text">${escapeHtml(statusCopy.title)}</h2>
+            <p class="muted" id="live-status-hint">${escapeHtml(statusCopy.hint)}</p>
+          </div>
+
+          <div id="live-error-box" class="form-feedback err" ${liveErrorMsg ? '' : 'hidden'}>${escapeHtml(liveErrorMsg)}</div>
+
+          <div class="live-controls">
+            <button class="btn btn-primary live-cta-btn" id="live-btn-start" type="button" ${isActive ? 'hidden' : ''}>
+              🎙️ Iniciar Conversa Ao Vivo
+            </button>
+            <button class="btn btn-secondary ${liveMuted ? 'is-muted' : ''}" id="live-btn-mute" type="button" ${isActive ? '' : 'hidden'}>
+              ${liveMuted ? '🎙️ Ativar Mic' : '🔇 Mutar'}
+            </button>
+            <button class="btn btn-secondary" id="live-btn-interrupt" type="button" ${isActive ? '' : 'hidden'} ${liveState !== 'speaking' ? 'disabled' : ''}>
+              ✋ Interromper IA
+            </button>
+            <button class="btn btn-oddi" id="live-btn-stop" type="button" ${isActive ? '' : 'hidden'}>
+              ⏹️ Encerrar
+            </button>
+          </div>
+
+          ${
+            !hasKey
+              ? `
+                <form class="live-inline-key-card" id="live-inline-key-form">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                    <strong>🔑 Chave Google Gemini necessária para voz ao vivo</strong>
+                    <span class="tag tag-green">Salva só no seu navegador</span>
+                  </div>
+                  <p class="muted" style="font-size:0.82rem;">A chamada em tempo real conecta direto do seu navegador ao <strong>${escapeHtml(GEMINI_LIVE_MODEL)}</strong>. Sua chave nunca é enviada ao GitHub nem ao Supabase.</p>
+                  <div class="live-inline-key-row">
+                    <input id="live-inline-key" class="text-input" type="password" placeholder="Cole sua chave Gemini (AIza...)" autocomplete="off" required />
+                    <button class="btn btn-primary btn-sm" type="submit">Salvar e conectar →</button>
+                  </div>
+                  <label style="display:flex;align-items:center;gap:8px;font-size:0.8rem;color:var(--text-muted);cursor:pointer;">
+                    <input id="live-inline-remember" type="checkbox" checked />
+                    <span>Lembrar chave neste navegador</span>
+                  </label>
+                </form>
+              `
+              : `<div class="live-ready-note">Tutor ativo: <strong>${tutor.emoji} ${escapeHtml(tutor.name)}</strong> · Nível <strong>${escapeHtml(levelMeta.name)} (${escapeHtml(levelMeta.cefr)})</strong> · Voz <strong>${escapeHtml(pickedVoice)}</strong></div>`
+          }
+        </section>
+
+        <aside class="live-side-panel">
+          <div class="card live-config-card">
+            <strong style="font-size:0.9rem;">Configuração da Chamada</strong>
+            <div class="live-config-grid">
+              <label class="live-field">
+                <span>Cenário</span>
+                <select id="live-scenario-select" class="text-input" data-live-lock ${isActive ? 'disabled' : ''}>
+                  <option value="free" ${liveScenarioId === 'free' ? 'selected' : ''}>🗣️ Conversa Livre</option>
+                  ${scenarios
+                    .map(
+                      (s) =>
+                        `<option value="${escapeHtml(s.id)}" ${liveScenarioId === s.id ? 'selected' : ''}>${s.icon} ${escapeHtml(s.title)}</option>`
+                    )
+                    .join('')}
+                </select>
+              </label>
+
+              <label class="live-field">
+                <span>Foco da Correção</span>
+                <select id="live-focus-select" class="text-input" data-live-lock ${isActive ? 'disabled' : ''}>
+                  <option value="balanced" ${liveFocusMode === 'balanced' ? 'selected' : ''}>⚖️ Equilibrado (só erros reais)</option>
+                  <option value="strict" ${liveFocusMode === 'strict' ? 'selected' : ''}>🎯 Correção rigorosa</option>
+                  <option value="fluent" ${liveFocusMode === 'fluent' ? 'selected' : ''}>🌊 Conversa fluida</option>
+                </select>
+              </label>
+
+              <label class="live-field">
+                <span>Voz Gemini 4 Live</span>
+                <select id="live-voice-select" class="text-input" data-live-lock ${isActive ? 'disabled' : ''}>
+                  ${GEMINI_LIVE_VOICES.map(
+                    (v) =>
+                      `<option value="${v.id}" ${pickedVoice === v.id ? 'selected' : ''}>${escapeHtml(v.label)} — ${escapeHtml(v.desc)}</option>`
+                  ).join('')}
+                </select>
+              </label>
+            </div>
+
+            <div class="tutor-selector-mini">
+              ${TUTORS.map(
+                (t) => `
+                <button
+                  class="tutor-mini-btn ${t.id === 'oddi' ? 'oddi' : ''} ${state.activeTutor === t.id ? 'active' : ''}"
+                  data-pick-tutor="${t.id}"
+                  data-live-lock
+                  ${isActive ? 'disabled' : ''}
+                  type="button"
+                >
+                  <span>${t.emoji}</span>
+                  <span>${escapeHtml(t.name)}</span>
+                </button>`
+              ).join('')}
+            </div>
+            ${
+              state.activeTutor === 'oddi'
+                ? `<div class="oddi-intensity-toggle" role="group" aria-label="Intensidade do Oddi">
+                    <button class="${state.oddiIntensity === 'leve' ? 'active' : ''}" data-oddi-int="leve" data-live-lock ${isActive ? 'disabled' : ''} type="button">😅 Leve</button>
+                    <button class="${state.oddiIntensity !== 'leve' ? 'active' : ''}" data-oddi-int="raiz" data-live-lock ${isActive ? 'disabled' : ''} type="button">🔥 Raiz (Sem Filtro)</button>
+                  </div>`
+                : ''
+            }
+          </div>
+
+          <div class="card live-transcript-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <strong style="font-size:0.9rem;">Legenda ao vivo</strong>
+              <span class="muted" style="font-size:0.74rem;">Clique em qualquer palavra para ouvir</span>
+            </div>
+            <div class="live-transcript-box" id="live-transcript-box"></div>
+            <form class="live-nudge-form" id="live-nudge-form">
+              <input id="live-nudge-input" class="text-input" type="text" placeholder="Enviar pergunta ou frase por texto durante a chamada..." ${isActive && liveState !== 'connecting' ? '' : 'disabled'} />
+              <button class="btn btn-secondary btn-sm" id="live-nudge-btn" type="submit" ${isActive && liveState !== 'connecting' ? '' : 'disabled'}>Enviar</button>
+            </form>
+          </div>
+        </aside>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-chat-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextMode = btn.dataset.chatMode;
+        if (nextMode === chatMode) return;
+        if (nextMode === 'text') stopLiveVoiceSession();
+        chatMode = nextMode;
+        renderChatView(root, { showToast });
+      });
+    });
+
+    root.querySelector('#live-scenario-select')?.addEventListener('change', (e) => {
+      liveScenarioId = e.target.value;
+    });
+    root.querySelector('#live-focus-select')?.addEventListener('change', (e) => {
+      liveFocusMode = e.target.value;
+    });
+    root.querySelector('#live-voice-select')?.addEventListener('change', (e) => {
+      updateSettings({ geminiVoice: e.target.value });
+      showToast(`Voz selecionada: ${e.target.value}`, 'ok');
+    });
+
+    root.querySelectorAll('[data-pick-tutor]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        updateSettings({ activeTutor: btn.dataset.pickTutor });
+        renderChatView(root, { showToast });
+      });
+    });
+    root.querySelectorAll('[data-oddi-int]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        updateSettings({ oddiIntensity: btn.dataset.oddiInt });
+        renderChatView(root, { showToast });
+      });
+    });
+
+    root.querySelector('#live-inline-key-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const key = root.querySelector('#live-inline-key')?.value.trim() || '';
+      const rememberInBrowser = Boolean(root.querySelector('#live-inline-remember')?.checked);
+      if (!key) return;
+      updateGeminiConfig({ apiKey: key, rememberInBrowser });
+      showToast('Chave salva neste navegador! Conectando ao vivo...', 'ok');
+      renderChatView(root, { showToast });
+      startLiveCall(root, showToast);
+    });
+
+    root.querySelector('#live-btn-start')?.addEventListener('click', () => startLiveCall(root, showToast));
+    root.querySelector('#live-btn-mute')?.addEventListener('click', () => {
+      if (!liveSession) return;
+      liveMuted = !liveMuted;
+      liveSession.setMuted(liveMuted);
+      renderLiveStatusDom();
+    });
+    root.querySelector('#live-btn-interrupt')?.addEventListener('click', () => {
+      liveSession?.interrupt();
+      renderLiveStatusDom();
+    });
+    root.querySelector('#live-btn-stop')?.addEventListener('click', () => {
+      stopLiveVoiceSession();
+      renderLiveStatusDom();
+    });
+
+    root.querySelector('#live-nudge-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = root.querySelector('#live-nudge-input');
+      const txt = input?.value.trim() || '';
+      if (!txt || !liveSession) return;
+      if (liveSession.sendText(txt)) {
+        liveTranscript.push({ id: `u-txt-${Date.now()}`, role: 'user', text: txt, ts: Date.now() });
+        liveUserTurns += 1;
+        liveAiTurnOpen = false;
+        input.value = '';
+        renderLiveTranscriptDom();
+      }
+    });
+
+    renderLiveTranscriptDom();
+    renderLiveStatusDom();
+    return;
+  }
+
   const savedMessages = state.chatHistory[scenario.id] || [];
   const messages = savedMessages.length
     ? savedMessages
@@ -127,15 +713,7 @@ export function renderChatView(root, { showToast }) {
   const suggestions = lastSuggestions || scenario.starterSuggestions;
 
   root.innerHTML = `
-    <div class="page-header">
-      <div>
-        <h1>Conversação &amp; Fala com IA (${lang === 'es' ? '🇪🇸 Espanhol' : '🇺🇸 Inglês'})</h1>
-        <p>Converse por voz ou texto em 8 cenários reais em ${langName}. A IA corrige cada frase sua, explica em português e o <strong>🔥 Modo Oddi</strong> não deixa passar um único vício!</p>
-      </div>
-      <span class="tag ${state.geminiConfig?.apiKey ? 'tag-green' : 'tag-warn'}">
-        ${state.geminiConfig?.apiKey ? `🤖 Gemini (${escapeHtml(state.geminiConfig.model)})` : `⚡ Motor Local PT-BR → ${lang.toUpperCase()} ativo`}
-      </span>
-    </div>
+    ${modeSwitchHtml}
 
     <div class="chat-layout">
       <aside class="scenario-sidebar">
@@ -284,6 +862,16 @@ export function renderChatView(root, { showToast }) {
   if (scroller) scroller.scrollTop = scroller.scrollHeight;
 
   // Bindings
+  root.querySelectorAll('[data-chat-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextMode = btn.dataset.chatMode;
+      if (nextMode === chatMode) return;
+      stopCallMode();
+      chatMode = nextMode;
+      renderChatView(root, { showToast });
+    });
+  });
+
   root.querySelectorAll('[data-pick-tutor]').forEach((btn) => {
     btn.addEventListener('click', () => {
       updateSettings({ activeTutor: btn.dataset.pickTutor });

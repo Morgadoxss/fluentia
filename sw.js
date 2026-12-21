@@ -6,17 +6,18 @@
  * - Demais HTML / JS / CSS: network-first com fallback para cache
  */
 
-const CACHE_NAME = 'fluentia-cache-v20261221n';
+const CACHE_NAME = 'fluentia-cache-v20261221o';
 const AUDIO_CACHE = 'fluentia-audio-v1';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=20261221n',
+  './styles.css?v=20261221o',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './js/app.js?v=20261221n',
+  './js/app.js?v=20261221o',
+  './js/services/geminiLiveClient.js?v=20261221o',
 ];
 
 self.addEventListener('install', (event) => {
