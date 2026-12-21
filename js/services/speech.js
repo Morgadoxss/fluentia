@@ -591,7 +591,10 @@ function isStaticStudioEngine() {
 }
 
 function langPrefixOf(accent = 'en-US') {
-  return String(accent || 'en-US').toLowerCase().startsWith('es') ? 'es' : 'en';
+  const s = String(accent || 'en-US').toLowerCase();
+  if (s.startsWith('es')) return 'es';
+  if (s.startsWith('pt')) return 'pt';
+  return 'en';
 }
 
 function scoreBrowserVoice(v, accent) {
@@ -602,17 +605,18 @@ function scoreBrowserVoice(v, accent) {
 
   let score = 0;
   if (lang === target) score += 45;
+  else if (prefix === 'pt' && lang.startsWith('pt-br')) score += 40;
   else if (prefix === 'es' && (lang.startsWith('es-es') || lang.startsWith('es-mx') || lang.startsWith('es-419') || lang.startsWith('es-us'))) score += 25;
   else if (prefix === 'en' && (lang.startsWith('en-us') || lang.startsWith('en-gb'))) score += 22;
   else if (lang.startsWith(prefix)) score += 10;
 
   // Priorizar vozes neurais / naturais reais (Edge, Chrome, Safari/macOS)
   if (/online\s*\(natural\)|natural|neural/i.test(name)) score += 95;
-  if (/google us english|google uk english|google español|google espanol/i.test(name)) score += 72;
+  if (/google us english|google uk english|google español|google espanol|google português do brasil|google portugues/i.test(name)) score += 72;
   else if (/^google /i.test(name)) score += 58;
   if (/\b(enhanced|premium)\b/i.test(name)) score += 62;
   if (
-    /\b(samantha|daniel|ava|allison|karen|serena|oliver|moira|aria|guy|jenny|libby|sonia|ryan|elvira|alvaro|dalia|jorge|paloma|elena|tomas|monica|paulina)\b/i.test(name)
+    /\b(samantha|daniel|ava|allison|karen|serena|oliver|moira|aria|guy|jenny|libby|sonia|ryan|elvira|alvaro|dalia|jorge|paloma|elena|tomas|monica|paulina|francisca|antonio|thalita|luciana|felipe)\b/i.test(name)
   ) {
     score += 32;
   }
@@ -1565,7 +1569,12 @@ export function speakText(text, { accent = 'en-US', rate = 1.0, waitForNeural = 
   unlockAudio();
   stopSpeaking();
   const seq = speechSeqId;
-  const isEs = langPrefixOf(accent) === 'es';
+  const prefix = langPrefixOf(accent);
+  const isEs = prefix === 'es';
+
+  if (prefix === 'pt') {
+    return speakWithBrowser(clean, { accent: 'pt-BR', rate, seq, onStart, onEnd, onStatus });
+  }
 
   if (speechConfig.voiceEngine === 'browser') {
     return speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus });

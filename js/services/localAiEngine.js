@@ -1,4 +1,5 @@
-import { analyzeSpanish, generateSpanishConversationTurn } from './localAiSpanish.js?v=20261221o';
+import { analyzeSpanish, generateSpanishConversationTurn } from './localAiSpanish.js?v=20261221t';
+import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261221t';
 
 /**
  * Motor local inteligente de correção de inglês (foco PT-BR -> EN)
@@ -1327,6 +1328,14 @@ export function generateConversationTurn(opts = {}) {
     oddiIntensity = 'raiz',
     history = [],
   } = opts;
+  const ptHandled = handlePortugueseTurn({ message, history, lang: 'en', level });
+  if (ptHandled.handled) {
+    return {
+      ...ptHandled,
+      engine: 'local',
+      model: 'local-bilingual-v2',
+    };
+  }
   const correction = analyzeEnglish(message, { level, tutorId, oddiIntensity });
   const contextual = pickContextualReply(scenarioId, level, message, history.length);
 
