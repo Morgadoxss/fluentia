@@ -31,6 +31,7 @@ import {
   startListening,
   isSpeechRecognitionSupported,
 } from '../services/speech.js';
+import { aiCheckText } from '../services/supabaseClient.js';
 
 let activePlayer = null;
 
@@ -757,22 +758,16 @@ async function verifyCurrentExercise() {
     if (!isCorrect) {
       // Consultar motor de IA para dar feedback preciso dos erros cometidos
       try {
-        const res = await fetch('/api/ai/check-text', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(state.geminiConfig?.apiKey ? { 'x-gemini-key': state.geminiConfig.apiKey } : {}),
-          },
-          body: JSON.stringify({
+        const data = await aiCheckText(
+          {
             text: userText,
             targetSentence: ex.answerEn,
             level: lesson.level,
             tutorId: state.activeTutor,
             oddiIntensity: state.oddiIntensity,
-            model: state.geminiConfig?.model,
-          }),
-        });
-        const data = await res.json();
+          },
+          state.geminiConfig
+        );
         if (data?.ok) {
           issues = data.issues || [];
           tutorComment = data.tutorComment || '';

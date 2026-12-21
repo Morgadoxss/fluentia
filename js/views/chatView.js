@@ -19,6 +19,7 @@ import {
   startListening,
   isSpeechRecognitionSupported,
 } from '../services/speech.js';
+import { aiChatTurn } from '../services/supabaseClient.js';
 
 let activeScenarioId = 'cafe';
 let openTranslations = new Set();
@@ -343,13 +344,8 @@ async function sendChatMessage(text, root, showToast) {
   renderChatView(root, { showToast });
 
   try {
-    const res = await fetch('/api/ai/chat', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(state.geminiConfig?.apiKey ? { 'x-gemini-key': state.geminiConfig.apiKey } : {}),
-      },
-      body: JSON.stringify({
+    const data = await aiChatTurn(
+      {
         message: text,
         scenarioId: scenario.id,
         scenarioTitle: scenario.title,
@@ -357,12 +353,10 @@ async function sendChatMessage(text, root, showToast) {
         level: state.activeLevel,
         tutorId: state.activeTutor,
         oddiIntensity: state.oddiIntensity,
-        model: state.geminiConfig?.model,
         history: currentHistory.slice(-8).map((m) => ({ role: m.role, text: m.text })),
-      }),
-    });
-
-    const data = await res.json();
+      },
+      state.geminiConfig
+    );
     if (!data?.ok) throw new Error(data?.error || 'Erro ao processar mensagem.');
 
     const userMsg = {

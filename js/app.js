@@ -14,6 +14,14 @@ import {
   initUserSession,
   clearSessionState,
 } from './services/storage.js';
+import {
+  authGetCurrentUser,
+  authLogin,
+  authRegister,
+  authLogout,
+  loadCloudProgress,
+  aiTestGeminiKey,
+} from './services/supabaseClient.js';
 import { escapeHtml } from './services/speech.js';
 import { renderTrailView } from './views/trailView.js';
 import { renderChatView } from './views/chatView.js';
@@ -242,12 +250,7 @@ function wireGlobalEvents() {
     fb.className = 'form-feedback';
     fb.textContent = 'Testando conexão com o Google Gemini...';
     try {
-      const res = await fetch('/api/ai/test-key', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey, model }),
-      });
-      const data = await res.json();
+      const data = await aiTestGeminiKey(apiKey, model);
       if (!data.ok) throw new Error(data.error || 'Chave inválida.');
       fb.className = 'form-feedback ok';
       fb.textContent = `✅ Chave válida! Modelo ${data.model} respondeu corretamente.`;
@@ -306,16 +309,7 @@ function switchAuthTab(tab) {
 
 async function enterAuthenticatedSession(user) {
   currentUser = user;
-  let serverState = null;
-  try {
-    const res = await fetch('/api/progress');
-    if (res.ok) {
-      const data = await res.json();
-      serverState = data?.state || null;
-    }
-  } catch {
-    // continua com localStorage do usuário se falhar
-  }
+  const serverState = await loadCloudProgress(user?.id);
   initUserSession(user, serverState);
   showAppShell();
 }
@@ -345,13 +339,7 @@ function wireAuthEvents() {
     btn.textContent = 'Entrando...';
 
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || 'Falha ao entrar.');
+      const data = await authLogin(email, password);
       await enterAuthenticatedSession(data.user);
       showToast(`Bem-vindo de volta, ${data.user.name.split(' ')[0]}!`, 'ok');
     } catch (err) {
@@ -382,17 +370,19 @@ function wireAuthEvents() {
     btn.disabled = true;
     btn.textContent = 'Criando conta...';
     try {
-      const res = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || 'Falha ao criar conta.');
+      const data = await authRegister(name, email, password);
+      if (data.needsEmailConfirm) {
+        fb.hidden = false;
+        fb.className = 'form-feedback ok';
+        fb.textContent = 'Conta criada! Confira seu e-mail para confirmar o cadastro e depois faça login.';
+        return;
+      }
+      fb.className = 'form-feedback err';
       await enterAuthenticatedSession(data.user);
       showToast(`Conta criada! Bora evoluir, ${data.user.name.split(' ')[0]}!`, 'ok');
     } catch (err) {
       fb.hidden = false;
+      fb.className = 'form-feedback err';
       fb.textContent = err.message || 'Erro ao conectar.';
     } finally {
       btn.disabled = false;
@@ -401,11 +391,7 @@ function wireAuthEvents() {
   });
 
   document.getElementById('btn-logout').addEventListener('click', async () => {
-    try {
-      await fetch('/api/auth/logout', { method: 'POST' });
-    } catch {
-      // ignore
-    }
+    await authLogout();
     currentUser = null;
     clearSessionState();
     document.getElementById('login-password').value = '';
@@ -421,10 +407,9 @@ async function bootstrap() {
   wireAuthEvents();
 
   try {
-    const res = await fetch('/api/auth/me');
-    const data = await res.json();
-    if (data?.authenticated && data.user) {
-      await enterAuthenticatedSession(data.user);
+    const { user } = await authGetCurrentUser();
+    if (user) {
+      await enterAuthenticatedSession(user);
       return;
     }
   } catch {

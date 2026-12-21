@@ -4,6 +4,7 @@
  */
 
 import { LEVELS, LESSONS, getAllVocabItems, getLessonsByLevel } from '../data/curriculum.js';
+import { saveCloudProgress } from './supabaseClient.js';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v1';
@@ -220,15 +221,11 @@ function persist() {
     // localStorage cheio ou bloqueado
   }
 
-  // Backup silencioso no backend vinculado ao usuário logado (nunca inclui chave Gemini)
+  // Backup silencioso na nuvem (Supabase RLS em GitHub Pages ou /api/progress local; nunca inclui chave Gemini)
   clearTimeout(backupTimer);
   backupTimer = setTimeout(() => {
     if (!activeUserId) return;
-    fetch('/api/progress', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(safe),
-    }).catch(() => {});
+    saveCloudProgress(activeUserId, safe).catch(() => {});
   }, 400);
 }
 
