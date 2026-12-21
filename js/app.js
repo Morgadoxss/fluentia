@@ -13,7 +13,7 @@ import {
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js?v=20261221';
+} from './services/storage.js?v=20261221c';
 import {
   authGetCurrentUser,
   authLogin,
@@ -23,7 +23,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221';
+} from './services/supabaseClient.js?v=20261221c';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -31,8 +31,8 @@ import {
   getRankedEnglishVoices,
   getActiveVoiceSummary,
   speakEnglish,
-} from './services/speech.js?v=20261221';
-import { renderTrailView } from './views/trailView.js?v=20261221';
+} from './services/speech.js?v=20261221c';
+import { renderTrailView } from './views/trailView.js?v=20261221c';
 import { renderChatView } from './views/chatView.js';
 import { renderPronunciationView } from './views/pronunciationView.js';
 import { renderReviewView } from './views/reviewView.js';
@@ -114,7 +114,7 @@ function syncHud() {
   // Status IA
   const hasGemini = Boolean(state.geminiConfig?.apiKey);
   document.getElementById('ai-status-dot').classList.toggle('online', hasGemini);
-  document.getElementById('ai-status-label').textContent = hasGemini ? 'Gemini IA' : 'IA Local';
+  document.getElementById('ai-status-label').textContent = hasGemini ? '✨ Gemini + Voz Neural' : 'IA Local';
 
   // Sincronizar motor de voz (Gemini 3.8 Neural TTS ou melhor voz local)
   configureSpeechEngine({
@@ -247,9 +247,13 @@ function openAiModal() {
   const modal = document.getElementById('ai-modal');
   const state = getState();
   document.getElementById('gemini-key-input').value = state.geminiConfig?.apiKey || '';
+  const rememberEl = document.getElementById('gemini-remember-input');
+  if (rememberEl) rememberEl.checked = state.geminiConfig?.rememberInBrowser !== false;
   document.getElementById('gemini-model-select').value = state.geminiConfig?.model || 'gemini-4-hydrogen';
   const fb = document.getElementById('gemini-test-feedback');
-  fb.hidden = true;
+  if (fb) fb.hidden = true;
+  const vfb = document.getElementById('voice-test-feedback');
+  if (vfb) vfb.hidden = true;
   populateVoiceControls();
   modal.hidden = false;
 }
@@ -299,13 +303,14 @@ function wireGlobalEvents() {
 
   document.getElementById('btn-save-gemini').addEventListener('click', () => {
     const apiKey = document.getElementById('gemini-key-input').value.trim();
+    const rememberInBrowser = Boolean(document.getElementById('gemini-remember-input')?.checked);
     const model = document.getElementById('gemini-model-select').value;
     const voiceEngine = document.getElementById('voice-engine-select')?.value || 'auto';
     const geminiVoice = document.getElementById('gemini-voice-select')?.value || 'Sulafat';
     const browserVoiceName = document.getElementById('browser-voice-select')?.value || '';
-    updateGeminiConfig({ apiKey, model });
+    updateGeminiConfig({ apiKey, model, rememberInBrowser });
     updateSettings({ voiceEngine, geminiVoice, browserVoiceName });
-    showToast(apiKey ? `Gemini (${model}) + voz ${geminiVoice} salvos!` : 'Configuração de voz salva.', 'ok');
+    showToast(apiKey ? `Gemini (${model}) + Voz Neural ${geminiVoice} salvos!` : 'Configuração de voz salva.', 'ok');
     document.getElementById('ai-modal').hidden = true;
     renderCurrentView();
   });
@@ -327,11 +332,33 @@ function wireGlobalEvents() {
   document.getElementById('btn-test-voice')?.addEventListener('click', () => {
     refreshVoiceNoteFromModal();
     const accent = getState().accent || 'en-US';
+    const typedKey = document.getElementById('gemini-key-input')?.value.trim() || '';
+    const vfb = document.getElementById('voice-test-feedback');
+    if (vfb) {
+      vfb.hidden = false;
+      vfb.className = 'form-feedback';
+      vfb.textContent = typedKey
+        ? '⏳ Gerando áudio na Voz Neural Gemini...'
+        : '🔊 Tocando com voz do navegador...';
+    }
     speakEnglish('Hi! Welcome to FluentIA. Your English is going to sound super natural.', {
       accent,
       rate: 0.98,
+      onStatus: ({ engine, model, voice, error }) => {
+        if (!vfb) return;
+        vfb.hidden = false;
+        if (engine === 'gemini') {
+          vfb.className = 'form-feedback ok';
+          vfb.textContent = `✅ Tocando Voz Neural Gemini (${model} · ${voice})!`;
+        } else if (error) {
+          vfb.className = 'form-feedback err';
+          vfb.textContent = `⚠️ Gemini TTS falhou (${error}) — usando voz do navegador (${voice}).`;
+        } else {
+          vfb.className = 'form-feedback';
+          vfb.textContent = `ℹ️ Sem chave Gemini colada — usando voz do navegador (${voice}). Cole sua chave acima e salve para ativar a Voz Neural ultra-natural!`;
+        }
+      },
     });
-    showToast('▶ Reproduzindo teste de voz...');
   });
 
   document.getElementById('btn-test-gemini').addEventListener('click', async () => {

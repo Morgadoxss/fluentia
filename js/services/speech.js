@@ -158,10 +158,11 @@ export function scorePronunciation(targetPhrase, spokenTranscript) {
 }
 
 // =========================================================
-// Síntese de Voz (Gemini 3.8 Neural TTS + Ranking Neural do Navegador)
+// Síntese de Voz (Gemini 3.8 Flash TTS Neural + Ranking Neural do Navegador)
 // =========================================================
 const GEMINI_TTS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-const GEMINI_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
+const GEMINI_TTS_PRIMARY_MODEL = 'gemini-3.8-flash-tts';
+const GEMINI_TTS_FALLBACK_MODEL = 'gemini-3.8-flash-lite-tts';
 const TTS_CACHE_LIMIT = 150;
 
 export const GEMINI_TTS_VOICES = [
@@ -255,12 +256,16 @@ function pickBestBrowserVoice(accent) {
   return ranked[0];
 }
 
+export function isGeminiVoiceActive() {
+  return (
+    Boolean(speechConfig.apiKey) &&
+    (speechConfig.voiceEngine === 'gemini' || speechConfig.voiceEngine === 'auto')
+  );
+}
+
 export function getActiveVoiceSummary(accent = 'en-US') {
-  const wantsGemini =
-    speechConfig.voiceEngine === 'gemini' ||
-    (speechConfig.voiceEngine === 'auto' && Boolean(speechConfig.apiKey));
-  if (wantsGemini && speechConfig.apiKey) {
-    return `✨ Voz Neural Gemini ativa (${speechConfig.geminiVoice})`;
+  if (isGeminiVoiceActive()) {
+    return `✨ Voz Neural Gemini ativa (${GEMINI_TTS_PRIMARY_MODEL} · ${speechConfig.geminiVoice})`;
   }
   if (speechConfig.voiceEngine === 'gemini' && !speechConfig.apiKey) {
     return '⚠️ Cole sua chave Gemini acima para ativar a Voz Neural (usando navegador por enquanto).';
@@ -268,7 +273,7 @@ export function getActiveVoiceSummary(accent = 'en-US') {
   const best = pickBestBrowserVoice(accent);
   if (best) {
     const isNatural = /natural|neural|google|enhanced|premium/i.test(best.name);
-    return `${isNatural ? '🟢' : '🌐'} Navegador: ${best.name} (${best.lang})${isNatural ? '' : ' — dica: ative a Voz Neural Gemini com sua chave ou use o Edge para vozes Natural grátis!'}`;
+    return `${isNatural ? '🟢' : '🌐'} Navegador: ${best.name} (${best.lang})${isNatural ? '' : ' — dica: cole sua chave Gemini acima para ativar a Voz Neural de estúdio!'}`;
   }
   return '🌐 Voz padrão do navegador (nenhuma voz em inglês encontrada ainda).';
 }
@@ -341,9 +346,10 @@ export function stopSpeaking() {
   }
 }
 
-function speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd }) {
+function speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus, fallbackError = '' }) {
   if (seq !== speechSeqId) return false;
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    onStatus?.({ engine: 'browser', model: '', voice: 'indisponível', error: fallbackError });
     onEnd?.();
     return false;
   }
@@ -355,6 +361,12 @@ function speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd }) {
 
   const preferred = pickBestBrowserVoice(accent);
   if (preferred) utter.voice = preferred;
+  onStatus?.({
+    engine: 'browser',
+    model: 'speechSynthesis',
+    voice: preferred ? preferred.name : 'padrão do sistema',
+    error: fallbackError,
+  });
   utter.onstart = () => {
     if (seq === speechSeqId) onStart?.();
   };
@@ -391,20 +403,32 @@ function playAudioUrl(url, { playbackRate = 1.0, seq, onStart, onEnd, onFail }) 
   });
 }
 
-async function speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd }) {
+async function speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd, onStatus }) {
   const voice = speechConfig.geminiVoice || 'Sulafat';
   const slowFlag = rate < 0.85 ? 'slow' : 'normal';
-  const cacheKey = `${voice}|${accent}|${slowFlag}|${clean}`;
+  const cacheKey = `${GEMINI_TTS_PRIMARY_MODEL}|${voice}|${accent}|${slowFlag}|${clean}`;
   const playbackRate = rate < 0.85 ? 0.88 : 1.0;
 
-  const cachedUrl = ttsBlobCache.get(cacheKey);
-  if (cachedUrl) {
+  const cachedEntry = ttsBlobCache.get(cacheKey);
+  if (cachedEntry) {
+    const cachedUrl = typeof cachedEntry === 'string' ? cachedEntry : cachedEntry.url;
+    const cachedModel = typeof cachedEntry === 'string' ? GEMINI_TTS_PRIMARY_MODEL : cachedEntry.model;
+    onStatus?.({ engine: 'gemini', model: cachedModel, voice, error: '' });
     playAudioUrl(cachedUrl, {
       playbackRate,
       seq,
       onStart,
       onEnd,
-      onFail: () => speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd }),
+      onFail: () =>
+        speakWithBrowser(clean, {
+          accent,
+          rate,
+          seq,
+          onStart,
+          onEnd,
+          onStatus,
+          fallbackError: 'Falha ao reproduzir áudio em cache',
+        }),
     });
     return;
   }
@@ -412,65 +436,106 @@ async function speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd }) 
   const controller = new AbortController();
   activeAbort = controller;
 
-  const accentLabel = accent === 'en-GB' ? 'British English' : 'American English';
+  const accentStyle =
+    accent === 'en-GB'
+      ? 'warm, friendly native British English speaker, relaxed and natural everyday conversation'
+      : 'warm, friendly native American English speaker, relaxed and natural everyday conversation';
   const style =
     slowFlag === 'slow'
-      ? `natural ${accentLabel}, slow and crystal-clear enunciation for an English learner`
-      : `natural ${accentLabel}, clear, warm and conversational`;
+      ? 'warm, patient native English tutor speaking slowly and clearly with natural intonation'
+      : accentStyle;
+
+  const modelsToTry = [GEMINI_TTS_PRIMARY_MODEL, GEMINI_TTS_FALLBACK_MODEL];
+  let lastErrorMsg = '';
 
   try {
-    const res = await fetch(GEMINI_TTS_ENDPOINT, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': speechConfig.apiKey,
-      },
-      body: JSON.stringify({
-        model: GEMINI_TTS_MODEL,
-        store: false,
-        input: [
-          {
-            type: 'user_input',
-            content: [
-              {
-                type: 'text',
-                text: clean,
-                annotations: [{ type: 'speech_metadata', style }],
-              },
-            ],
-          },
-        ],
-        response_format: { type: 'audio' },
-        generation_config: {
-          speech_config: [{ voice }],
+    for (let i = 0; i < modelsToTry.length; i += 1) {
+      const ttsModel = modelsToTry[i];
+      if (seq !== speechSeqId) return;
+      const res = await fetch(GEMINI_TTS_ENDPOINT, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': speechConfig.apiKey,
         },
-      }),
-    });
+        body: JSON.stringify({
+          model: ttsModel,
+          store: false,
+          input: [
+            {
+              type: 'user_input',
+              content: [
+                {
+                  type: 'text',
+                  text: clean,
+                  annotations: [{ type: 'speech_metadata', style }],
+                },
+              ],
+            },
+          ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [{ voice }],
+          },
+        }),
+      });
+      if (seq !== speechSeqId) return;
+      if (res.ok) {
+        if (activeAbort === controller) activeAbort = null;
+        const data = await res.json();
+        const audioBlock = extractAudioFromInteraction(data);
+        if (!audioBlock?.data) {
+          lastErrorMsg = 'Resposta de áudio vazia';
+          continue;
+        }
+        const blob = base64ToBlob(audioBlock.data, audioBlock.mimeType);
+        const url = URL.createObjectURL(blob);
+        rememberTtsUrl(cacheKey, url);
+        onStatus?.({ engine: 'gemini', model: ttsModel, voice, error: '' });
+        playAudioUrl(url, {
+          playbackRate,
+          seq,
+          onStart,
+          onEnd,
+          onFail: () =>
+            speakWithBrowser(clean, {
+              accent,
+              rate,
+              seq,
+              onStart,
+              onEnd,
+              onStatus,
+              fallbackError: 'Navegador bloqueou reprodução do áudio',
+            }),
+        });
+        return;
+      }
+      const errBody = await res.json().catch(() => ({}));
+      const detail = String(errBody?.error?.message || '').slice(0, 120);
+      lastErrorMsg = `HTTP ${res.status}${detail ? ` — ${detail}` : ''}`;
+      if (res.status !== 503 && res.status !== 429) {
+        break;
+      }
+    }
     if (activeAbort === controller) activeAbort = null;
-    if (seq !== speechSeqId) return;
-    if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
-    const data = await res.json();
-    const audioBlock = extractAudioFromInteraction(data);
-    if (!audioBlock?.data) throw new Error('Audio vazio');
-    const blob = base64ToBlob(audioBlock.data, audioBlock.mimeType);
-    const url = URL.createObjectURL(blob);
-    rememberTtsUrl(cacheKey, url);
-    playAudioUrl(url, {
-      playbackRate,
-      seq,
-      onStart,
-      onEnd,
-      onFail: () => speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd }),
-    });
+    speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus, fallbackError: lastErrorMsg });
   } catch (err) {
     if (activeAbort === controller) activeAbort = null;
     if (err?.name === 'AbortError' || seq !== speechSeqId) return;
-    speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd });
+    speakWithBrowser(clean, {
+      accent,
+      rate,
+      seq,
+      onStart,
+      onEnd,
+      onStatus,
+      fallbackError: err?.message || 'Erro de rede ao conectar no Gemini TTS',
+    });
   }
 }
 
-export function speakEnglish(text, { accent = 'en-US', rate = 1.0, onStart, onEnd } = {}) {
+export function speakEnglish(text, { accent = 'en-US', rate = 1.0, onStart, onEnd, onStatus } = {}) {
   const clean = String(text || '').trim();
   if (!clean) {
     onEnd?.();
@@ -480,16 +545,12 @@ export function speakEnglish(text, { accent = 'en-US', rate = 1.0, onStart, onEn
   stopSpeaking();
   const seq = speechSeqId;
 
-  const useGemini =
-    Boolean(speechConfig.apiKey) &&
-    (speechConfig.voiceEngine === 'gemini' || speechConfig.voiceEngine === 'auto');
-
-  if (useGemini) {
-    speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd });
+  if (isGeminiVoiceActive()) {
+    speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd, onStatus });
     return true;
   }
 
-  return speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd });
+  return speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus });
 }
 
 // =========================================================

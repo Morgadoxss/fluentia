@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261221b" />
+  <link rel="stylesheet" href="./styles.css?v=20261221c" />
 </head>
 <body>
   <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
@@ -240,8 +240,12 @@
           <strong>Modo Local Inteligente ativo por padrão:</strong> analisa +50 erros típicos de brasileiros (idade, concordância, auxiliares, falsos cognatos, preposições, incontáveis) e conduz os 8 cenários sem precisar de chave.
         </div>
 
-        <label class="field-label" for="gemini-key-input">Chave Google Gemini (opcional · fica só nesta aba, nunca salva no servidor)</label>
+        <label class="field-label" for="gemini-key-input">Chave Google Gemini (opcional · nunca enviada ao GitHub/Supabase)</label>
         <input id="gemini-key-input" class="text-input" type="password" placeholder="AQ... ou AIza..." autocomplete="off" />
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;color:var(--text-muted);cursor:pointer;margin-top:4px;">
+          <input id="gemini-remember-input" type="checkbox" checked />
+          <span>Lembrar chave neste navegador (mantém a Voz Neural ao abrir novas abas; nunca enviada ao servidor)</span>
+        </label>
 
         <label class="field-label" for="gemini-model-select">Modelo Gemini</label>
         <select id="gemini-model-select" class="text-input">
@@ -263,13 +267,14 @@
           <option value="browser">Voz do navegador (gratuita)</option>
         </select>
 
-        <label class="field-label" for="gemini-voice-select">Voz Neural Gemini (3.8 Flash-Lite TTS)</label>
+        <label class="field-label" for="gemini-voice-select">Voz Neural Gemini (3.8 Flash TTS · qualidade de estúdio)</label>
         <select id="gemini-voice-select" class="text-input"></select>
 
         <label class="field-label" for="browser-voice-select">Voz do navegador (reserva / gratuita)</label>
         <select id="browser-voice-select" class="text-input"></select>
 
         <div id="voice-active-note" class="info-banner" style="font-size:0.8rem;"></div>
+        <div id="voice-test-feedback" class="form-feedback" hidden></div>
 
         <div class="modal-actions">
           <button class="btn btn-secondary" id="btn-test-voice" type="button">▶ Ouvir teste de voz</button>
@@ -312,6 +317,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261221b"></script>
+  <script type="module" src="./js/app.js?v=20261221c"></script>
 </body>
 </html>

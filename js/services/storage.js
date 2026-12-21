@@ -4,11 +4,12 @@
  */
 
 import { LEVELS, LESSONS, getAllVocabItems, getLessonsByLevel } from '../data/curriculum.js';
-import { saveCloudProgress } from './supabaseClient.js?v=20261221';
+import { saveCloudProgress } from './supabaseClient.js?v=20261221c';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v2';
 const GEMINI_SESSION_KEY = 'fluentia_gemini_session';
+const GEMINI_LOCAL_KEY = 'fluentia_gemini_local_v1';
 
 let activeUserId = null;
 
@@ -18,15 +19,31 @@ function storageKeyFor(userId) {
 
 function loadGeminiFromSession() {
   try {
-    const raw = sessionStorage.getItem(GEMINI_SESSION_KEY);
-    if (!raw) return { apiKey: '', model: 'gemini-4-hydrogen' };
-    const parsed = JSON.parse(raw);
-    return {
-      apiKey: String(parsed?.apiKey || ''),
-      model: String(parsed?.model || 'gemini-4-hydrogen'),
-    };
+    const rawSession = sessionStorage.getItem(GEMINI_SESSION_KEY);
+    if (rawSession) {
+      const parsed = JSON.parse(rawSession);
+      if (parsed?.apiKey) {
+        return {
+          apiKey: String(parsed.apiKey),
+          model: String(parsed.model || 'gemini-4-hydrogen'),
+          rememberInBrowser: parsed.rememberInBrowser !== false,
+        };
+      }
+    }
+    const rawLocal = localStorage.getItem(GEMINI_LOCAL_KEY);
+    if (rawLocal) {
+      const parsed = JSON.parse(rawLocal);
+      if (parsed?.apiKey) {
+        return {
+          apiKey: String(parsed.apiKey),
+          model: String(parsed.model || 'gemini-4-hydrogen'),
+          rememberInBrowser: true,
+        };
+      }
+    }
+    return { apiKey: '', model: 'gemini-4-hydrogen', rememberInBrowser: true };
   } catch {
-    return { apiKey: '', model: 'gemini-4-hydrogen' };
+    return { apiKey: '', model: 'gemini-4-hydrogen', rememberInBrowser: true };
   }
 }
 
@@ -34,12 +51,20 @@ function saveGeminiToSession(cfg) {
   try {
     if (!cfg?.apiKey) {
       sessionStorage.removeItem(GEMINI_SESSION_KEY);
+      localStorage.removeItem(GEMINI_LOCAL_KEY);
       return;
     }
-    sessionStorage.setItem(GEMINI_SESSION_KEY, JSON.stringify({
+    const payload = JSON.stringify({
       apiKey: String(cfg.apiKey),
       model: String(cfg.model || 'gemini-4-hydrogen'),
-    }));
+      rememberInBrowser: cfg.rememberInBrowser !== false,
+    });
+    sessionStorage.setItem(GEMINI_SESSION_KEY, payload);
+    if (cfg.rememberInBrowser !== false) {
+      localStorage.setItem(GEMINI_LOCAL_KEY, payload);
+    } else {
+      localStorage.removeItem(GEMINI_LOCAL_KEY);
+    }
   } catch {
     // ignore
   }

@@ -27,7 +27,7 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221';
+} from '../services/storage.js?v=20261221c';
 import {
   escapeHtml,
   isSameEnglishAnswer,
@@ -37,8 +37,8 @@ import {
   startListening,
   startVoiceRecorder,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221';
+} from '../services/speech.js?v=20261221c';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221c';
 
 let activePlayer = null;
 
