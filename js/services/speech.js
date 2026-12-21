@@ -1,4 +1,4 @@
-import { STATIC_AUDIO_MAP, audioManifestKey } from '../data/audioManifest.js?v=20261221j';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221k';
 
 /**
  * Utilitários de sanitização, áudio TTS (Estúdio Estático 0ms + Gemini 3.8 Streaming + Navegador + Kokoro Worker),
@@ -192,7 +192,8 @@ export const KOKORO_VOICES = [
 
 let speechConfig = {
   apiKey: '',
-  voiceEngine: 'auto', // 'auto' | 'browser' | 'gemini' | 'kokoro'
+  voiceEngine: 'auto', // 'auto' | 'studio' | 'browser' | 'kokoro' | 'gemini'
+  studioVoice: 'female', // 'female' | 'male'
   geminiVoice: 'Sulafat',
   kokoroVoice: 'af_heart',
   browserVoiceName: '',
@@ -227,8 +228,7 @@ const staticAudioCache = new Map(); // url -> { decoded: AudioBuffer|null, raw: 
 const staticAudioInflight = new Map(); // url -> Promise<{ decoded, raw }|null>
 
 function getStaticAudioUrl(text, accent = 'en-US') {
-  const rel = STATIC_AUDIO_MAP[audioManifestKey(langPrefixOf(accent), text)];
-  return rel ? `./audio/${rel}` : null;
+  return resolveStaticAudioPath(langPrefixOf(accent), text, speechConfig.studioVoice || 'female');
 }
 
 async function loadStaticAudioEntry(url) {
@@ -435,7 +435,7 @@ function ensureKokoroWorker() {
     throw new Error('Seu navegador não suporta Web Workers para voz local.');
   }
 
-  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221j', import.meta.url), {
+  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221k', import.meta.url), {
     type: 'module',
   });
 
@@ -579,6 +579,7 @@ export function configureSpeechEngine(cfg = {}) {
     voiceEngine: ['auto', 'studio', 'kokoro', 'gemini', 'browser'].includes(cfg.voiceEngine)
       ? cfg.voiceEngine
       : (speechConfig.voiceEngine || 'studio'),
+    studioVoice: cfg.studioVoice === 'male' ? 'male' : (cfg.studioVoice === 'female' ? 'female' : (speechConfig.studioVoice || 'female')),
     geminiVoice: String(cfg.geminiVoice ?? speechConfig.geminiVoice ?? 'Sulafat') || 'Sulafat',
     kokoroVoice: String(cfg.kokoroVoice ?? speechConfig.kokoroVoice ?? 'af_heart') || 'af_heart',
     browserVoiceName: String(cfg.browserVoiceName ?? speechConfig.browserVoiceName ?? ''),
@@ -700,7 +701,10 @@ export function getActiveVoiceSummary(accent = 'en-US') {
     if (kokoroState === 'error') return `⚠️ Falha no Kokoro (${kokoroError}) — usando navegador.`;
     return `💻 Kokoro-82M (${kv}) · só Inglês — 1º clique baixa (~90MB) e roda na sua CPU.`;
   }
-  return `⚡ Estúdio Instantânea (0ms) — ${isEs ? 'Espanhol: DaveFX Neural' : 'Inglês: Lessac Neural'} pré-carregada em todas as lições!`;
+  const label = isEs
+    ? (speechConfig.studioVoice === 'female' ? 'Espanhol: Claude Feminina 🇲🇽' : 'Espanhol: DaveFX Masculina 🇪🇸')
+    : (speechConfig.studioVoice === 'male' ? 'Inglês: Ryan Masculina 🇺🇸' : 'Inglês: Lessac Feminina 🇺🇸');
+  return `⚡ Estúdio Instantânea (0ms) — ${label} pré-carregada em todas as lições!`;
 }
 
 function decodeBase64Bytes(base64) {

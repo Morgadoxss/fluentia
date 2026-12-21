@@ -16,7 +16,7 @@ import {
   buildChapterPracticeLesson,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261221j';
+} from '../data/curriculum.js?v=20261221k';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
 import {
   getState,
@@ -27,7 +27,7 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221j';
+} from '../services/storage.js?v=20261221k';
 import {
   escapeHtml,
   isSameAnswer,
@@ -42,10 +42,88 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221j';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221j';
+} from '../services/speech.js?v=20261221k';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221k';
+import { playSfx } from '../services/sfx.js?v=20261221k';
 
 let activePlayer = null;
+let playerKeyHandler = null;
+const chapterOpenState = new Map(); // `${lang}:${level}:${ch.id}` -> boolean
+
+function renderConfettiBurst() {
+  const colors = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
+  return `<div class="confetti-burst" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => {
+    const left = 6 + ((i * 5.2) % 88);
+    const delay = (i % 6) * 0.07;
+    const color = colors[i % colors.length];
+    return `<span class="confetti-piece" style="left:${left}%;background:${color};animation-delay:${delay}s;"></span>`;
+  }).join('')}</div>`;
+}
+
+function attachPlayerKeyHandler() {
+  detachPlayerKeyHandler();
+  playerKeyHandler = (e) => {
+    if (!activePlayer) {
+      detachPlayerKeyHandler();
+      return;
+    }
+    const modal = document.getElementById('lesson-modal');
+    if (!modal || modal.hidden) {
+      detachPlayerKeyHandler();
+      return;
+    }
+    const tag = (e.target?.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    const { lesson, phase, index } = activePlayer;
+    if (phase === 'grammar') {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        cleanupActiveAudio(false);
+        activePlayer.phase = 'exercise';
+        activePlayer.autoSpokenKey = '';
+        renderPlayer();
+      } else if (e.key === 'r' || e.key === 'R') {
+        const sample = lesson.grammarGuide?.examples?.[0]?.en;
+        if (sample) speakText(sample, { accent: getState().accent, rate: 0.96 });
+      }
+      return;
+    }
+    if (phase !== 'exercise') return;
+    const ex = lesson.exercises[index];
+    if (!ex) return;
+
+    if (e.key === 'r' || e.key === 'R') {
+      const sample = activePlayer.checked ? ex.answerEn : (ex.audioText || ex.targetPhrase || ex.answerEn);
+      if (sample) speakText(sample, { accent: getState().accent, rate: 0.96 });
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (activePlayer.checked) advanceExercise();
+      else if (isExerciseReadyToCheck(ex)) verifyCurrentExercise();
+      return;
+    }
+    if (!activePlayer.checked && ex.type === 'multiple-choice' && ['1', '2', '3', '4'].includes(e.key)) {
+      const optIdx = Number(e.key) - 1;
+      if (optIdx >= 0 && optIdx < (ex.options || []).length) {
+        activePlayer.selectedIndex = optIdx;
+        if (getState().autoSpeak !== false && isTargetLanguageOptions(ex) && ex.options[optIdx]) {
+          speakText(ex.options[optIdx], { accent: getState().accent, rate: 0.96 });
+        }
+        renderPlayer();
+      }
+    }
+  };
+  document.addEventListener('keydown', playerKeyHandler);
+}
+
+function detachPlayerKeyHandler() {
+  if (playerKeyHandler) {
+    document.removeEventListener('keydown', playerKeyHandler);
+    playerKeyHandler = null;
+  }
+}
 
 function isTargetLanguageOptions(ex) {
   return !/significa|quer dizer|achou o show|ele quer dizer/i.test(ex?.promptPt || '');
@@ -183,80 +261,109 @@ export function renderTrailView(root, { showToast, navigate }) {
     </section>
 
     <div class="chapters-stack">
-      ${chapters
-        .map((ch) => {
-          const chLessons = getChapterLessons(ch.id, lang);
-          const chDone = chLessons.filter((l) => Boolean(state.completedLessons[l.id])).length;
-          const chPct = chLessons.length ? Math.round((chDone / chLessons.length) * 100) : 0;
-          return `
-            <section class="chapter-block ${chPct === 100 ? 'completed' : ''}" style="--lvl-color:${levelMeta.color}">
-              <header class="chapter-header">
-                <div class="chapter-title-wrap">
-                  <div class="chapter-icon">${ch.icon}</div>
-                  <div>
-                    <div class="chapter-kicker">
-                      <span class="tag" style="background:${levelMeta.color}20;color:${levelMeta.color};">Capítulo ${ch.order}</span>
-                      ${chPct === 100 ? `<span class="tag tag-green">✅ Concluído</span>` : `<span class="muted" style="font-size:0.78rem;">${chDone}/${chLessons.length} lições</span>`}
+      ${(() => {
+        const firstIncompleteCh = chapters.find((c) => {
+          const ls = getChapterLessons(c.id, lang);
+          return ls.some((l) => !state.completedLessons[l.id]);
+        });
+        const defaultOpenId = firstIncompleteCh?.id || chapters[chapters.length - 1]?.id || '';
+        return chapters
+          .map((ch) => {
+            const chLessons = getChapterLessons(ch.id, lang);
+            const chDone = chLessons.filter((l) => Boolean(state.completedLessons[l.id])).length;
+            const chPct = chLessons.length ? Math.round((chDone / chLessons.length) * 100) : 0;
+            const chKey = `${lang}:${state.activeLevel}:${ch.id}`;
+            const isOpen = chapterOpenState.has(chKey) ? chapterOpenState.get(chKey) : ch.id === defaultOpenId;
+            return `
+              <section class="chapter-block ${chPct === 100 ? 'completed' : ''} ${isOpen ? 'is-open' : 'is-collapsed'}" style="--lvl-color:${levelMeta.color}">
+                <header class="chapter-header chapter-accordion-toggle" data-toggle-chapter="${ch.id}" role="button" tabindex="0" aria-expanded="${isOpen}">
+                  <div class="chapter-title-wrap">
+                    <div class="chapter-icon">${ch.icon}</div>
+                    <div>
+                      <div class="chapter-kicker">
+                        <span class="tag" style="background:${levelMeta.color}20;color:${levelMeta.color};">Capítulo ${ch.order}</span>
+                        ${chPct === 100 ? `<span class="tag tag-green">✅ Concluído</span>` : `<span class="muted" style="font-size:0.78rem;">${chDone}/${chLessons.length} lições</span>`}
+                      </div>
+                      <h3>${escapeHtml(ch.title)}</h3>
+                      <p class="muted" style="font-size:0.84rem;margin-top:2px;">${escapeHtml(ch.subtitle)}</p>
                     </div>
-                    <h3>${escapeHtml(ch.title)}</h3>
-                    <p class="muted" style="font-size:0.84rem;margin-top:2px;">${escapeHtml(ch.subtitle)}</p>
                   </div>
-                </div>
-                <div class="chapter-actions">
-                  <div class="chapter-progress-wrap">
-                    <div class="level-mini-bar"><div class="level-mini-fill" style="width:${chPct}%;background:${levelMeta.color};"></div></div>
-                    <span class="muted" style="font-size:0.76rem;font-weight:700;">${chPct}%</span>
+                  <div class="chapter-actions">
+                    <div class="chapter-progress-wrap">
+                      <div class="level-mini-bar"><div class="level-mini-fill" style="width:${chPct}%;background:${levelMeta.color};"></div></div>
+                      <span class="muted" style="font-size:0.76rem;font-weight:700;">${chPct}%</span>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" data-practice-chapter="${ch.id}" type="button">⚡ Treino Extra</button>
+                    <span class="chapter-chevron" aria-hidden="true">${isOpen ? '▾' : '▸'}</span>
                   </div>
-                  <button class="btn btn-secondary btn-sm" data-practice-chapter="${ch.id}" type="button">⚡ Treino Extra</button>
-                </div>
-              </header>
+                </header>
 
-              <div class="trail-nodes">
-                ${chLessons
-                  .map((lesson) => {
-                    const done = state.completedLessons[lesson.id];
-                    const isCp = Boolean(lesson.isCheckpoint);
-                    const badgeLabel = done
-                      ? `✅ ${done.bestAccuracy}%`
-                      : lesson.isFinalExam
-                        ? `🏆 Prova +${lesson.xp} XP`
-                        : isCp
-                          ? `🏁 Checkpoint +${lesson.xp} XP`
-                          : `+${lesson.xp} XP`;
-                    return `
-                      <article class="lesson-card ${done ? 'completed' : ''} ${isCp ? 'checkpoint' : ''}">
-                        <div class="lesson-card-head">
-                          <div class="lesson-orb">${lesson.icon}</div>
-                          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
-                            <span class="tag ${done ? 'tag-green' : isCp ? 'tag-gold' : 'tag-blue'}">${badgeLabel}</span>
-                            <span class="muted" style="font-size:0.74rem;">Lição ${lesson.order}</span>
+                <div class="trail-nodes" ${isOpen ? '' : 'hidden'}>
+                  ${chLessons
+                    .map((lesson) => {
+                      const done = state.completedLessons[lesson.id];
+                      const isNext = nextLesson && nextLesson.id === lesson.id && !done;
+                      const isCp = Boolean(lesson.isCheckpoint);
+                      const badgeLabel = done
+                        ? `✅ ${done.bestAccuracy}%`
+                        : lesson.isFinalExam
+                          ? `🏆 Prova +${lesson.xp} XP`
+                          : isCp
+                            ? `🏁 Checkpoint +${lesson.xp} XP`
+                            : `+${lesson.xp} XP`;
+                      return `
+                        <article class="lesson-card ${done ? 'completed' : ''} ${isCp ? 'checkpoint' : ''} ${isNext ? 'is-next-lesson' : ''}">
+                          <div class="lesson-card-head">
+                            <div class="lesson-orb">${lesson.icon}</div>
+                            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
+                              ${isNext ? `<span class="tag tag-green">⭐ Próxima aula</span>` : `<span class="tag ${done ? 'tag-green' : isCp ? 'tag-gold' : 'tag-blue'}">${badgeLabel}</span>`}
+                              <span class="muted" style="font-size:0.74rem;">Lição ${lesson.order}</span>
+                            </div>
                           </div>
-                        </div>
-                        <div>
-                          <h3>${escapeHtml(lesson.title)}</h3>
-                          <div class="lesson-meta" style="margin-top:6px;">
-                            <span>📝 ${lesson.exercises.length} exercícios</span>
-                            <span>⏱️ ~${lesson.durationMin} min</span>
-                            <span>${isCp ? '🏁 Revisão do módulo' : '📚 Guia Busuu'}</span>
+                          <div>
+                            <h3>${escapeHtml(lesson.title)}</h3>
+                            <div class="lesson-meta" style="margin-top:6px;">
+                              <span>📝 ${lesson.exercises.length} exercícios</span>
+                              <span>⏱️ ~${lesson.durationMin} min</span>
+                              <span>${isCp ? '🏁 Revisão do módulo' : '📚 Guia Busuu'}</span>
+                            </div>
                           </div>
-                        </div>
-                        <div class="lesson-grammar-preview">
-                          <strong>Foco:</strong> ${escapeHtml(lesson.grammarGuide.title)}
-                        </div>
-                        <button class="btn ${done ? 'btn-secondary' : 'btn-primary'}" data-start-lesson="${lesson.id}" type="button">
-                          ${done ? '🔄 Praticar novamente' : isCp ? '🏁 Fazer Checkpoint' : '▶ Começar lição'}
-                        </button>
-                      </article>
-                    `;
-                  })
-                  .join('')}
-              </div>
-            </section>
-          `;
-        })
-        .join('')}
+                          <div class="lesson-grammar-preview">
+                            <strong>Foco:</strong> ${escapeHtml(lesson.grammarGuide.title)}
+                          </div>
+                          <button class="btn ${done ? 'btn-secondary' : 'btn-primary'}" data-start-lesson="${lesson.id}" type="button">
+                            ${done ? '🔄 Praticar novamente' : isCp ? '🏁 Fazer Checkpoint' : isNext ? '▶ Continuar agora' : '▶ Começar lição'}
+                          </button>
+                        </article>
+                      `;
+                    })
+                    .join('')}
+                </div>
+              </section>
+            `;
+          })
+          .join('');
+      })()}
     </div>
   `;
+
+  root.querySelectorAll('[data-toggle-chapter]').forEach((hdr) => {
+    const toggle = (e) => {
+      if (e.target.closest('[data-practice-chapter]')) return;
+      const chId = hdr.dataset.toggleChapter;
+      const chKey = `${lang}:${state.activeLevel}:${chId}`;
+      const currentlyOpen = hdr.getAttribute('aria-expanded') === 'true';
+      chapterOpenState.set(chKey, !currentlyOpen);
+      renderTrailView(root, { showToast, navigate });
+    };
+    hdr.addEventListener('click', toggle);
+    hdr.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggle(e);
+      }
+    });
+  });
 
   root.querySelectorAll('[data-plan-min]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -539,6 +646,7 @@ export function openLessonPlayer(lessonOrId, { showToast, onFinish }) {
 
   const modal = document.getElementById('lesson-modal');
   modal.hidden = false;
+  attachPlayerKeyHandler();
   if (activePlayer.unsubBusy) activePlayer.unsubBusy();
   activePlayer.unsubBusy = subscribeSpeechBusy((busy) => {
     const pill = document.getElementById('pl-autospeak-toggle');
@@ -557,6 +665,7 @@ export function openLessonPlayer(lessonOrId, { showToast, onFinish }) {
 }
 
 function closeLessonPlayer() {
+  detachPlayerKeyHandler();
   if (activePlayer?.unsubBusy) {
     try { activePlayer.unsubBusy(); } catch { /* ignore */ }
     activePlayer.unsubBusy = null;
@@ -736,7 +845,8 @@ function renderPlayer() {
     const accuracy = Math.round((activePlayer.correctCount / total) * 100);
     const earnedXp = Math.max(15, Math.round(lesson.xp * (0.6 + 0.4 * (accuracy / 100))));
     body.innerHTML = `
-      <div class="player-wrap" style="text-align:center;align-items:center;padding:34px 28px;">
+      <div class="player-wrap summary-celebrate" style="text-align:center;align-items:center;padding:34px 28px;position:relative;overflow:hidden;">
+        ${accuracy >= 60 ? renderConfettiBurst() : ''}
         <div style="font-size:3.5rem;">${accuracy >= 80 ? '🏆' : '💪'}</div>
         <h2 style="font-size:1.7rem;">Lição Concluída!</h2>
         <p class="muted">${escapeHtml(lesson.title)}</p>
@@ -1355,8 +1465,10 @@ async function verifyCurrentExercise() {
   activePlayer.checked = true;
   if (isCorrect) {
     activePlayer.correctCount += 1;
+    playSfx('correct', state.autoSpeak !== false);
   } else {
     activePlayer.mistakeCount += 1;
+    playSfx('wrong', state.autoSpeak !== false);
     logMistake({
       wrong: userText || '(em branco)',
       fix: ex.answerEn,
@@ -1384,6 +1496,7 @@ function advanceExercise() {
       completeLesson(lesson.id, accuracy, earnedXp);
     }
     activePlayer.phase = 'summary';
+    playSfx('complete', getState().autoSpeak !== false);
     activePlayer.showToast(`+${earnedXp} XP conquistados!`, 'ok');
     renderPlayer();
     return;
