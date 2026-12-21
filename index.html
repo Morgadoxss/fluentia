@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FluentIA — Inglês com IA, Trilha Gamificada &amp; Modo Oddi</title>
   <meta name="description" content="Plataforma completa de inglês unindo Duolingo, Busuu, Oddi (IA sem filtro), ELSA Speak e Anki — com 5 níveis, correção em tempo real e tradução após cada exercício." />
+  <meta property="og:title" content="FluentIA — Inglês com IA, Trilha Gamificada &amp; Modo Oddi" />
+  <meta property="og:description" content="5 níveis completos, 32 lições, conversação por voz com IA (incluindo Modo Oddi), pronúncia estilo ELSA Speak e revisão espaçada estilo Anki." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2310b981'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='system-ui,sans-serif' font-weight='800' font-size='38' fill='%23ffffff'%3EF%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -54,6 +57,7 @@
 
           <div id="login-feedback" class="form-feedback err" hidden></div>
           <button class="btn btn-primary" id="login-submit" type="submit" style="width:100%;margin-top:6px;">Entrar no FluentIA</button>
+          <button class="btn-link" id="btn-open-otp" type="button">Esqueci minha senha ou entrar com código no e-mail</button>
         </form>
 
         <form id="register-form" class="auth-form" hidden>
@@ -79,6 +83,36 @@
           <div id="register-feedback" class="form-feedback err" hidden></div>
           <button class="btn btn-primary" id="reg-submit" type="submit" style="width:100%;margin-top:6px;">Criar conta e começar →</button>
         </form>
+
+        <form id="otp-form" class="auth-form" hidden>
+          <div>
+            <h2>Entrar com código por e-mail</h2>
+            <p class="muted">Receba um código numérico no seu Gmail para entrar na hora — e, se quiser, já defina uma nova senha.</p>
+          </div>
+          <label class="field-label" for="otp-email">Seu e-mail cadastrado</label>
+          <input id="otp-email" class="text-input" type="email" required placeholder="voce@exemplo.com" autocomplete="email" />
+          <button class="btn btn-secondary" id="otp-send-btn" type="button" style="width:100%;margin-top:4px;">Enviar código para meu e-mail</button>
+
+          <div id="otp-step-verify" class="otp-verify-box" hidden>
+            <label class="field-label" for="otp-code">Código recebido no e-mail (6 a 8 dígitos)</label>
+            <input id="otp-code" class="text-input" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="Ex.: 12345678" style="text-align:center;letter-spacing:0.25em;font-weight:700;font-size:1.05rem;" />
+
+            <label class="field-label" for="otp-new-password">Opcional: defina uma nova senha (mín. 8 caracteres)</label>
+            <div class="password-field">
+              <input id="otp-new-password" class="text-input" type="password" minlength="8" autocomplete="new-password" placeholder="Deixe em branco para só entrar" />
+              <button class="pass-toggle" data-toggle-pass="otp-new-password" type="button" aria-label="Mostrar senha">👁️</button>
+            </div>
+
+            <button class="btn btn-primary" id="otp-verify-btn" type="submit" style="width:100%;margin-top:4px;">Confirmar código e entrar →</button>
+          </div>
+
+          <div id="otp-feedback" class="form-feedback err" hidden></div>
+          <button class="btn-link" id="btn-back-login" type="button">← Voltar para e-mail e senha</button>
+        </form>
+
+        <div class="auth-divider"><span>ou teste agora sem cadastro</span></div>
+        <button class="btn btn-secondary" id="btn-guest-mode" type="button" style="width:100%;">🚀 Testar agora sem criar conta (modo local)</button>
+        <p class="muted" style="font-size:0.76rem;text-align:center;margin-top:6px;">No modo local seu progresso fica salvo só neste navegador.</p>
       </div>
     </div>
   </section>

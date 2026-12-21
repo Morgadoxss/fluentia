@@ -77,6 +77,35 @@ export async function authGetCurrentUser() {
   return { mode, user: mapSupabaseUser(data?.session?.user) };
 }
 
+function translateAuthError(err) {
+  const msg = String(err?.message || err || '');
+  if (/invalid login/i.test(msg)) {
+    return 'E-mail ou senha incorretos.';
+  }
+  if (/email not confirmed/i.test(msg)) {
+    return 'Confirme seu e-mail antes de entrar (verifique sua caixa de entrada ou spam).';
+  }
+  if (/already registered|already exists|email already/i.test(msg)) {
+    return 'Este e-mail já tem conta cadastrada (mesma conta do Supabase/VagaCerta). Use a aba "Entrar" ou clique em "Esqueci minha senha ou entrar com código no e-mail".';
+  }
+  if (/rate limit|too many requests|429/i.test(msg)) {
+    return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.';
+  }
+  if (/signups not allowed for otp/i.test(msg)) {
+    return 'Nenhuma conta encontrada para este e-mail. Use a aba "Criar conta" primeiro.';
+  }
+  if (/expired|invalid.*token|token.*expired|otp.*expired|otp.*invalid|incorrect/i.test(msg)) {
+    return 'Código inválido ou expirado. Confira todos os dígitos (6 a 8) do e-mail ou peça um novo código.';
+  }
+  if (/password should be at least|weak password/i.test(msg)) {
+    return 'A senha precisa ter pelo menos 8 caracteres.';
+  }
+  if (/unable to validate email|invalid email/i.test(msg)) {
+    return 'Informe um endereço de e-mail válido.';
+  }
+  return msg || 'Não foi possível concluir a autenticação.';
+}
+
 export async function authLogin(email, password) {
   const mode = await getBackendMode();
   if (mode === 'local-server') {
@@ -93,12 +122,7 @@ export async function authLogin(email, password) {
   const sb = getSupabase();
   const { data, error } = await sb.auth.signInWithPassword({ email, password });
   if (error) {
-    const msg = /invalid login/i.test(error.message)
-      ? 'E-mail ou senha incorretos.'
-      : /email not confirmed/i.test(error.message)
-        ? 'Confirme seu e-mail antes de entrar (verifique sua caixa de entrada ou spam).'
-        : error.message;
-    throw new Error(msg);
+    throw new Error(translateAuthError(error));
   }
   return { user: mapSupabaseUser(data.user) };
 }
@@ -127,15 +151,83 @@ export async function authRegister(name, email, password) {
     },
   });
   if (error) {
-    const msg = /already registered/i.test(error.message)
-      ? 'Já existe uma conta cadastrada com este e-mail.'
-      : error.message;
-    throw new Error(msg);
+    throw new Error(translateAuthError(error));
+  }
+  if (!data?.session && Array.isArray(data?.user?.identities) && data.user.identities.length === 0) {
+    throw new Error(
+      'Este e-mail já tem conta cadastrada (mesma conta do Supabase/VagaCerta). Use a aba "Entrar" ou clique em "Entrar com código / Esqueci a senha".'
+    );
   }
   if (!data?.session) {
     return { user: null, needsEmailConfirm: true };
   }
   return { user: mapSupabaseUser(data.user), needsEmailConfirm: false };
+}
+
+export async function authSendEmailCode(email) {
+  const mode = await getBackendMode();
+  if (mode === 'local-server') {
+    throw new Error('No servidor local, entre com seu e-mail e senha.');
+  }
+  const sb = getSupabase();
+  const { error } = await sb.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: false },
+  });
+  if (error) {
+    throw new Error(translateAuthError(error));
+  }
+  return { ok: true };
+}
+
+export async function authVerifyEmailCode(email, code, newPassword = '') {
+  const mode = await getBackendMode();
+  if (mode === 'local-server') {
+    throw new Error('No servidor local, entre com seu e-mail e senha.');
+  }
+  const cleanCode = String(code || '').replace(/\D/g, '');
+  if (cleanCode.length < 6 || cleanCode.length > 8) {
+    throw new Error('Digite os 6 a 8 dígitos do código recebido no e-mail.');
+  }
+
+  const sb = getSupabase();
+  let verifiedData = null;
+  let lastErr = null;
+  for (const type of ['email', 'recovery']) {
+    const { data, error } = await sb.auth.verifyOtp({
+      email,
+      token: cleanCode,
+      type,
+    });
+    if (!error && data?.user) {
+      verifiedData = data;
+      break;
+    }
+    lastErr = error || new Error('Código inválido ou expirado.');
+    if (!/expired|invalid|token|incorrect/i.test(String(lastErr?.message || ''))) break;
+  }
+
+  if (!verifiedData?.user) {
+    throw new Error(translateAuthError(lastErr));
+  }
+
+  const trimmedPw = String(newPassword || '').trim();
+  let passwordUpdated = false;
+  if (trimmedPw.length > 0) {
+    if (trimmedPw.length < 8) {
+      throw new Error('A nova senha precisa ter pelo menos 8 caracteres.');
+    }
+    const { error: pwErr } = await sb.auth.updateUser({ password: trimmedPw });
+    if (pwErr) {
+      if (!/different from the old password|same password/i.test(String(pwErr.message || ''))) {
+        throw new Error(translateAuthError(pwErr));
+      }
+    } else {
+      passwordUpdated = true;
+    }
+  }
+
+  return { user: mapSupabaseUser(verifiedData.user), passwordUpdated };
 }
 
 export async function authLogout() {
@@ -156,7 +248,7 @@ export async function loadCloudProgress(userId) {
     const data = await res.json();
     return data?.state || null;
   }
-  if (!userId) return null;
+  if (!userId || userId === 'guest_local') return null;
   try {
     const sb = getSupabase();
     const { data, error } = await sb
@@ -181,7 +273,7 @@ export async function saveCloudProgress(userId, safeState) {
     }).catch(() => {});
     return;
   }
-  if (!userId) return;
+  if (!userId || userId === 'guest_local') return;
   try {
     const sb = getSupabase();
     await sb.from('fluentia_progress').upsert({

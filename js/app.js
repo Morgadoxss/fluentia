@@ -19,6 +19,8 @@ import {
   authLogin,
   authRegister,
   authLogout,
+  authSendEmailCode,
+  authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
 } from './services/supabaseClient.js';
@@ -310,8 +312,12 @@ function switchAuthTab(tab) {
   });
   document.getElementById('login-form').hidden = tab !== 'login';
   document.getElementById('register-form').hidden = tab !== 'register';
+  const otpForm = document.getElementById('otp-form');
+  if (otpForm) otpForm.hidden = true;
   document.getElementById('login-feedback').hidden = true;
   document.getElementById('register-feedback').hidden = true;
+  const otpFb = document.getElementById('otp-feedback');
+  if (otpFb) otpFb.hidden = true;
 }
 
 async function enterAuthenticatedSession(user) {
@@ -395,6 +401,113 @@ function wireAuthEvents() {
       btn.disabled = false;
       btn.textContent = 'Criar conta e começar →';
     }
+  });
+
+  document.getElementById('btn-open-otp')?.addEventListener('click', () => {
+    document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+      btn.classList.remove('active');
+      btn.setAttribute('aria-selected', 'false');
+    });
+    document.getElementById('login-form').hidden = true;
+    document.getElementById('register-form').hidden = true;
+    document.getElementById('otp-form').hidden = false;
+    const loginEmail = document.getElementById('login-email').value.trim();
+    if (loginEmail) document.getElementById('otp-email').value = loginEmail;
+    document.getElementById('otp-step-verify').hidden = true;
+    document.getElementById('otp-feedback').hidden = true;
+    document.getElementById('otp-code').value = '';
+    document.getElementById('otp-new-password').value = '';
+  });
+
+  document.getElementById('btn-back-login')?.addEventListener('click', () => {
+    switchAuthTab('login');
+  });
+
+  document.getElementById('otp-send-btn')?.addEventListener('click', async () => {
+    const emailInput = document.getElementById('otp-email');
+    const email = emailInput.value.trim();
+    const fb = document.getElementById('otp-feedback');
+    const btn = document.getElementById('otp-send-btn');
+    fb.hidden = true;
+
+    if (!email || !emailInput.checkValidity()) {
+      fb.hidden = false;
+      fb.className = 'form-feedback err';
+      fb.textContent = 'Informe um endereço de e-mail válido.';
+      emailInput.focus();
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Enviando código...';
+    try {
+      await authSendEmailCode(email);
+      document.getElementById('otp-step-verify').hidden = false;
+      fb.hidden = false;
+      fb.className = 'form-feedback ok';
+      fb.textContent = `Código enviado para ${email}! Confira sua caixa de entrada ou spam e digite os dígitos abaixo.`;
+      document.getElementById('otp-code').focus();
+    } catch (err) {
+      fb.hidden = false;
+      fb.className = 'form-feedback err';
+      fb.textContent = err.message || 'Não foi possível enviar o código.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Reenviar código para meu e-mail';
+    }
+  });
+
+  document.getElementById('otp-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('otp-email').value.trim();
+    const code = document.getElementById('otp-code').value.replace(/\D/g, '');
+    const newPassword = document.getElementById('otp-new-password').value;
+    const fb = document.getElementById('otp-feedback');
+    const btn = document.getElementById('otp-verify-btn');
+    fb.hidden = true;
+
+    if (code.length < 6 || code.length > 8) {
+      fb.hidden = false;
+      fb.className = 'form-feedback err';
+      fb.textContent = 'Digite os 6 a 8 dígitos do código recebido no e-mail.';
+      document.getElementById('otp-code').focus();
+      return;
+    }
+    if (newPassword.trim().length > 0 && newPassword.trim().length < 8) {
+      fb.hidden = false;
+      fb.className = 'form-feedback err';
+      fb.textContent = 'A nova senha precisa ter pelo menos 8 caracteres.';
+      document.getElementById('otp-new-password').focus();
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Verificando...';
+    try {
+      const data = await authVerifyEmailCode(email, code, newPassword);
+      await enterAuthenticatedSession(data.user);
+      showToast(
+        data.passwordUpdated
+          ? 'Senha atualizada e login realizado!'
+          : 'Login realizado com código!',
+        'ok'
+      );
+    } catch (err) {
+      fb.hidden = false;
+      fb.className = 'form-feedback err';
+      fb.textContent = err.message || 'Código inválido ou expirado.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Confirmar código e entrar →';
+    }
+  });
+
+  document.getElementById('btn-guest-mode')?.addEventListener('click', () => {
+    const guestUser = { id: 'guest_local', name: 'Visitante', email: '', isGuest: true };
+    currentUser = guestUser;
+    initUserSession(guestUser, null);
+    showAppShell();
+    showToast('Modo visitante ativado! Progresso salvo neste navegador.', 'ok');
   });
 
   document.getElementById('btn-logout').addEventListener('click', async () => {
