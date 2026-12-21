@@ -66,14 +66,14 @@
           <label class="field-label" for="reg-email">E-mail</label>
           <input id="reg-email" class="text-input" type="email" required placeholder="voce@exemplo.com" autocomplete="email" />
 
-          <label class="field-label" for="reg-password">Senha (mínimo 6 caracteres)</label>
+          <label class="field-label" for="reg-password">Senha (mínimo 8 caracteres)</label>
           <div class="password-field">
-            <input id="reg-password" class="text-input" type="password" required minlength="6" placeholder="Crie uma senha" autocomplete="new-password" />
+            <input id="reg-password" class="text-input" type="password" required minlength="8" placeholder="Crie uma senha forte" autocomplete="new-password" />
             <button class="pass-toggle" data-toggle-pass="reg-password" type="button" aria-label="Mostrar senha">👁️</button>
           </div>
 
           <label class="field-label" for="reg-confirm">Confirmar senha</label>
-          <input id="reg-confirm" class="text-input" type="password" required minlength="6" placeholder="Repita sua senha" autocomplete="new-password" />
+          <input id="reg-confirm" class="text-input" type="password" required minlength="8" placeholder="Repita sua senha" autocomplete="new-password" />
 
           <div id="register-feedback" class="form-feedback err" hidden></div>
           <button class="btn btn-primary" id="reg-submit" type="submit" style="width:100%;margin-top:6px;">Criar conta e começar →</button>
@@ -196,7 +196,7 @@
           <strong>Modo Local Inteligente ativo por padrão:</strong> analisa +50 erros típicos de brasileiros (idade, concordância, auxiliares, falsos cognatos, preposições, incontáveis) e conduz os 8 cenários sem precisar de chave.
         </div>
 
-        <label class="field-label" for="gemini-key-input">Chave Google Gemini (opcional)</label>
+        <label class="field-label" for="gemini-key-input">Chave Google Gemini (opcional · fica só nesta aba, nunca salva no servidor)</label>
         <input id="gemini-key-input" class="text-input" type="password" placeholder="AIza..." autocomplete="off" />
 
         <label class="field-label" for="gemini-model-select">Modelo Gemini</label>

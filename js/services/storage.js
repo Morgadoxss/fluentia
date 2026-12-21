@@ -7,11 +7,47 @@ import { LEVELS, LESSONS, getAllVocabItems, getLessonsByLevel } from '../data/cu
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v1';
+const GEMINI_SESSION_KEY = 'fluentia_gemini_session';
 
 let activeUserId = null;
 
 function storageKeyFor(userId) {
   return `${STORAGE_PREFIX}${userId || 'guest'}`;
+}
+
+function loadGeminiFromSession() {
+  try {
+    const raw = sessionStorage.getItem(GEMINI_SESSION_KEY);
+    if (!raw) return { apiKey: '', model: 'gemini-4-hydrogen' };
+    const parsed = JSON.parse(raw);
+    return {
+      apiKey: String(parsed?.apiKey || ''),
+      model: String(parsed?.model || 'gemini-4-hydrogen'),
+    };
+  } catch {
+    return { apiKey: '', model: 'gemini-4-hydrogen' };
+  }
+}
+
+function saveGeminiToSession(cfg) {
+  try {
+    if (!cfg?.apiKey) {
+      sessionStorage.removeItem(GEMINI_SESSION_KEY);
+      return;
+    }
+    sessionStorage.setItem(GEMINI_SESSION_KEY, JSON.stringify({
+      apiKey: String(cfg.apiKey),
+      model: String(cfg.model || 'gemini-4-hydrogen'),
+    }));
+  } catch {
+    // ignore
+  }
+}
+
+function stripGeminiConfig(obj) {
+  const safe = { ...obj };
+  delete safe.geminiConfig;
+  return safe;
 }
 
 function getSavedTheme() {
@@ -152,10 +188,12 @@ export function initUserSession(user, serverState = null) {
     state.userName = user.name;
   }
   state.theme = getSavedTheme();
+  // Chave Gemini fica SOMENTE na sessão temporária da aba (nunca gravada em localStorage nem no servidor)
+  state.geminiConfig = loadGeminiFromSession();
 
   try {
     if (activeUserId) {
-      localStorage.setItem(storageKeyFor(activeUserId), JSON.stringify(state));
+      localStorage.setItem(storageKeyFor(activeUserId), JSON.stringify(stripGeminiConfig(state)));
     }
   } catch {
     // ignore
@@ -166,6 +204,7 @@ export function initUserSession(user, serverState = null) {
 export function clearSessionState() {
   clearTimeout(backupTimer);
   activeUserId = null;
+  saveGeminiToSession({ apiKey: '' });
   state = createDefaultState();
   emit();
 }
@@ -174,18 +213,17 @@ function persist() {
   saveThemePref(state.theme);
   if (!activeUserId) return;
 
+  const safe = stripGeminiConfig(state);
   try {
-    localStorage.setItem(storageKeyFor(activeUserId), JSON.stringify(state));
+    localStorage.setItem(storageKeyFor(activeUserId), JSON.stringify(safe));
   } catch {
     // localStorage cheio ou bloqueado
   }
 
-  // Backup silencioso no backend vinculado ao usuário logado (sem chave Gemini)
+  // Backup silencioso no backend vinculado ao usuário logado (nunca inclui chave Gemini)
   clearTimeout(backupTimer);
   backupTimer = setTimeout(() => {
     if (!activeUserId) return;
-    const safe = { ...state };
-    delete safe.geminiConfig;
     fetch('/api/progress', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -224,11 +262,12 @@ export function updateSettings(patch) {
 }
 
 export function updateGeminiConfig(patch) {
+  const nextCfg = { ...state.geminiConfig, ...patch };
+  saveGeminiToSession(nextCfg);
   state = {
     ...state,
-    geminiConfig: { ...state.geminiConfig, ...patch },
+    geminiConfig: nextCfg,
   };
-  persist();
   emit();
 }
 
