@@ -1,0 +1,17 @@
+{
+  "name": "fluentia",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Plataforma completa de aprendizado de inglês unindo trilha estilo Duolingo, gramática e certificados estilo Busuu, IA sem filtro estilo Oddi, pronúncia estilo ELSA Speak e flashcards Anki, com login e senha.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs"
+  },
+  "dependencies": {
+    "@google/genai": "^3.7.0"
+  }
+}

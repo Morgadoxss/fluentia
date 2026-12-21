@@ -1,0 +1,847 @@
+/**
+ * View: Trilha Gamificada (5 Níveis + Player de Lição estilo Duolingo/Busuu)
+ * Com guia de gramática, 6 tipos de exercício e TRADUÇÃO + CORREÇÃO reveladas
+ * SOMENTE APÓS responder cada exercício.
+ */
+
+import {
+  LEVELS,
+  STUDY_PLANS,
+  getLevelMeta,
+  getLessonsByLevel,
+  getLessonById,
+  getStudyPlan,
+  getLevelWorkload,
+} from '../data/curriculum.js';
+import { getTutor, pickTutorReaction } from '../data/tutors.js';
+import {
+  getState,
+  updateSettings,
+  setDailyPlan,
+  completeLesson,
+  logMistake,
+  addVocabToDeck,
+  getLevelProgress,
+} from '../services/storage.js';
+import {
+  escapeHtml,
+  isSameEnglishAnswer,
+  scorePronunciation,
+  speakEnglish,
+  startListening,
+  isSpeechRecognitionSupported,
+} from '../services/speech.js';
+
+let activePlayer = null;
+
+function exerciseTypeLabel(type) {
+  const map = {
+    'multiple-choice': 'Múltipla escolha',
+    'word-bank': 'Montar frase',
+    'fill-blank': 'Completar lacuna',
+    listening: 'Escuta (Listening)',
+    speaking: 'Fala (Speaking)',
+    'error-hunt': 'Caça ao erro',
+  };
+  return map[type] || 'Exercício';
+}
+
+export function renderTrailView(root, { showToast, navigate }) {
+  const state = getState();
+  const levelMeta = getLevelMeta(state.activeLevel);
+  const lessons = getLessonsByLevel(state.activeLevel);
+  const lvlProg = getLevelProgress(state.activeLevel);
+  const workload = getLevelWorkload(state.activeLevel);
+  const activePlan = getStudyPlan(state.dailyMinutes || 15);
+  const tutor = getTutor(state.activeTutor);
+  const remainingMinutes = lessons
+    .filter((l) => !state.completedLessons[l.id])
+    .reduce((sum, l) => sum + (l.durationMin || 5), 0);
+  const estDays = remainingMinutes > 0 ? Math.max(1, Math.ceil((remainingMinutes * 1.45) / activePlan.minutes)) : 0;
+  const nextLesson = lessons.find((l) => !state.completedLessons[l.id]) || lessons[0];
+
+  root.innerHTML = `
+    <div class="page-header">
+      <div>
+        <h1>Trilha Intensiva — 5 Níveis</h1>
+        <p>Método completo do <strong>Iniciante</strong> ao <strong>Nativo</strong> (32 lições e 170 exercícios): cada exercício traz correção no estilo do tutor <strong>${escapeHtml(tutor.emoji)} ${escapeHtml(tutor.name)}</strong> e a <strong>tradução em português revelada logo após sua resposta</strong>.</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-secondary btn-sm" id="trail-open-placement" type="button">🧭 Teste de Nivelamento</button>
+        <button class="btn btn-blue btn-sm" id="trail-go-chat" type="button">💬 Conversar com IA</button>
+      </div>
+    </div>
+
+    <section class="study-plan-card" aria-label="Escolha seu tempo diário de estudo">
+      <div class="plan-head">
+        <div>
+          <strong style="font-size:1rem;">⏱️ Quanto tempo você quer estudar por dia?</strong>
+          <div class="muted" style="font-size:0.82rem;">Ajusta automaticamente sua meta de XP e a previsão para concluir o módulo.</div>
+        </div>
+        <span class="tag tag-blue">Meta atual: ${activePlan.dailyXp} XP/dia · ${activePlan.tag}</span>
+      </div>
+      <div class="plan-pills" role="group" aria-label="Duração diária">
+        ${STUDY_PLANS.map(
+          (plan) => `
+          <button
+            class="plan-pill ${activePlan.minutes === plan.minutes ? 'active' : ''}"
+            data-plan-min="${plan.minutes}"
+            data-plan-xp="${plan.dailyXp}"
+            type="button"
+          >
+            <span>${plan.label}</span>
+            <small>${plan.tag}</small>
+          </button>`
+        ).join('')}
+      </div>
+      <div class="plan-summary">
+        <div>
+          <strong>Divisão ideal (${activePlan.label}/dia):</strong> ${escapeHtml(activePlan.split)}
+          <div class="muted" style="font-size:0.8rem;margin-top:2px;">
+            ${
+              estDays > 0
+                ? `No ritmo de <strong>${activePlan.label}/dia</strong>, você fecha <strong>${escapeHtml(levelMeta.name)}</strong> em cerca de <strong>${estDays} dia(s)</strong> (com revisão e fala!).`
+                : `Você já concluiu 100% de <strong>${escapeHtml(levelMeta.name)}</strong>! Avance para o próximo nível.`
+            }
+          </div>
+        </div>
+        ${
+          nextLesson
+            ? `<button class="btn btn-primary btn-sm" id="plan-start-next" type="button">▶ ${state.completedLessons[nextLesson.id] ? 'Praticar' : 'Próxima aula'}: ${escapeHtml(nextLesson.title)}</button>`
+            : ''
+        }
+      </div>
+    </section>
+
+    <div class="levels-strip" role="tablist" aria-label="Níveis de inglês">
+      ${LEVELS.map((lvl) => {
+        const p = getLevelProgress(lvl.id);
+        return `
+          <button
+            class="level-chip ${lvl.id === state.activeLevel ? 'active' : ''}"
+            style="--lvl-color:${lvl.color}"
+            data-level-id="${lvl.id}"
+            type="button"
+            role="tab"
+            aria-selected="${lvl.id === state.activeLevel}"
+          >
+            <div class="level-chip-top">
+              <span style="font-size:1.25rem;">${lvl.icon}</span>
+              <span class="level-chip-cefr">${lvl.cefr}</span>
+            </div>
+            <div class="level-chip-name">${escapeHtml(lvl.name)}</div>
+            <div class="level-mini-bar"><div class="level-mini-fill" style="width:${p.percent}%"></div></div>
+            <span class="muted" style="font-size:0.75rem;">${p.done}/${p.total} lições · ${p.percent}%</span>
+          </button>
+        `;
+      }).join('')}
+    </div>
+
+    <section class="trail-banner" style="--lvl-color:${levelMeta.color}">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+          <span class="tag" style="background:${levelMeta.color}22;color:${levelMeta.color};">${levelMeta.icon} Nível ${levelMeta.order}/5 · ${levelMeta.cefr}</span>
+          ${lvlProg.percent === 100 ? `<span class="tag tag-green">✅ Nível concluído</span>` : ''}
+        </div>
+        <h2>${escapeHtml(levelMeta.name)}: ${escapeHtml(levelMeta.certificateTitle)}</h2>
+        <p class="muted">${escapeHtml(levelMeta.tagline)}</p>
+        <div class="lesson-meta" style="margin-top:8px;">
+          <span class="tag">${workload.lessonsCount} lições</span>
+          <span class="tag">${workload.exercisesCount} exercícios</span>
+          <span class="tag">~${workload.totalMinutes} min de aulas guiadas</span>
+        </div>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-family:var(--font-display);font-size:1.9rem;font-weight:800;color:${levelMeta.color};">${lvlProg.percent}%</div>
+        <div class="muted" style="font-size:0.8rem;">${lvlProg.done} de ${lvlProg.total} lições completas</div>
+      </div>
+    </section>
+
+    <div class="trail-nodes">
+      ${lessons
+        .map((lesson) => {
+          const done = state.completedLessons[lesson.id];
+          return `
+            <article class="lesson-card ${done ? 'completed' : ''}">
+              <div class="lesson-card-head">
+                <div class="lesson-orb">${lesson.icon}</div>
+                <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
+                  <span class="tag ${done ? 'tag-green' : 'tag-blue'}">${done ? `✅ ${done.bestAccuracy}%` : `+${lesson.xp} XP`}</span>
+                  <span class="muted" style="font-size:0.74rem;">Lição ${lesson.order}</span>
+                </div>
+              </div>
+              <div>
+                <h3>${escapeHtml(lesson.title)}</h3>
+                <div class="lesson-meta" style="margin-top:6px;">
+                  <span>📝 ${lesson.exercises.length} exercícios</span>
+                  <span>⏱️ ~${lesson.durationMin} min</span>
+                  <span>📚 Guia Busuu</span>
+                </div>
+              </div>
+              <div class="lesson-grammar-preview">
+                <strong>Foco:</strong> ${escapeHtml(lesson.grammarGuide.title)}
+              </div>
+              <button class="btn ${done ? 'btn-secondary' : 'btn-primary'}" data-start-lesson="${lesson.id}" type="button">
+                ${done ? '🔄 Praticar novamente' : '▶ Começar lição'}
+              </button>
+            </article>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
+
+  root.querySelectorAll('[data-plan-min]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mins = Number(btn.dataset.planMin);
+      const xp = Number(btn.dataset.planXp);
+      setDailyPlan(mins, xp);
+      showToast(`Plano ajustado para ${mins} min/dia (${xp} XP)!`, 'ok');
+      renderTrailView(root, { showToast, navigate });
+    });
+  });
+
+  root.querySelector('#plan-start-next')?.addEventListener('click', () => {
+    if (nextLesson) {
+      openLessonPlayer(nextLesson.id, {
+        showToast,
+        onFinish: () => renderTrailView(root, { showToast, navigate }),
+      });
+    }
+  });
+
+  root.querySelectorAll('[data-level-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      updateSettings({ activeLevel: btn.dataset.levelId });
+      renderTrailView(root, { showToast, navigate });
+    });
+  });
+
+  root.querySelectorAll('[data-start-lesson]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openLessonPlayer(btn.dataset.startLesson, {
+        showToast,
+        onFinish: () => renderTrailView(root, { showToast, navigate }),
+      });
+    });
+  });
+
+  root.querySelector('#trail-go-chat')?.addEventListener('click', () => navigate('chat'));
+  root.querySelector('#trail-open-placement')?.addEventListener('click', () => {
+    document.dispatchEvent(new CustomEvent('fluentia:open-placement'));
+  });
+}
+
+// =========================================================
+// Player Interativo de Lição
+// =========================================================
+export function openLessonPlayer(lessonId, { showToast, onFinish }) {
+  const lesson = getLessonById(lessonId);
+  if (!lesson) return;
+
+  activePlayer = {
+    lesson,
+    phase: 'grammar', // 'grammar' | 'exercise' | 'summary'
+    index: 0,
+    correctCount: 0,
+    mistakeCount: 0,
+    selectedIndex: null,
+    wordBankSelected: [],
+    selectedBlank: '',
+    typedAnswer: '',
+    pronResult: null,
+    checked: false,
+    feedback: null,
+    savedVocab: {},
+    stopRec: null,
+    showToast,
+    onFinish,
+  };
+
+  const modal = document.getElementById('lesson-modal');
+  modal.hidden = false;
+  renderPlayer();
+}
+
+function closeLessonPlayer() {
+  if (activePlayer?.stopRec) activePlayer.stopRec();
+  const finish = activePlayer?.onFinish;
+  activePlayer = null;
+  document.getElementById('lesson-modal').hidden = true;
+  if (finish) finish();
+}
+
+function renderPlayer() {
+  const body = document.getElementById('lesson-modal-body');
+  if (!activePlayer) return;
+  const { lesson, phase, index } = activePlayer;
+  const state = getState();
+  const tutor = getTutor(state.activeTutor);
+
+  if (phase === 'grammar') {
+    const g = lesson.grammarGuide;
+    body.innerHTML = `
+      <div class="player-wrap">
+        <div class="player-top">
+          <span class="tag tag-blue">${lesson.icon} Guia rápido · estilo Busuu</span>
+          <span class="muted" style="margin-left:auto;font-size:0.84rem;">${lesson.exercises.length} exercícios</span>
+          <button class="icon-btn" id="pl-close" type="button" aria-label="Fechar lição">✕</button>
+        </div>
+
+        <h2 style="font-size:1.5rem;">${escapeHtml(lesson.title)}</h2>
+
+        <div class="grammar-guide-card">
+          <div>
+            <span class="tag tag-green">📚 Regra-chave</span>
+            <h3 style="margin-top:8px;">${escapeHtml(g.title)}</h3>
+            <p style="margin-top:6px;">${escapeHtml(g.rule)}</p>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${g.examples
+              .map(
+                (ex, i) => `
+                  <div class="grammar-example">
+                    <div>
+                      <strong>${escapeHtml(ex.en)}</strong>
+                      <div class="pt">${escapeHtml(ex.pt)}</div>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" data-speak-ex="${i}" type="button">🔊 Ouvir</button>
+                  </div>
+                `
+              )
+              .join('')}
+          </div>
+
+          <div class="br-trap">
+            <strong>🔥 Alerta do ${escapeHtml(tutor.name)} (pegadinha de brasileiro):</strong> ${escapeHtml(g.brTrap)}
+          </div>
+        </div>
+
+        <div class="player-footer">
+          <span class="muted">As traduções dos exercícios só aparecem <strong>depois</strong> que você responder!</span>
+          <button class="btn btn-primary" id="pl-start-exercises" type="button">Começar exercícios →</button>
+        </div>
+      </div>
+    `;
+
+    body.querySelector('#pl-close')?.addEventListener('click', closeLessonPlayer);
+    body.querySelectorAll('[data-speak-ex]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ex = g.examples[Number(btn.dataset.speakEx)];
+        if (ex) speakEnglish(ex.en, { accent: getState().accent, rate: 0.96 });
+      });
+    });
+    body.querySelector('#pl-start-exercises')?.addEventListener('click', () => {
+      activePlayer.phase = 'exercise';
+      renderPlayer();
+    });
+    return;
+  }
+
+  if (phase === 'summary') {
+    const total = lesson.exercises.length;
+    const accuracy = Math.round((activePlayer.correctCount / total) * 100);
+    const earnedXp = Math.max(15, Math.round(lesson.xp * (0.6 + 0.4 * (accuracy / 100))));
+    body.innerHTML = `
+      <div class="player-wrap" style="text-align:center;align-items:center;padding:34px 28px;">
+        <div style="font-size:3.5rem;">${accuracy >= 80 ? '🏆' : '💪'}</div>
+        <h2 style="font-size:1.7rem;">Lição Concluída!</h2>
+        <p class="muted">${escapeHtml(lesson.title)}</p>
+
+        <div class="score-row" style="width:100%;max-width:440px;">
+          <div class="score-box">
+            <span class="muted">XP Ganho</span>
+            <strong style="color:var(--primary);">+${earnedXp}</strong>
+          </div>
+          <div class="score-box">
+            <span class="muted">Precisão</span>
+            <strong>${accuracy}%</strong>
+          </div>
+        </div>
+
+        <div class="tutor-comment" style="max-width:480px;">
+          <strong>${tutor.emoji} ${escapeHtml(tutor.name)}:</strong>
+          ${escapeHtml(
+            accuracy >= 80
+              ? pickTutorReaction(tutor.id, 'correct', state.oddiIntensity, lesson.xp)
+              : 'Boa finalização! Os erros dessa lição já foram salvos automaticamente na sua aba de Revisão Inteligente.'
+          )}
+        </div>
+
+        ${
+          activePlayer.mistakeCount > 0
+            ? `<span class="tag tag-red">🛠️ ${activePlayer.mistakeCount} erro(s) enviado(s) para Revisão Inteligente</span>`
+            : `<span class="tag tag-green">✨ Perfeito! Zero erros nesta lição</span>`
+        }
+
+        <div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap;justify-content:center;">
+          <button class="btn btn-secondary" id="pl-replay" type="button">🔄 Refazer</button>
+          <button class="btn btn-primary" id="pl-finish" type="button">Voltar à Trilha →</button>
+        </div>
+      </div>
+    `;
+
+    body.querySelector('#pl-replay')?.addEventListener('click', () => openLessonPlayer(lesson.id, { showToast: activePlayer.showToast, onFinish: activePlayer.onFinish }));
+    body.querySelector('#pl-finish')?.addEventListener('click', closeLessonPlayer);
+    return;
+  }
+
+  // ================= FASE: EXERCÍCIO =================
+  const ex = lesson.exercises[index];
+  const progressPct = Math.round(((index + (activePlayer.checked ? 1 : 0)) / lesson.exercises.length) * 100);
+  const canCheck = isExerciseReadyToCheck(ex);
+
+  let interactionHtml = '';
+  if (ex.type === 'multiple-choice') {
+    interactionHtml = `
+      <div class="option-grid">
+        ${ex.options
+          .map((opt, idx) => {
+            let cls = 'option-btn';
+            if (activePlayer.checked) {
+              if (idx === ex.correctIndex) cls += ' correct';
+              else if (idx === activePlayer.selectedIndex) cls += ' wrong';
+            } else if (idx === activePlayer.selectedIndex) {
+              cls += ' selected';
+            }
+            return `
+              <button class="${cls}" data-opt-idx="${idx}" type="button" ${activePlayer.checked ? 'disabled' : ''}>
+                <span class="opt-key">${idx + 1}</span>
+                <span>${escapeHtml(opt)}</span>
+              </button>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+  } else if (ex.type === 'word-bank') {
+    const usedSet = new Set(activePlayer.wordBankSelected);
+    interactionHtml = `
+      <div>
+        <div class="word-bank-slot" id="wb-slot">
+          ${
+            activePlayer.wordBankSelected.length
+              ? activePlayer.wordBankSelected
+                  .map(
+                    (wordIdx, pos) =>
+                      `<button class="word-tile" data-wb-remove="${pos}" type="button" ${activePlayer.checked ? 'disabled' : ''}>${escapeHtml(ex.words[wordIdx])}</button>`
+                  )
+                  .join('')
+              : `<span class="muted" style="align-self:center;">Clique nas palavras abaixo para montar a frase em inglês...</span>`
+          }
+        </div>
+        <div class="word-bank-pool">
+          ${ex.words
+            .map(
+              (word, idx) => `
+                <button class="word-tile ${usedSet.has(idx) ? 'used' : ''}" data-wb-add="${idx}" type="button" ${usedSet.has(idx) || activePlayer.checked ? 'disabled' : ''}>
+                  ${escapeHtml(word)}
+                </button>
+              `
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
+  } else if (ex.type === 'fill-blank') {
+    const shown = ex.template.replace(
+      '___',
+      `<span class="blank-spot">${escapeHtml(activePlayer.selectedBlank || '_____')}</span>`
+    );
+    interactionHtml = `
+      <div class="blank-sentence">${shown}</div>
+      <div class="option-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+        ${ex.options
+          .map((opt) => {
+            let cls = 'option-btn';
+            if (activePlayer.checked) {
+              if (ex.template.replace('___', opt).toLowerCase() === ex.answerEn.toLowerCase()) cls += ' correct';
+              else if (opt === activePlayer.selectedBlank) cls += ' wrong';
+            } else if (opt === activePlayer.selectedBlank) {
+              cls += ' selected';
+            }
+            return `<button class="${cls}" data-blank-opt="${escapeHtml(opt)}" type="button" ${activePlayer.checked ? 'disabled' : ''}>${escapeHtml(opt)}</button>`;
+          })
+          .join('')}
+      </div>
+    `;
+  } else if (ex.type === 'listening') {
+    interactionHtml = `
+      <div class="audio-controls-row">
+        <button class="btn btn-blue" id="pl-listen-normal" type="button">🔊 Ouvir normal (${state.accent === 'en-GB' ? 'UK' : 'US'})</button>
+        <button class="btn btn-secondary" id="pl-listen-slow" type="button">🐢 Devagar (0.75x)</button>
+      </div>
+      <input
+        id="pl-text-input"
+        class="text-input"
+        type="text"
+        placeholder="Digite exatamente o que você ouviu em inglês..."
+        value="${escapeHtml(activePlayer.typedAnswer)}"
+        ${activePlayer.checked ? 'disabled' : ''}
+      />
+      <span class="muted" style="font-size:0.8rem;">A transcrição e a tradução só aparecem depois que você verificar!</span>
+    `;
+  } else if (ex.type === 'error-hunt') {
+    interactionHtml = `
+      <div class="wrong-sentence-box">❌ ${escapeHtml(ex.wrongSentence)}</div>
+      <input
+        id="pl-text-input"
+        class="text-input"
+        type="text"
+        placeholder="Escreva a frase corrigida em inglês..."
+        value="${escapeHtml(activePlayer.typedAnswer)}"
+        ${activePlayer.checked ? 'disabled' : ''}
+      />
+    `;
+  } else if (ex.type === 'speaking') {
+    const heat = activePlayer.pronResult
+      ? `<div class="word-heatmap">${activePlayer.pronResult.words
+          .map((w) => `<span class="heat-word ${w.status}">${escapeHtml(w.target)}</span>`)
+          .join('')}</div>`
+      : '';
+    interactionHtml = `
+      <div class="pron-phrase-box">
+        <div class="pron-phrase">${escapeHtml(ex.targetPhrase)}</div>
+        <div class="ipa-text">${escapeHtml(ex.ipa)}</div>
+        <div class="audio-controls-row" style="justify-content:center;">
+          <button class="btn btn-secondary btn-sm" id="pl-listen-normal" type="button">🔊 Ouvir modelo</button>
+          <button class="btn btn-secondary btn-sm" id="pl-listen-slow" type="button">🐢 Devagar</button>
+          <button class="btn btn-oddi btn-sm" id="pl-record-btn" type="button" ${activePlayer.checked ? 'disabled' : ''}>
+            ${isSpeechRecognitionSupported() ? '🎙️ Falar agora' : '🎙️ Mic indisponível'}
+          </button>
+        </div>
+        ${heat}
+      </div>
+      <input
+        id="pl-text-input"
+        class="text-input"
+        type="text"
+        placeholder="Sua fala aparece aqui (ou digite a frase em inglês para testar)..."
+        value="${escapeHtml(activePlayer.typedAnswer)}"
+        ${activePlayer.checked ? 'disabled' : ''}
+      />
+    `;
+  }
+
+  const fb = activePlayer.feedback;
+  const feedbackHtml = activePlayer.checked && fb
+    ? `
+      <div class="feedback-panel ${fb.isCorrect ? 'ok' : 'err'}">
+        <div class="feedback-head">
+          <span class="feedback-title">${fb.isCorrect ? '✅ Mandou bem!' : '❌ Quase! Veja a correção'}</span>
+          ${fb.score !== undefined ? `<span class="tag ${fb.isCorrect ? 'tag-green' : 'tag-red'}">Pronúncia: ${fb.score}%</span>` : ''}
+        </div>
+
+        <div class="tutor-comment">
+          <strong>${tutor.emoji} ${escapeHtml(tutor.name)}:</strong> ${escapeHtml(fb.tutorComment)}
+        </div>
+
+        ${
+          fb.issues?.length
+            ? `<div style="display:flex;flex-direction:column;gap:6px;">
+                ${fb.issues
+                  .map(
+                    (iss) => `
+                    <div class="corr-issue">
+                      <span class="corr-wrong">${escapeHtml(iss.wrong)}</span> →
+                      <span class="corr-fix">${escapeHtml(iss.fix)}</span>
+                      <div class="muted" style="font-size:0.82rem;margin-top:2px;">${escapeHtml(iss.explanationPt)}</div>
+                    </div>`
+                  )
+                  .join('')}
+              </div>`
+            : ''
+        }
+
+        <!-- TRADUÇÃO OBRIGATÓRIA REVELADA APÓS O EXERCÍCIO -->
+        <div class="translation-reveal">
+          <span class="translation-reveal-label">🇧🇷 Tradução revelada pós-exercício</span>
+          <div class="translation-reveal-pt">${escapeHtml(ex.translationPt)}</div>
+          <div class="translation-reveal-en">
+            <strong>EN:</strong> ${escapeHtml(ex.answerEn)}
+            <button class="btn btn-secondary btn-sm" id="pl-speak-answer" type="button">🔊</button>
+            <button class="btn btn-secondary btn-sm" id="pl-speak-answer-slow" type="button">🐢</button>
+          </div>
+          <div class="ipa-text">${escapeHtml(ex.ipa)}</div>
+          ${ex.literalNotePt ? `<div class="tag tag-warn" style="align-self:flex-start;">💡 ${escapeHtml(ex.literalNotePt)}</div>` : ''}
+          <p class="muted" style="margin-top:4px;font-size:0.86rem;"><strong>Por quê:</strong> ${escapeHtml(ex.explanationPt)}</p>
+        </div>
+
+        ${
+          ex.vocab?.length
+            ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                ${ex.vocab
+                  .map((v, vi) => {
+                    const saved = activePlayer.savedVocab[vi];
+                    return `<button class="btn btn-secondary btn-sm" data-save-vocab="${vi}" type="button" ${saved ? 'disabled' : ''}>
+                      ${saved ? '✅ Salvo' : '➕ Salvar'}: ${escapeHtml(v.term)}
+                    </button>`;
+                  })
+                  .join('')}
+              </div>`
+            : ''
+        }
+      </div>
+    `
+    : '';
+
+  body.innerHTML = `
+    <div class="player-wrap">
+      <div class="player-top">
+        <button class="icon-btn" id="pl-close" type="button" aria-label="Fechar lição">✕</button>
+        <div class="player-progress"><div class="player-progress-fill" style="width:${progressPct}%"></div></div>
+        <span class="muted" style="font-weight:700;font-size:0.84rem;">${index + 1}/${lesson.exercises.length}</span>
+      </div>
+
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span class="tag tag-blue">${exerciseTypeLabel(ex.type)}</span>
+        <span class="tag">${lesson.icon} ${escapeHtml(lesson.title)}</span>
+      </div>
+
+      <div class="exercise-prompt">${escapeHtml(ex.promptPt)}</div>
+
+      ${interactionHtml}
+      ${feedbackHtml}
+
+      <div class="player-footer">
+        <button class="btn btn-secondary btn-sm" id="pl-back-grammar" type="button">📚 Ver guia</button>
+        ${
+          activePlayer.checked
+            ? `<button class="btn btn-primary" id="pl-next" type="button">${index + 1 === lesson.exercises.length ? 'Concluir lição 🎉' : 'Próximo →'}</button>`
+            : `<button class="btn btn-primary" id="pl-check" type="button" ${canCheck ? '' : 'disabled'}>Verificar resposta</button>`
+        }
+      </div>
+    </div>
+  `;
+
+  // Listeners
+  body.querySelector('#pl-close')?.addEventListener('click', closeLessonPlayer);
+  body.querySelector('#pl-back-grammar')?.addEventListener('click', () => {
+    activePlayer.phase = 'grammar';
+    renderPlayer();
+  });
+
+  body.querySelectorAll('[data-opt-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activePlayer.selectedIndex = Number(btn.dataset.optIdx);
+      renderPlayer();
+    });
+  });
+
+  body.querySelectorAll('[data-wb-add]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activePlayer.wordBankSelected.push(Number(btn.dataset.wbAdd));
+      renderPlayer();
+    });
+  });
+  body.querySelectorAll('[data-wb-remove]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activePlayer.wordBankSelected.splice(Number(btn.dataset.wbRemove), 1);
+      renderPlayer();
+    });
+  });
+
+  body.querySelectorAll('[data-blank-opt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activePlayer.selectedBlank = btn.dataset.blankOpt;
+      renderPlayer();
+    });
+  });
+
+  const textInput = body.querySelector('#pl-text-input');
+  if (textInput) {
+    textInput.addEventListener('input', (e) => {
+      activePlayer.typedAnswer = e.target.value;
+      const checkBtn = body.querySelector('#pl-check');
+      if (checkBtn) checkBtn.disabled = !isExerciseReadyToCheck(ex);
+    });
+    textInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !activePlayer.checked && isExerciseReadyToCheck(ex)) {
+        e.preventDefault();
+        verifyCurrentExercise();
+      }
+    });
+  }
+
+  body.querySelector('#pl-listen-normal')?.addEventListener('click', () => {
+    speakEnglish(ex.audioText || ex.targetPhrase, { accent: getState().accent, rate: 1.0 });
+  });
+  body.querySelector('#pl-listen-slow')?.addEventListener('click', () => {
+    speakEnglish(ex.audioText || ex.targetPhrase, { accent: getState().accent, rate: 0.72 });
+  });
+  body.querySelector('#pl-speak-answer')?.addEventListener('click', () => {
+    speakEnglish(ex.answerEn, { accent: getState().accent, rate: 1.0 });
+  });
+  body.querySelector('#pl-speak-answer-slow')?.addEventListener('click', () => {
+    speakEnglish(ex.answerEn, { accent: getState().accent, rate: 0.72 });
+  });
+
+  body.querySelector('#pl-record-btn')?.addEventListener('click', (e) => {
+    const recBtn = e.currentTarget;
+    if (activePlayer.stopRec) {
+      activePlayer.stopRec();
+      activePlayer.stopRec = null;
+      recBtn.classList.remove('recording');
+      recBtn.textContent = '🎙️ Falar agora';
+      return;
+    }
+    recBtn.classList.add('recording');
+    recBtn.textContent = '⏹️ Ouvindo...';
+    const session = startListening({
+      accent: getState().accent,
+      onInterim: (txt) => {
+        activePlayer.typedAnswer = txt;
+        if (textInput) textInput.value = txt;
+      },
+      onFinal: (txt) => {
+        activePlayer.typedAnswer = txt;
+        if (textInput) textInput.value = txt;
+      },
+      onError: (msg) => activePlayer.showToast(msg, 'warn'),
+      onEnd: () => {
+        activePlayer.stopRec = null;
+        if (activePlayer && !activePlayer.checked) renderPlayer();
+      },
+    });
+    activePlayer.stopRec = session.stop;
+  });
+
+  body.querySelectorAll('[data-save-vocab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const vi = Number(btn.dataset.saveVocab);
+      const item = ex.vocab[vi];
+      addVocabToDeck({ ...item, level: lesson.level, lessonTitle: lesson.title });
+      activePlayer.savedVocab[vi] = true;
+      activePlayer.showToast(`"${item.term}" salvo na Revisão Inteligente!`, 'ok');
+      renderPlayer();
+    });
+  });
+
+  body.querySelector('#pl-check')?.addEventListener('click', verifyCurrentExercise);
+  body.querySelector('#pl-next')?.addEventListener('click', advanceExercise);
+}
+
+function isExerciseReadyToCheck(ex) {
+  if (!activePlayer) return false;
+  if (ex.type === 'multiple-choice') return activePlayer.selectedIndex !== null;
+  if (ex.type === 'word-bank') return activePlayer.wordBankSelected.length > 0;
+  if (ex.type === 'fill-blank') return Boolean(activePlayer.selectedBlank);
+  return activePlayer.typedAnswer.trim().length > 0;
+}
+
+async function verifyCurrentExercise() {
+  if (!activePlayer) return;
+  const { lesson, index } = activePlayer;
+  const ex = lesson.exercises[index];
+  const state = getState();
+
+  let isCorrect = false;
+  let score;
+  let userText = '';
+  let issues = [];
+  let tutorComment = '';
+
+  if (ex.type === 'multiple-choice') {
+    isCorrect = activePlayer.selectedIndex === ex.correctIndex;
+    userText = ex.options[activePlayer.selectedIndex] || '';
+  } else if (ex.type === 'word-bank') {
+    userText = activePlayer.wordBankSelected.map((i) => ex.words[i]).join(' ');
+    isCorrect = isSameEnglishAnswer(userText, ex.answerEn);
+  } else if (ex.type === 'fill-blank') {
+    userText = ex.template.replace('___', activePlayer.selectedBlank);
+    isCorrect = isSameEnglishAnswer(userText, ex.answerEn);
+  } else if (ex.type === 'listening' || ex.type === 'error-hunt') {
+    userText = activePlayer.typedAnswer.trim();
+    isCorrect = isSameEnglishAnswer(userText, ex.answerEn);
+    if (!isCorrect) {
+      // Consultar motor de IA para dar feedback preciso dos erros cometidos
+      try {
+        const res = await fetch('/api/ai/check-text', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(state.geminiConfig?.apiKey ? { 'x-gemini-key': state.geminiConfig.apiKey } : {}),
+          },
+          body: JSON.stringify({
+            text: userText,
+            targetSentence: ex.answerEn,
+            level: lesson.level,
+            tutorId: state.activeTutor,
+            oddiIntensity: state.oddiIntensity,
+            model: state.geminiConfig?.model,
+          }),
+        });
+        const data = await res.json();
+        if (data?.ok) {
+          issues = data.issues || [];
+          tutorComment = data.tutorComment || '';
+        }
+      } catch {
+        // segue com feedback padrão
+      }
+    }
+  } else if (ex.type === 'speaking') {
+    userText = activePlayer.typedAnswer.trim();
+    const pron = scorePronunciation(ex.targetPhrase, userText);
+    activePlayer.pronResult = pron;
+    score = pron.overallScore;
+    isCorrect = pron.overallScore >= 72;
+    tutorComment =
+      pron.overallScore >= 85
+        ? pickTutorReaction(state.activeTutor, 'pronunciationGood', state.oddiIntensity, score)
+        : pron.overallScore >= 60
+          ? pickTutorReaction(state.activeTutor, 'pronunciationMid', state.oddiIntensity, score)
+          : pickTutorReaction(state.activeTutor, 'pronunciationBad', state.oddiIntensity, score);
+  }
+
+  if (!tutorComment) {
+    tutorComment = pickTutorReaction(
+      state.activeTutor,
+      isCorrect ? 'correct' : 'wrong',
+      state.oddiIntensity,
+      index + userText.length
+    );
+  }
+
+  activePlayer.checked = true;
+  if (isCorrect) {
+    activePlayer.correctCount += 1;
+  } else {
+    activePlayer.mistakeCount += 1;
+    logMistake({
+      wrong: userText || '(em branco)',
+      fix: ex.answerEn,
+      explanationPt: ex.explanationPt,
+      translationPt: ex.translationPt,
+      source: `Lição: ${lesson.title}`,
+    });
+  }
+
+  activePlayer.feedback = { isCorrect, score, issues, tutorComment };
+  renderPlayer();
+}
+
+function advanceExercise() {
+  if (!activePlayer) return;
+  const { lesson, index } = activePlayer;
+  if (index + 1 >= lesson.exercises.length) {
+    const accuracy = Math.round((activePlayer.correctCount / lesson.exercises.length) * 100);
+    const earnedXp = Math.max(15, Math.round(lesson.xp * (0.6 + 0.4 * (accuracy / 100))));
+    completeLesson(lesson.id, accuracy, earnedXp);
+    activePlayer.phase = 'summary';
+    activePlayer.showToast(`+${earnedXp} XP conquistados!`, 'ok');
+    renderPlayer();
+    return;
+  }
+  activePlayer.index += 1;
+  activePlayer.selectedIndex = null;
+  activePlayer.wordBankSelected = [];
+  activePlayer.selectedBlank = '';
+  activePlayer.typedAnswer = '';
+  activePlayer.pronResult = null;
+  activePlayer.checked = false;
+  activePlayer.feedback = null;
+  activePlayer.savedVocab = {};
+  renderPlayer();
+}
