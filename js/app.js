@@ -262,7 +262,9 @@ function wireGlobalEvents() {
       const data = await aiTestGeminiKey(apiKey, model);
       if (!data.ok) throw new Error(data.error || 'Chave inválida.');
       fb.className = 'form-feedback ok';
-      fb.textContent = `✅ Chave válida! Modelo ${data.model} respondeu corretamente.`;
+      fb.textContent = data.note
+        ? `✅ ${data.note}`
+        : `✅ Chave válida! Modelo ${data.model} respondeu corretamente.`;
     } catch (err) {
       fb.className = 'form-feedback err';
       fb.textContent = `❌ ${err.message || 'Falha ao testar a chave.'}`;

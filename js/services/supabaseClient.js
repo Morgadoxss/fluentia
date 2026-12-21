@@ -286,31 +286,106 @@ export async function saveCloudProgress(userId, safeState) {
   }
 }
 
-async function callGeminiDirect({ apiKey, model, systemInstruction, prompt, schema }) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/interactions`;
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    },
-    body: JSON.stringify({
-      model: model || 'gemini-4-hydrogen',
-      system_instruction: systemInstruction,
-      input: prompt,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema,
+const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1/interactions';
+const GEMINI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+
+function extractInteractionText(data) {
+  if (typeof data?.output_text === 'string' && data.output_text.trim()) {
+    return data.output_text.trim();
+  }
+  if (Array.isArray(data?.steps)) {
+    const parts = [];
+    for (const step of data.steps) {
+      if (step?.type === 'model_output' && Array.isArray(step.content)) {
+        for (const item of step.content) {
+          if (typeof item?.text === 'string' && item.text) {
+            parts.push(item.text);
+          }
+        }
+      }
+    }
+    if (parts.length > 0) return parts.join('').trim();
+  }
+  if (typeof data?.outputs?.[0]?.text === 'string' && data.outputs[0].text.trim()) {
+    return data.outputs[0].text.trim();
+  }
+  return '';
+}
+
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function postInteractionWithResilience(apiKey, requestedModel, bodyBuilder) {
+  const primaryModel = requestedModel || 'gemini-4-hydrogen';
+  const attempts = [primaryModel, primaryModel];
+  if (primaryModel !== GEMINI_FALLBACK_MODEL) {
+    attempts.push(GEMINI_FALLBACK_MODEL);
+  }
+
+  let lastStatus = 0;
+  let lastErrorMessage = '';
+
+  for (let i = 0; i < attempts.length; i += 1) {
+    const model = attempts[i];
+    if (i === 1) await sleepMs(1200);
+    const res = await fetch(GEMINI_INTERACTIONS_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
       },
-    }),
-  });
-  if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-  const data = await res.json();
-  const txt = data?.output_text || data?.outputs?.[0]?.text || '';
+      body: JSON.stringify(bodyBuilder(model)),
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      return {
+        ok: true,
+        status: res.status,
+        data,
+        usedModel: model,
+        usedFallback: model !== primaryModel,
+        errorMessage: '',
+      };
+    }
+    lastStatus = res.status;
+    const errBody = await res.json().catch(() => ({}));
+    lastErrorMessage = String(errBody?.error?.message || errBody?.message || '');
+    if (res.status !== 503) {
+      break;
+    }
+  }
+
+  return {
+    ok: false,
+    status: lastStatus,
+    data: null,
+    usedModel: primaryModel,
+    usedFallback: false,
+    errorMessage: lastErrorMessage,
+  };
+}
+
+async function callGeminiDirect({ apiKey, model, systemInstruction, prompt, schema }) {
+  const result = await postInteractionWithResilience(apiKey, model, (m) => ({
+    model: m,
+    system_instruction: systemInstruction,
+    input: prompt,
+    store: false,
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema,
+    },
+  }));
+  if (!result.ok) throw new Error(`Gemini HTTP ${result.status}`);
+  const txt = extractInteractionText(result.data);
   if (!txt) throw new Error('Resposta vazia do Gemini.');
-  return JSON.parse(String(txt).trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim());
+  return {
+    parsed: JSON.parse(String(txt).trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()),
+    usedModel: result.usedModel,
+    usedFallback: result.usedFallback,
+  };
 }
 
 export async function aiChatTurn(payload, geminiConfig) {
@@ -372,7 +447,7 @@ export async function aiChatTurn(payload, geminiConfig) {
           : `Tutor: ${payload.tutorId}`;
       const sys = `Você ensina inglês para brasileiros. ${tutorDesc}. Nível: ${payload.level}. Cenário: ${payload.scenarioTitle} (${payload.scenarioDescription}). Responda apenas JSON.`;
       const hist = (payload.history || []).slice(-8).map((m) => `${m.role === 'user' ? 'Aluno' : 'IA'}: ${m.text}`).join('\n');
-      const parsed = await callGeminiDirect({
+      const { parsed, usedModel } = await callGeminiDirect({
         apiKey: geminiConfig.apiKey,
         model: geminiConfig.model,
         systemInstruction: sys,
@@ -384,7 +459,7 @@ export async function aiChatTurn(payload, geminiConfig) {
         ...parsed,
         correction: { original: payload.message, ...parsed.correction },
         engine: 'gemini',
-        model: geminiConfig.model || 'gemini-4-hydrogen',
+        model: usedModel || geminiConfig.model || 'gemini-4-hydrogen',
       };
     } catch {
       const localFallback = generateConversationTurn(payload);
@@ -421,19 +496,43 @@ export async function aiTestGeminiKey(apiKey, model) {
     });
     return await res.json();
   }
-  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    },
-    body: JSON.stringify({
-      model: model || 'gemini-4-hydrogen',
-      input: 'Responda apenas OK.',
-      store: false,
-      generation_config: { max_output_tokens: 64 },
-    }),
-  });
-  if (!res.ok) return { ok: false, error: `Chave recusada (HTTP ${res.status}).` };
-  return { ok: true, valid: true, model: model || 'gemini-4-hydrogen' };
+  const result = await postInteractionWithResilience(apiKey, model, (m) => ({
+    model: m,
+    input: 'Responda apenas OK.',
+    store: false,
+    generation_config: { max_output_tokens: 64 },
+  }));
+  if (result.ok) {
+    if (result.usedFallback) {
+      return {
+        ok: true,
+        valid: true,
+        model: result.usedModel,
+        note: `Chave válida! O modelo escolhido estava temporariamente sobrecarregado (503), mas ${result.usedModel} respondeu normalmente.`,
+      };
+    }
+    return { ok: true, valid: true, model: result.usedModel };
+  }
+  if (result.status === 503) {
+    return {
+      ok: false,
+      error: 'O servidor do Google Gemini está temporariamente sobrecarregado (HTTP 503). Não é erro da sua chave — tente de novo em instantes ou troque para gemini-3.5-flash-lite.',
+    };
+  }
+  if (result.status === 429) {
+    return {
+      ok: false,
+      error: 'Limite de requisições da chave atingido agora (HTTP 429). Aguarde 1 minuto ou tente gemini-3.5-flash-lite.',
+    };
+  }
+  if (result.status === 400 || result.status === 401 || result.status === 403) {
+    return {
+      ok: false,
+      error: `Chave recusada pelo Google (HTTP ${result.status}). Confira se a chave está ativa no Google AI Studio.`,
+    };
+  }
+  return {
+    ok: false,
+    error: `Erro temporário ao testar no Google Gemini (HTTP ${result.status}).`,
+  };
 }
