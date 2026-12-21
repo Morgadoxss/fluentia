@@ -91,7 +91,7 @@ export function createDefaultState() {
     activeTutor: 'oddi',
     oddiIntensity: 'raiz',
     accent: 'en-US',
-    autoSpeak: false,
+    autoSpeak: true,
     showChatTranslationByDefault: false,
     theme: getSavedTheme(),
     xp: 0,

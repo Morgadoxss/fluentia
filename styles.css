@@ -663,6 +663,11 @@ button, input, select, textarea { font-family: inherit; }
   flex-direction: column;
   gap: 14px;
 }
+.grammar-example-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .grammar-example {
   background: var(--surface);
   border-radius: 12px;
@@ -672,8 +677,103 @@ button, input, select, textarea { font-family: inherit; }
   justify-content: space-between;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 .grammar-example .pt { color: var(--text-muted); font-size: 0.85rem; }
+
+.pron-practice-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.autospeak-pill {
+  border: 1.5px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.autospeak-pill.on {
+  background: var(--primary-soft);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: var(--primary-dark);
+}
+[data-theme='dark'] .autospeak-pill.on { color: #34d399; }
+
+.btn-rec-active {
+  background: #b91c1c !important;
+  border-color: #ef4444 !important;
+  color: #fff !important;
+  animation: pulseRec 1.1s infinite;
+}
+
+.rec-live-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--accent-oddi-soft);
+  border: 1.5px solid rgba(239, 68, 68, 0.45);
+  border-radius: 11px;
+  padding: 9px 12px;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #ef4444;
+  flex-shrink: 0;
+  animation: pulseRec 1s infinite;
+}
+
+.grammar-pron-result {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.clickable-sentence {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px 4px;
+  align-items: baseline;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.clickable-word {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  padding: 1px 3px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.clickable-word:hover {
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+[data-theme='dark'] .clickable-word:hover { color: #34d399; }
+
+.clickable-heat {
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.12s ease;
+}
+.clickable-heat:hover { transform: translateY(-1px); }
 .br-trap {
   background: var(--accent-oddi-soft);
   border-left: 4px solid var(--accent-oddi);

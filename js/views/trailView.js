@@ -33,7 +33,9 @@ import {
   isSameEnglishAnswer,
   scorePronunciation,
   speakEnglish,
+  stopSpeaking,
   startListening,
+  startVoiceRecorder,
   isSpeechRecognitionSupported,
 } from '../services/speech.js';
 import { aiCheckText } from '../services/supabaseClient.js';
@@ -298,9 +300,196 @@ export function renderTrailView(root, { showToast, navigate }) {
 // =========================================================
 // Player Interativo de Lição
 // =========================================================
+function renderClickableWords(sentence) {
+  return String(sentence || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => {
+      const clean = word.replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g, '') || word;
+      return `<button type="button" class="clickable-word" data-speak-word="${escapeHtml(clean)}" title="Ouvir pronúncia de '${escapeHtml(clean)}'">${escapeHtml(word)}</button>`;
+    })
+    .join(' ');
+}
+
+function renderClickableHeatmap(words) {
+  return `<div class="word-heatmap">${words
+    .map((w) => {
+      const clean = String(w.target || '').replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g, '') || w.target;
+      return `<button type="button" class="heat-word clickable-heat ${w.status}" data-speak-word="${escapeHtml(clean)}" title="Clique para ouvir '${escapeHtml(clean)}' devagar">${escapeHtml(w.target)}</button>`;
+    })
+    .join('')}</div>`;
+}
+
+function revokeUrl(url) {
+  if (url) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function cleanupActiveAudio(keepRecordedUrl = false) {
+  if (!activePlayer) return;
+  if (activePlayer.stopRec) {
+    const fn = activePlayer.stopRec;
+    activePlayer.stopRec = null;
+    fn();
+  }
+  if (activePlayer.activeRecorder) {
+    activePlayer.activeRecorder.cancel();
+    activePlayer.activeRecorder = null;
+  }
+  activePlayer.isRecording = false;
+  activePlayer.recordingTarget = '';
+  activePlayer.liveTranscript = '';
+  stopSpeaking();
+  if (!keepRecordedUrl) {
+    revokeUrl(activePlayer.recordedAudioUrl);
+    activePlayer.recordedAudioUrl = null;
+    Object.values(activePlayer.grammarAudioUrls || {}).forEach(revokeUrl);
+    activePlayer.grammarAudioUrls = {};
+  }
+}
+
+function triggerAutoSpeakOnce(key, text, rate = 0.96) {
+  if (!activePlayer) return;
+  const autoOn = getState().autoSpeak !== false;
+  if (!autoOn || !text) return;
+  if (activePlayer.autoSpokenKey === key) return;
+  activePlayer.autoSpokenKey = key;
+  setTimeout(() => {
+    if (!activePlayer || activePlayer.autoSpokenKey !== key || activePlayer.isRecording) return;
+    speakEnglish(text, { accent: getState().accent, rate });
+  }, 140);
+}
+
+function playRecordedBlob(url, showToast) {
+  if (!url) {
+    showToast?.('Grave sua voz primeiro para ouvir!', 'warn');
+    return;
+  }
+  stopSpeaking();
+  try {
+    const audio = new Audio(url);
+    audio.play().catch(() => showToast?.('Não foi possível reproduzir o áudio gravado.', 'warn'));
+  } catch {
+    showToast?.('Não foi possível reproduzir o áudio gravado.', 'warn');
+  }
+}
+
+async function toggleRecordingForTarget(target, targetPhrase, { onTranscript, onScored } = {}) {
+  if (!activePlayer) return;
+  if (!isSpeechRecognitionSupported()) {
+    activePlayer.showToast('Seu navegador não suporta reconhecimento de voz nativo. Use Chrome ou Edge.', 'warn');
+    return;
+  }
+
+  // Se já está gravando este mesmo alvo, para e processa
+  if (activePlayer.isRecording && activePlayer.recordingTarget === target) {
+    if (activePlayer.stopRec) {
+      const fn = activePlayer.stopRec;
+      activePlayer.stopRec = null;
+      fn();
+    }
+    if (activePlayer.activeRecorder) {
+      const rec = activePlayer.activeRecorder;
+      activePlayer.activeRecorder = null;
+      const url = await rec.stop();
+      if (url && activePlayer) {
+        if (target.startsWith('grammar-')) {
+          const gi = Number(target.split('-')[1]);
+          revokeUrl(activePlayer.grammarAudioUrls[gi]);
+          activePlayer.grammarAudioUrls[gi] = url;
+        } else {
+          revokeUrl(activePlayer.recordedAudioUrl);
+          activePlayer.recordedAudioUrl = url;
+        }
+      }
+    }
+    if (activePlayer) {
+      activePlayer.isRecording = false;
+      activePlayer.recordingTarget = '';
+      renderPlayer();
+    }
+    return;
+  }
+
+  // Se estava gravando outro alvo, cancela primeiro
+  cleanupActiveAudio(true);
+  stopSpeaking();
+
+  activePlayer.isRecording = true;
+  activePlayer.recordingTarget = target;
+  activePlayer.liveTranscript = '';
+  renderPlayer();
+
+  // Inicia gravador real (para "Ouvir minha voz") em paralelo com SpeechRecognition
+  const recorderPromise = startVoiceRecorder().then((handle) => {
+    if (!activePlayer || !activePlayer.isRecording || activePlayer.recordingTarget !== target) {
+      handle?.cancel();
+      return null;
+    }
+    activePlayer.activeRecorder = handle;
+    return handle;
+  });
+
+  let latestTranscript = '';
+  const session = startListening({
+    accent: getState().accent,
+    onInterim: (txt) => {
+      latestTranscript = txt;
+      if (!activePlayer) return;
+      activePlayer.liveTranscript = txt;
+      onTranscript?.(txt);
+      const liveEl = document.getElementById('pl-live-transcript');
+      if (liveEl) liveEl.textContent = txt ? `"${txt}"` : 'Fale a frase em inglês agora...';
+    },
+    onFinal: (txt) => {
+      latestTranscript = txt;
+      if (!activePlayer) return;
+      activePlayer.liveTranscript = txt;
+      onTranscript?.(txt);
+    },
+    onError: (msg) => activePlayer?.showToast(msg, 'warn'),
+    onEnd: async () => {
+      if (!activePlayer) return;
+      activePlayer.stopRec = null;
+      await recorderPromise;
+      if (activePlayer?.activeRecorder) {
+        const rec = activePlayer.activeRecorder;
+        activePlayer.activeRecorder = null;
+        const url = await rec.stop();
+        if (url && activePlayer) {
+          if (target.startsWith('grammar-')) {
+            const gi = Number(target.split('-')[1]);
+            revokeUrl(activePlayer.grammarAudioUrls[gi]);
+            activePlayer.grammarAudioUrls[gi] = url;
+          } else {
+            revokeUrl(activePlayer.recordedAudioUrl);
+            activePlayer.recordedAudioUrl = url;
+          }
+        }
+      }
+      if (!activePlayer) return;
+      activePlayer.isRecording = false;
+      activePlayer.recordingTarget = '';
+      if (latestTranscript.trim() && targetPhrase) {
+        const scored = scorePronunciation(targetPhrase, latestTranscript.trim());
+        onScored?.(scored, latestTranscript.trim());
+      }
+      renderPlayer();
+    },
+  });
+  activePlayer.stopRec = session.stop;
+}
+
 export function openLessonPlayer(lessonOrId, { showToast, onFinish }) {
   const lesson = typeof lessonOrId === 'string' ? getLessonById(lessonOrId) : lessonOrId;
   if (!lesson) return;
+  cleanupActiveAudio(false);
 
   activePlayer = {
     lesson,
@@ -313,9 +502,18 @@ export function openLessonPlayer(lessonOrId, { showToast, onFinish }) {
     selectedBlank: '',
     typedAnswer: '',
     pronResult: null,
+    feedbackPronResult: null,
+    grammarPronResults: {},
+    grammarAudioUrls: {},
     checked: false,
     feedback: null,
     savedVocab: {},
+    autoSpokenKey: '',
+    isRecording: false,
+    recordingTarget: '',
+    liveTranscript: '',
+    recordedAudioUrl: null,
+    activeRecorder: null,
     stopRec: null,
     showToast,
     onFinish,
@@ -327,7 +525,7 @@ export function openLessonPlayer(lessonOrId, { showToast, onFinish }) {
 }
 
 function closeLessonPlayer() {
-  if (activePlayer?.stopRec) activePlayer.stopRec();
+  cleanupActiveAudio(false);
   const finish = activePlayer?.onFinish;
   activePlayer = null;
   document.getElementById('lesson-modal').hidden = true;
@@ -343,10 +541,14 @@ function renderPlayer() {
 
   if (phase === 'grammar') {
     const g = lesson.grammarGuide;
+    const autoOn = state.autoSpeak !== false;
     body.innerHTML = `
       <div class="player-wrap">
         <div class="player-top">
           <span class="tag tag-blue">${lesson.icon} Guia rápido · estilo Busuu</span>
+          <button class="autospeak-pill ${autoOn ? 'on' : ''}" id="pl-autospeak-toggle" type="button" title="Falar pronúncia automaticamente ao entrar nas telas">
+            ${autoOn ? '🔊 Auto: ON' : '🔇 Auto: OFF'}
+          </button>
           <span class="muted" style="margin-left:auto;font-size:0.84rem;">${lesson.exercises.length} exercícios</span>
           <button class="icon-btn" id="pl-close" type="button" aria-label="Fechar lição">✕</button>
         </div>
@@ -360,19 +562,48 @@ function renderPlayer() {
             <p style="margin-top:6px;">${escapeHtml(g.rule)}</p>
           </div>
 
-          <div style="display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;flex-direction:column;gap:10px;">
             ${g.examples
-              .map(
-                (ex, i) => `
-                  <div class="grammar-example">
-                    <div>
-                      <strong>${escapeHtml(ex.en)}</strong>
-                      <div class="pt">${escapeHtml(ex.pt)}</div>
+              .map((ex, i) => {
+                const isRecThis = activePlayer.isRecording && activePlayer.recordingTarget === `grammar-${i}`;
+                const pronRes = activePlayer.grammarPronResults[i];
+                const recUrl = activePlayer.grammarAudioUrls[i];
+                return `
+                  <div class="grammar-example-wrap">
+                    <div class="grammar-example">
+                      <div style="min-width:0;flex:1;">
+                        <div class="clickable-sentence">${renderClickableWords(ex.en)}</div>
+                        <div class="pt">${escapeHtml(ex.pt)}</div>
+                      </div>
+                      <div class="pron-practice-bar">
+                        <button class="btn btn-secondary btn-sm" data-speak-ex="${i}" type="button" title="Ouvir pronúncia correta">🔊 Ouvir</button>
+                        <button class="btn btn-secondary btn-sm" data-speak-ex-slow="${i}" type="button" title="Ouvir devagar">🐢</button>
+                        <button class="btn ${isRecThis ? 'btn-rec-active' : 'btn-oddi'} btn-sm" data-rec-grammar="${i}" type="button">
+                          ${isRecThis ? '⏹️ Parar' : '🎙️ Repetir'}
+                        </button>
+                        ${recUrl ? `<button class="btn btn-blue btn-sm" data-play-grammar="${i}" type="button">▶️ Minha voz</button>` : ''}
+                      </div>
                     </div>
-                    <button class="btn btn-secondary btn-sm" data-speak-ex="${i}" type="button">🔊 Ouvir</button>
+                    ${
+                      isRecThis
+                        ? `<div class="rec-live-banner"><span class="rec-dot"></span><span>Gravando... fale em inglês: <strong id="pl-live-transcript">${escapeHtml(activePlayer.liveTranscript ? `"${activePlayer.liveTranscript}"` : 'aguardando sua voz...')}</strong></span></div>`
+                        : ''
+                    }
+                    ${
+                      pronRes
+                        ? `<div class="grammar-pron-result">
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between;">
+                              <span class="tag ${pronRes.overallScore >= 80 ? 'tag-green' : pronRes.overallScore >= 55 ? 'tag-gold' : 'tag-red'}">Pronúncia: ${pronRes.overallScore}%</span>
+                              <span class="muted" style="font-size:0.78rem;">Clique em qualquer palavra para ouvir devagar</span>
+                            </div>
+                            ${renderClickableHeatmap(pronRes.words)}
+                            <div class="muted" style="font-size:0.8rem;">${escapeHtml(pronRes.tipPt)}</div>
+                          </div>`
+                        : ''
+                    }
                   </div>
-                `
-              )
+                `;
+              })
               .join('')}
           </div>
 
@@ -389,16 +620,57 @@ function renderPlayer() {
     `;
 
     body.querySelector('#pl-close')?.addEventListener('click', closeLessonPlayer);
+    body.querySelector('#pl-autospeak-toggle')?.addEventListener('click', () => {
+      const next = !(getState().autoSpeak !== false);
+      updateSettings({ autoSpeak: next });
+      showToast(next ? '🔊 Pronúncia automática ativada!' : '🔇 Pronúncia automática pausada.');
+      renderPlayer();
+    });
+    body.querySelectorAll('[data-speak-word]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        speakEnglish(btn.dataset.speakWord, { accent: getState().accent, rate: 0.78 });
+      });
+    });
     body.querySelectorAll('[data-speak-ex]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const ex = g.examples[Number(btn.dataset.speakEx)];
         if (ex) speakEnglish(ex.en, { accent: getState().accent, rate: 0.96 });
       });
     });
+    body.querySelectorAll('[data-speak-ex-slow]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ex = g.examples[Number(btn.dataset.speakExSlow)];
+        if (ex) speakEnglish(ex.en, { accent: getState().accent, rate: 0.72 });
+      });
+    });
+    body.querySelectorAll('[data-rec-grammar]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const gi = Number(btn.dataset.recGrammar);
+        const ex = g.examples[gi];
+        if (!ex) return;
+        toggleRecordingForTarget(`grammar-${gi}`, ex.en, {
+          onScored: (scored) => {
+            if (activePlayer) activePlayer.grammarPronResults[gi] = scored;
+          },
+        });
+      });
+    });
+    body.querySelectorAll('[data-play-grammar]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const gi = Number(btn.dataset.playGrammar);
+        playRecordedBlob(activePlayer.grammarAudioUrls[gi], activePlayer.showToast);
+      });
+    });
     body.querySelector('#pl-start-exercises')?.addEventListener('click', () => {
+      cleanupActiveAudio(false);
       activePlayer.phase = 'exercise';
+      activePlayer.autoSpokenKey = '';
       renderPlayer();
     });
+
+    if (g.examples?.length) {
+      triggerAutoSpeakOnce(`grammar-${lesson.id}`, g.examples[0].en, 0.95);
+    }
     return;
   }
 
@@ -558,23 +830,31 @@ function renderPlayer() {
       />
     `;
   } else if (ex.type === 'speaking') {
-    const heat = activePlayer.pronResult
-      ? `<div class="word-heatmap">${activePlayer.pronResult.words
-          .map((w) => `<span class="heat-word ${w.status}">${escapeHtml(w.target)}</span>`)
-          .join('')}</div>`
-      : '';
+    const isRecSpeaking = activePlayer.isRecording && activePlayer.recordingTarget === 'speaking-exercise';
+    const heat = activePlayer.pronResult ? renderClickableHeatmap(activePlayer.pronResult.words) : '';
     interactionHtml = `
       <div class="pron-phrase-box">
-        <div class="pron-phrase">${escapeHtml(ex.targetPhrase)}</div>
+        <div class="pron-phrase clickable-sentence">${renderClickableWords(ex.targetPhrase)}</div>
         <div class="ipa-text">${escapeHtml(ex.ipa)}</div>
         <div class="audio-controls-row" style="justify-content:center;">
-          <button class="btn btn-secondary btn-sm" id="pl-listen-normal" type="button">🔊 Ouvir modelo</button>
-          <button class="btn btn-secondary btn-sm" id="pl-listen-slow" type="button">🐢 Devagar</button>
-          <button class="btn btn-oddi btn-sm" id="pl-record-btn" type="button" ${activePlayer.checked ? 'disabled' : ''}>
-            ${isSpeechRecognitionSupported() ? '🎙️ Falar agora' : '🎙️ Mic indisponível'}
+          <button class="btn btn-secondary btn-sm" id="pl-listen-normal" type="button">🔊 Ouvir pronúncia correta</button>
+          <button class="btn btn-secondary btn-sm" id="pl-listen-slow" type="button">🐢 Devagar (0.75x)</button>
+          <button class="btn ${isRecSpeaking ? 'btn-rec-active' : 'btn-oddi'} btn-sm" id="pl-record-btn" type="button" ${activePlayer.checked ? 'disabled' : ''}>
+            ${isRecSpeaking ? '⏹️ Parar gravação' : isSpeechRecognitionSupported() ? '🎙️ Falar agora' : '🎙️ Mic indisponível'}
           </button>
+          ${
+            activePlayer.recordedAudioUrl && !activePlayer.checked
+              ? `<button class="btn btn-blue btn-sm" id="pl-play-my-voice" type="button">▶️ Ouvir minha voz</button>`
+              : ''
+          }
         </div>
+        ${
+          isRecSpeaking
+            ? `<div class="rec-live-banner"><span class="rec-dot"></span><span>Gravando sua pronúncia... <strong id="pl-live-transcript">${escapeHtml(activePlayer.liveTranscript ? `"${activePlayer.liveTranscript}"` : 'fale a frase acima em inglês!')}</strong></span></div>`
+            : ''
+        }
         ${heat}
+        ${activePlayer.pronResult ? `<div class="muted" style="font-size:0.8rem;">Clique em qualquer palavra acima para ouvir devagar.</div>` : ''}
       </div>
       <input
         id="pl-text-input"
@@ -617,15 +897,42 @@ function renderPlayer() {
             : ''
         }
 
-        <!-- TRADUÇÃO OBRIGATÓRIA REVELADA APÓS O EXERCÍCIO -->
+        <!-- TRADUÇÃO + TREINO DE PRONÚNCIA REVELADOS APÓS O EXERCÍCIO -->
         <div class="translation-reveal">
-          <span class="translation-reveal-label">🇧🇷 Tradução revelada pós-exercício</span>
+          <span class="translation-reveal-label">🇧🇷 Tradução &amp; Pronúncia pós-exercício</span>
           <div class="translation-reveal-pt">${escapeHtml(ex.translationPt)}</div>
-          <div class="translation-reveal-en">
-            <strong>EN:</strong> ${escapeHtml(ex.answerEn)}
-            <button class="btn btn-secondary btn-sm" id="pl-speak-answer" type="button">🔊</button>
-            <button class="btn btn-secondary btn-sm" id="pl-speak-answer-slow" type="button">🐢</button>
+          <div class="translation-reveal-en" style="flex-direction:column;align-items:flex-start;gap:8px;">
+            <div class="clickable-sentence"><strong>EN:</strong> ${renderClickableWords(ex.answerEn)}</div>
+            <div class="pron-practice-bar">
+              <button class="btn btn-secondary btn-sm" id="pl-speak-answer" type="button">🔊 Ouvir pronúncia correta</button>
+              <button class="btn btn-secondary btn-sm" id="pl-speak-answer-slow" type="button">🐢 Devagar</button>
+              <button class="btn ${activePlayer.isRecording && activePlayer.recordingTarget === 'feedback-practice' ? 'btn-rec-active' : 'btn-oddi'} btn-sm" id="pl-feedback-rec" type="button">
+                ${activePlayer.isRecording && activePlayer.recordingTarget === 'feedback-practice' ? '⏹️ Parar gravação' : '🎙️ Gravar e repetir'}
+              </button>
+              ${
+                activePlayer.recordedAudioUrl
+                  ? `<button class="btn btn-blue btn-sm" id="pl-play-my-voice-fb" type="button">▶️ Ouvir minha voz</button>`
+                  : ''
+              }
+            </div>
           </div>
+          ${
+            activePlayer.isRecording && activePlayer.recordingTarget === 'feedback-practice'
+              ? `<div class="rec-live-banner"><span class="rec-dot"></span><span>Gravando... repita a frase correta: <strong id="pl-live-transcript">${escapeHtml(activePlayer.liveTranscript ? `"${activePlayer.liveTranscript}"` : 'aguardando sua voz...')}</strong></span></div>`
+              : ''
+          }
+          ${
+            activePlayer.feedbackPronResult
+              ? `<div class="grammar-pron-result" style="margin-top:4px;">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between;">
+                    <span class="tag ${activePlayer.feedbackPronResult.overallScore >= 80 ? 'tag-green' : activePlayer.feedbackPronResult.overallScore >= 55 ? 'tag-gold' : 'tag-red'}">Sua repetição: ${activePlayer.feedbackPronResult.overallScore}%</span>
+                    <span class="muted" style="font-size:0.78rem;">Clique numa palavra para ouvir devagar</span>
+                  </div>
+                  ${renderClickableHeatmap(activePlayer.feedbackPronResult.words)}
+                  <div class="muted" style="font-size:0.8rem;">${escapeHtml(activePlayer.feedbackPronResult.tipPt)}</div>
+                </div>`
+              : ''
+          }
           <div class="ipa-text">${escapeHtml(ex.ipa)}</div>
           ${ex.literalNotePt ? `<div class="tag tag-warn" style="align-self:flex-start;">💡 ${escapeHtml(ex.literalNotePt)}</div>` : ''}
           <p class="muted" style="margin-top:4px;font-size:0.86rem;"><strong>Por quê:</strong> ${escapeHtml(ex.explanationPt)}</p>
@@ -654,6 +961,9 @@ function renderPlayer() {
       <div class="player-top">
         <button class="icon-btn" id="pl-close" type="button" aria-label="Fechar lição">✕</button>
         <div class="player-progress"><div class="player-progress-fill" style="width:${progressPct}%"></div></div>
+        <button class="autospeak-pill ${state.autoSpeak !== false ? 'on' : ''}" id="pl-autospeak-toggle" type="button" title="Falar pronúncia automaticamente">
+          ${state.autoSpeak !== false ? '🔊 Auto' : '🔇 Mudo'}
+        </button>
         <span class="muted" style="font-weight:700;font-size:0.84rem;">${index + 1}/${lesson.exercises.length}</span>
       </div>
 
@@ -680,21 +990,43 @@ function renderPlayer() {
 
   // Listeners
   body.querySelector('#pl-close')?.addEventListener('click', closeLessonPlayer);
-  body.querySelector('#pl-back-grammar')?.addEventListener('click', () => {
-    activePlayer.phase = 'grammar';
+  body.querySelector('#pl-autospeak-toggle')?.addEventListener('click', () => {
+    const next = !(getState().autoSpeak !== false);
+    updateSettings({ autoSpeak: next });
+    showToast(next ? '🔊 Pronúncia automática ativada!' : '🔇 Pronúncia automática pausada.');
     renderPlayer();
+  });
+  body.querySelector('#pl-back-grammar')?.addEventListener('click', () => {
+    cleanupActiveAudio(false);
+    activePlayer.phase = 'grammar';
+    activePlayer.autoSpokenKey = '';
+    renderPlayer();
+  });
+
+  body.querySelectorAll('[data-speak-word]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      speakEnglish(btn.dataset.speakWord, { accent: getState().accent, rate: 0.78 });
+    });
   });
 
   body.querySelectorAll('[data-opt-idx]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      activePlayer.selectedIndex = Number(btn.dataset.optIdx);
+      const idx = Number(btn.dataset.optIdx);
+      activePlayer.selectedIndex = idx;
+      if (getState().autoSpeak !== false && ex.options[idx]) {
+        speakEnglish(ex.options[idx], { accent: getState().accent, rate: 0.96 });
+      }
       renderPlayer();
     });
   });
 
   body.querySelectorAll('[data-wb-add]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      activePlayer.wordBankSelected.push(Number(btn.dataset.wbAdd));
+      const wi = Number(btn.dataset.wbAdd);
+      activePlayer.wordBankSelected.push(wi);
+      if (getState().autoSpeak !== false && ex.words[wi]) {
+        speakEnglish(ex.words[wi], { accent: getState().accent, rate: 0.95 });
+      }
       renderPlayer();
     });
   });
@@ -708,6 +1040,9 @@ function renderPlayer() {
   body.querySelectorAll('[data-blank-opt]').forEach((btn) => {
     btn.addEventListener('click', () => {
       activePlayer.selectedBlank = btn.dataset.blankOpt;
+      if (getState().autoSpeak !== false) {
+        speakEnglish(btn.dataset.blankOpt, { accent: getState().accent, rate: 0.95 });
+      }
       renderPlayer();
     });
   });
@@ -740,35 +1075,43 @@ function renderPlayer() {
     speakEnglish(ex.answerEn, { accent: getState().accent, rate: 0.72 });
   });
 
-  body.querySelector('#pl-record-btn')?.addEventListener('click', (e) => {
-    const recBtn = e.currentTarget;
-    if (activePlayer.stopRec) {
-      activePlayer.stopRec();
-      activePlayer.stopRec = null;
-      recBtn.classList.remove('recording');
-      recBtn.textContent = '🎙️ Falar agora';
-      return;
-    }
-    recBtn.classList.add('recording');
-    recBtn.textContent = '⏹️ Ouvindo...';
-    const session = startListening({
-      accent: getState().accent,
-      onInterim: (txt) => {
+  body.querySelector('#pl-play-my-voice')?.addEventListener('click', () => {
+    playRecordedBlob(activePlayer.recordedAudioUrl, activePlayer.showToast);
+  });
+  body.querySelector('#pl-play-my-voice-fb')?.addEventListener('click', () => {
+    playRecordedBlob(activePlayer.recordedAudioUrl, activePlayer.showToast);
+  });
+
+  body.querySelector('#pl-record-btn')?.addEventListener('click', () => {
+    toggleRecordingForTarget('speaking-exercise', ex.targetPhrase, {
+      onTranscript: (txt) => {
+        if (!activePlayer) return;
         activePlayer.typedAnswer = txt;
         if (textInput) textInput.value = txt;
+        const checkBtn = body.querySelector('#pl-check');
+        if (checkBtn) checkBtn.disabled = !isExerciseReadyToCheck(ex);
       },
-      onFinal: (txt) => {
-        activePlayer.typedAnswer = txt;
-        if (textInput) textInput.value = txt;
-      },
-      onError: (msg) => activePlayer.showToast(msg, 'warn'),
-      onEnd: () => {
-        activePlayer.stopRec = null;
-        if (activePlayer && !activePlayer.checked) renderPlayer();
+      onScored: (scored) => {
+        if (activePlayer) activePlayer.pronResult = scored;
       },
     });
-    activePlayer.stopRec = session.stop;
   });
+
+  body.querySelector('#pl-feedback-rec')?.addEventListener('click', () => {
+    toggleRecordingForTarget('feedback-practice', ex.answerEn, {
+      onScored: (scored) => {
+        if (activePlayer) activePlayer.feedbackPronResult = scored;
+      },
+    });
+  });
+
+  // Auto-fala inteligente: fala uma única vez ao entrar no exercício de áudio/fala
+  // ou logo após verificar qualquer exercício para fixar a pronúncia correta!
+  if (activePlayer.checked && ex.answerEn) {
+    triggerAutoSpeakOnce(`ex-done-${lesson.id}-${index}`, ex.answerEn, 0.96);
+  } else if (ex.type === 'listening' || ex.type === 'speaking') {
+    triggerAutoSpeakOnce(`ex-start-${lesson.id}-${index}`, ex.audioText || ex.targetPhrase, 0.96);
+  }
 
   body.querySelectorAll('[data-save-vocab]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -881,6 +1224,7 @@ async function verifyCurrentExercise() {
 
 function advanceExercise() {
   if (!activePlayer) return;
+  cleanupActiveAudio(false);
   const { lesson, index } = activePlayer;
   if (index + 1 >= lesson.exercises.length) {
     const accuracy = Math.round((activePlayer.correctCount / lesson.exercises.length) * 100);
@@ -901,8 +1245,10 @@ function advanceExercise() {
   activePlayer.selectedBlank = '';
   activePlayer.typedAnswer = '';
   activePlayer.pronResult = null;
+  activePlayer.feedbackPronResult = null;
   activePlayer.checked = false;
   activePlayer.feedback = null;
   activePlayer.savedVocab = {};
+  activePlayer.autoSpokenKey = '';
   renderPlayer();
 }

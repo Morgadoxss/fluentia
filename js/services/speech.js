@@ -279,3 +279,96 @@ export function startListening({ accent = 'en-US', onInterim, onFinal, onError, 
     },
   };
 }
+
+// =========================================================
+// Gravação de Áudio (MediaRecorder) para "Ouvir minha voz"
+// =========================================================
+export async function startVoiceRecorder() {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.mediaDevices?.getUserMedia ||
+    typeof MediaRecorder === 'undefined'
+  ) {
+    return null;
+  }
+
+  let stream = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const chunks = [];
+    const mimeCandidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+    const supportedMime = mimeCandidates.find(
+      (m) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m)
+    );
+    const recorder = supportedMime
+      ? new MediaRecorder(stream, { mimeType: supportedMime })
+      : new MediaRecorder(stream);
+
+    const stopTracks = () => {
+      try {
+        stream?.getTracks().forEach((t) => t.stop());
+      } catch {
+        // ignore
+      }
+    };
+
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+
+    let settled = false;
+    const stop = () =>
+      new Promise((resolve) => {
+        if (settled) {
+          resolve(null);
+          return;
+        }
+        settled = true;
+        if (recorder.state === 'inactive') {
+          stopTracks();
+          resolve(null);
+          return;
+        }
+        recorder.onstop = () => {
+          stopTracks();
+          if (chunks.length === 0) {
+            resolve(null);
+            return;
+          }
+          try {
+            const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+            resolve(URL.createObjectURL(blob));
+          } catch {
+            resolve(null);
+          }
+        };
+        try {
+          recorder.stop();
+        } catch {
+          stopTracks();
+          resolve(null);
+        }
+      });
+
+    const cancel = () => {
+      if (settled) return;
+      settled = true;
+      try {
+        if (recorder.state !== 'inactive') recorder.stop();
+      } catch {
+        // ignore
+      }
+      stopTracks();
+    };
+
+    recorder.start();
+    return { stop, cancel };
+  } catch {
+    try {
+      stream?.getTracks().forEach((t) => t.stop());
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+}

@@ -64,6 +64,7 @@ const CSP_HEADER = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data:",
+  "media-src 'self' blob:",
   "connect-src 'self' https://esm.sh https://igyzounaknumtjqaxhjj.supabase.co https://generativelanguage.googleapis.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
