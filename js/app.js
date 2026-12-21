@@ -4,7 +4,7 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, getLevels } from './data/curriculum.js?v=20261221i';
+import { LANGUAGES, getLevels } from './data/curriculum.js?v=20261221j';
 import { TUTORS, getTutor } from './data/tutors.js';
 import {
   getState,
@@ -14,7 +14,7 @@ import {
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js?v=20261221i';
+} from './services/storage.js?v=20261221j';
 import {
   authGetCurrentUser,
   authLogin,
@@ -24,7 +24,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221i';
+} from './services/supabaseClient.js?v=20261221j';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -36,12 +36,12 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221i';
-import { renderTrailView } from './views/trailView.js?v=20261221i';
-import { renderChatView } from './views/chatView.js?v=20261221i';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221i';
-import { renderReviewView } from './views/reviewView.js?v=20261221i';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221i';
+} from './services/speech.js?v=20261221j';
+import { renderTrailView } from './views/trailView.js?v=20261221j';
+import { renderChatView } from './views/chatView.js?v=20261221j';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221j';
+import { renderReviewView } from './views/reviewView.js?v=20261221j';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221j';
 
 let activeTab = 'trail';
 let currentUser = null;
@@ -225,10 +225,12 @@ function openTutorModal() {
 }
 
 function syncVoiceGroupsVisibility() {
-  const mode = document.getElementById('voice-engine-select')?.value || 'browser';
+  const mode = document.getElementById('voice-engine-select')?.value || 'studio';
+  const gStudio = document.getElementById('voice-group-studio');
   const gBrowser = document.getElementById('voice-group-browser');
   const gGemini = document.getElementById('voice-group-gemini');
   const gKokoro = document.getElementById('voice-group-kokoro');
+  if (gStudio) gStudio.hidden = mode !== 'studio';
   if (gBrowser) gBrowser.hidden = mode !== 'browser';
   if (gGemini) gGemini.hidden = mode !== 'gemini';
   if (gKokoro) gKokoro.hidden = mode !== 'kokoro';
@@ -236,11 +238,11 @@ function syncVoiceGroupsVisibility() {
 
 function effectiveModalEngine() {
   const state = getState();
-  const raw = state.voiceEngine || 'auto';
+  const raw = state.voiceEngine || 'studio';
   if (raw === 'auto') {
-    return state.geminiConfig?.apiKey ? 'gemini' : 'browser';
+    return 'studio';
   }
-  return raw;
+  return ['studio', 'gemini', 'browser', 'kokoro'].includes(raw) ? raw : 'studio';
 }
 
 // Modal: Configurar IA (Gemini) & Voz
@@ -249,7 +251,7 @@ function refreshVoiceNoteFromModal() {
   syncVoiceGroupsVisibility();
   configureSpeechEngine({
     apiKey: document.getElementById('gemini-key-input')?.value.trim() || '',
-    voiceEngine: document.getElementById('voice-engine-select')?.value || 'browser',
+    voiceEngine: document.getElementById('voice-engine-select')?.value || 'studio',
     geminiVoice: document.getElementById('gemini-voice-select')?.value || 'Sulafat',
     kokoroVoice: document.getElementById('kokoro-voice-select')?.value || 'af_heart',
     browserVoiceName: document.getElementById('browser-voice-select')?.value || '',
@@ -383,10 +385,7 @@ function wireGlobalEvents() {
     const apiKey = document.getElementById('gemini-key-input').value.trim();
     const rememberInBrowser = Boolean(document.getElementById('gemini-remember-input')?.checked);
     const model = document.getElementById('gemini-model-select').value;
-    let voiceEngine = document.getElementById('voice-engine-select')?.value || 'browser';
-    if (apiKey && voiceEngine === 'kokoro') {
-      voiceEngine = 'gemini';
-    }
+    const voiceEngine = document.getElementById('voice-engine-select')?.value || 'studio';
     const kokoroVoice = document.getElementById('kokoro-voice-select')?.value || 'af_heart';
     const geminiVoice = document.getElementById('gemini-voice-select')?.value || 'Sulafat';
     const browserVoiceName = document.getElementById('browser-voice-select')?.value || '';
@@ -394,10 +393,12 @@ function wireGlobalEvents() {
     updateSettings({ voiceEngine, kokoroVoice, geminiVoice, browserVoiceName });
     showToast(
       voiceEngine === 'gemini' && apiKey
-        ? `✨ Gemini (${model}) + Voz Natural de Estúdio ativos!`
+        ? `✨ Gemini (${geminiVoice}) ao vivo ativado!`
         : voiceEngine === 'kokoro'
           ? `💻 Voz Offline (${kokoroVoice}) salva!`
-          : '⚡ Voz Instantânea salva!',
+          : voiceEngine === 'browser'
+            ? '🔊 Voz do navegador salva!'
+            : '⚡ Estúdio Instantânea (0ms) salva!',
       'ok'
     );
     document.getElementById('ai-modal').hidden = true;
@@ -406,17 +407,10 @@ function wireGlobalEvents() {
 
   ['gemini-key-input', 'voice-engine-select', 'kokoro-voice-select', 'gemini-voice-select', 'browser-voice-select'].forEach((id) => {
     document.getElementById(id)?.addEventListener('change', () => {
-      if (id === 'gemini-key-input') {
-        const val = document.getElementById('gemini-key-input')?.value.trim();
-        const eng = document.getElementById('voice-engine-select');
-        if (val && eng && eng.value !== 'gemini') {
-          eng.value = 'gemini';
-        }
-      }
       refreshVoiceNoteFromModal();
       if (id !== 'gemini-key-input') {
         updateSettings({
-          voiceEngine: document.getElementById('voice-engine-select')?.value || 'browser',
+          voiceEngine: document.getElementById('voice-engine-select')?.value || 'studio',
           kokoroVoice: document.getElementById('kokoro-voice-select')?.value || 'af_heart',
           geminiVoice: document.getElementById('gemini-voice-select')?.value || 'Sulafat',
           browserVoiceName: document.getElementById('browser-voice-select')?.value || '',

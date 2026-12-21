@@ -1,4 +1,4 @@
-import { STATIC_AUDIO_MAP, audioManifestKey } from '../data/audioManifest.js?v=20261221i';
+import { STATIC_AUDIO_MAP, audioManifestKey } from '../data/audioManifest.js?v=20261221j';
 
 /**
  * Utilitários de sanitização, áudio TTS (Estúdio Estático 0ms + Gemini 3.8 Streaming + Navegador + Kokoro Worker),
@@ -435,7 +435,7 @@ function ensureKokoroWorker() {
     throw new Error('Seu navegador não suporta Web Workers para voz local.');
   }
 
-  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221i', import.meta.url), {
+  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221j', import.meta.url), {
     type: 'module',
   });
 
@@ -576,13 +576,17 @@ export async function activateKokoroVoice(onProgress) {
 export function configureSpeechEngine(cfg = {}) {
   speechConfig = {
     apiKey: String(cfg.apiKey ?? speechConfig.apiKey ?? '').trim(),
-    voiceEngine: ['auto', 'kokoro', 'gemini', 'browser'].includes(cfg.voiceEngine)
+    voiceEngine: ['auto', 'studio', 'kokoro', 'gemini', 'browser'].includes(cfg.voiceEngine)
       ? cfg.voiceEngine
-      : (speechConfig.voiceEngine || 'auto'),
+      : (speechConfig.voiceEngine || 'studio'),
     geminiVoice: String(cfg.geminiVoice ?? speechConfig.geminiVoice ?? 'Sulafat') || 'Sulafat',
     kokoroVoice: String(cfg.kokoroVoice ?? speechConfig.kokoroVoice ?? 'af_heart') || 'af_heart',
     browserVoiceName: String(cfg.browserVoiceName ?? speechConfig.browserVoiceName ?? ''),
   };
+}
+
+function isStaticStudioEngine() {
+  return speechConfig.voiceEngine === 'studio' || speechConfig.voiceEngine === 'auto';
 }
 
 function langPrefixOf(accent = 'en-US') {
@@ -676,23 +680,27 @@ function resolveKokoroVoiceForAccent(accent) {
 
 export function getActiveVoiceSummary(accent = 'en-US') {
   const isEs = langPrefixOf(accent) === 'es';
+  if (speechConfig.voiceEngine === 'gemini') {
+    if (!speechConfig.apiKey) {
+      return '⚠️ Cole sua chave Gemini acima para ouvir as 6 vozes ao vivo (ou escolha "Estúdio Instantânea" grátis!).';
+    }
+    return `✨ Gemini 3.8 ao vivo (${speechConfig.geminiVoice}) · usando exatamente esta voz em ${isEs ? 'Espanhol' : 'Inglês'}.`;
+  }
   if (speechConfig.voiceEngine === 'browser') {
     const best = pickBestBrowserVoice(accent);
-    return `⚡ Navegador (${best ? best.name : 'padrão do sistema'}) — instantânea em qualquer frase.`;
+    return `🔊 Navegador (${best ? best.name : 'padrão do sistema'}) — instantânea em qualquer frase.`;
   }
   if (speechConfig.voiceEngine === 'kokoro') {
     if (isEs) {
-      return `⚡ Estúdio Instantânea (0ms) nas lições · Kokoro é só para Inglês.`;
+      return `🇪🇸 Kokoro é só para Inglês — escolha "Estúdio Instantânea" ou "Gemini 3.8" para Espanhol.`;
     }
     const kv = resolveKokoroVoiceForAccent(accent);
-    if (kokoroState === 'ready') return `⚡ Estúdio Instantânea (0ms) nas lições · Kokoro (${kv}) para chat livre.`;
+    if (kokoroState === 'ready') return `💻 Kokoro-82M Offline pronto (${kv}) · só Inglês.`;
     if (kokoroState === 'loading') return `⏳ Baixando Kokoro-82M... ${kokoroProgress}%`;
-    return `⚡ Estúdio Instantânea (0ms) nas lições · Kokoro (${kv}) opcional no chat.`;
+    if (kokoroState === 'error') return `⚠️ Falha no Kokoro (${kokoroError}) — usando navegador.`;
+    return `💻 Kokoro-82M (${kv}) · só Inglês — 1º clique baixa (~90MB) e roda na sua CPU.`;
   }
-  if (isGeminiVoiceActive()) {
-    return `⚡ Estúdio Instantânea (0ms) nas lições, opções e treinos · Gemini 3.8 (${speechConfig.geminiVoice}) para chat livre em ${isEs ? 'Espanhol' : 'Inglês'}.`;
-  }
-  return `⚡ Estúdio Instantânea (0ms) em todas as lições, opções, flashcards e treinos de ${isEs ? 'Espanhol' : 'Inglês'}!`;
+  return `⚡ Estúdio Instantânea (0ms) — ${isEs ? 'Espanhol: DaveFX Neural' : 'Inglês: Lessac Neural'} pré-carregada em todas as lições!`;
 }
 
 function decodeBase64Bytes(base64) {
@@ -1110,11 +1118,12 @@ async function fetchGeminiAudioEntry(clean, accent, rate, externalSignal) {
 export function prefetchSpeech(text, { accent = 'en-US', rate = 1.0 } = {}) {
   const clean = String(text || '').trim();
   if (!clean) return;
-  // Prioridade #0: áudio estático de estúdio (tiny MP3 -> 0ms para TODOS os usuários!)
-  const staticUrl = getStaticAudioUrl(clean, accent);
-  if (staticUrl) {
-    loadStaticAudioEntry(staticUrl).catch(() => {});
-    return;
+  if (isStaticStudioEngine()) {
+    const staticUrl = getStaticAudioUrl(clean, accent);
+    if (staticUrl) {
+      loadStaticAudioEntry(staticUrl).catch(() => {});
+      return;
+    }
   }
   if (!isGeminiVoiceActive()) return;
   const cacheKey = geminiCacheKey(clean, accent, rate);
@@ -1154,13 +1163,13 @@ async function playGeminiEntry(entry, clean, { accent, rate, playbackRate, voice
   });
 }
 
-async function streamGeminiTts(clean, { accent, rate, playbackRate, voice, cacheKey, seq, onStart, onEnd, onStatus }) {
+async function streamGeminiTts(clean, { accent, rate, playbackRate, voice, cacheKey, seq, waitForNeural = false, onStart, onEnd, onStatus }) {
   const ctx = unlockAudio();
   const slowFlag = rate < 0.85 ? 'slow' : 'normal';
   const style = buildGeminiStyle(accent, slowFlag);
   const modelsToTry = [GEMINI_TTS_PRIMARY_MODEL, GEMINI_TTS_FALLBACK_MODEL];
   const startedAt = Date.now();
-  const FIRST_AUDIO_TIMEOUT_MS = 2000;
+  const FIRST_AUDIO_TIMEOUT_MS = waitForNeural ? 5000 : 2500;
 
   let firstChunkPlayed = false;
   let lastErrorMsg = '';
@@ -1403,7 +1412,7 @@ async function streamGeminiTts(clean, { accent, rate, playbackRate, voice, cache
   }
 }
 
-async function speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd, onStatus }) {
+async function speakWithGeminiTts(clean, { accent, rate, seq, waitForNeural = false, onStart, onEnd, onStatus }) {
   const voice = speechConfig.geminiVoice || 'Sulafat';
   const slowFlag = rate < 0.85 ? 'slow' : 'normal';
   const playbackRate = slowFlag === 'slow' ? 0.88 : 1.0;
@@ -1421,7 +1430,7 @@ async function speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd, on
     const inflight = ttsInflight.get(cacheKey);
     const raceResult = await Promise.race([
       inflight,
-      new Promise((resolve) => setTimeout(() => resolve({ timedOut: true }), 3000)),
+      new Promise((resolve) => setTimeout(() => resolve({ timedOut: true }), waitForNeural ? 5000 : 3000)),
     ]);
     if (seq !== speechSeqId) return;
     if (raceResult?.ok && raceResult?.entry) {
@@ -1437,13 +1446,13 @@ async function speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd, on
         onStart,
         onEnd,
         onStatus,
-        fallbackError: 'Pré-carregamento demorou (>3s) — usando voz instantânea',
+        fallbackError: 'Pré-carregamento demorou — usando voz instantânea',
       });
       return;
     }
   }
 
-  await streamGeminiTts(clean, { accent, rate, playbackRate, voice, cacheKey, seq, onStart, onEnd, onStatus });
+  await streamGeminiTts(clean, { accent, rate, playbackRate, voice, cacheKey, seq, waitForNeural, onStart, onEnd, onStatus });
 }
 
 function speakWithKokoro(clean, { accent, rate, seq, waitForNeural = false, onStart, onEnd, onStatus }) {
@@ -1558,38 +1567,52 @@ export function speakText(text, { accent = 'en-US', rate = 1.0, waitForNeural = 
     return speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus });
   }
 
-  // PRIORIDADE #0: Áudio Neural Estático de Estúdio (0ms, zero API, zero demora!)
-  const staticUrl = getStaticAudioUrl(clean, accent);
-  if (staticUrl) {
-    playStaticStudioAudio(staticUrl, clean, {
+  // Modo Estúdio Instantânea (0ms): usa MP3 neural pré-gerado quando selecionado (ou em auto)
+  if (isStaticStudioEngine()) {
+    const staticUrl = getStaticAudioUrl(clean, accent);
+    if (staticUrl) {
+      playStaticStudioAudio(staticUrl, clean, {
+        accent,
+        rate,
+        seq,
+        onStart,
+        onEnd,
+        onStatus,
+        onFail: () => {
+          if (seq !== speechSeqId) return;
+          if (isGeminiVoiceActive()) {
+            speakWithGeminiTts(clean, { accent, rate, seq, waitForNeural, onStart, onEnd, onStatus });
+          } else {
+            speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus });
+          }
+        },
+      });
+      return true;
+    }
+  }
+
+  // Modo Gemini explícito: respeita 100% a voz escolhida pelo usuário (Charon, Sulafat, Kore, etc.)
+  if (speechConfig.voiceEngine === 'gemini') {
+    if (speechConfig.apiKey) {
+      speakWithGeminiTts(clean, { accent, rate, seq, waitForNeural, onStart, onEnd, onStatus });
+      return true;
+    }
+    return speakWithBrowser(clean, {
       accent,
       rate,
       seq,
       onStart,
       onEnd,
       onStatus,
-      onFail: () => {
-        if (seq !== speechSeqId) return;
-        if (isGeminiVoiceActive()) {
-          speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd, onStatus });
-        } else {
-          speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus });
-        }
-      },
+      fallbackError: 'Cole sua chave Gemini acima para usar as 6 vozes ao vivo.',
     });
-    return true;
   }
 
-  // Para palavras isoladas curtas fora do manifesto, falar instantaneamente via navegador (0ms)
-  const wordCount = clean.split(/\s+/).filter(Boolean).length;
-  if (wordCount <= 2 && clean.length <= 18 && !ttsAudioCache.has(geminiCacheKey(clean, accent, rate))) {
-    return speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus });
-  }
-
+  // Modo Kokoro explícito: respeita 100% a voz escolhida pelo usuário (só Inglês)
   if (speechConfig.voiceEngine === 'kokoro') {
     if (isEs) {
       if (speechConfig.apiKey) {
-        speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd, onStatus });
+        speakWithGeminiTts(clean, { accent, rate, seq, waitForNeural, onStart, onEnd, onStatus });
         return true;
       }
       return speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus });
@@ -1598,8 +1621,14 @@ export function speakText(text, { accent = 'en-US', rate = 1.0, waitForNeural = 
     return true;
   }
 
+  // Modo auto para frases fora do manifesto: palavras curtas tocam 0ms pelo navegador
+  const wordCount = clean.split(/\s+/).filter(Boolean).length;
+  if (wordCount <= 2 && clean.length <= 18 && !ttsAudioCache.has(geminiCacheKey(clean, accent, rate))) {
+    return speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus });
+  }
+
   if (isGeminiVoiceActive()) {
-    speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd, onStatus });
+    speakWithGeminiTts(clean, { accent, rate, seq, waitForNeural, onStart, onEnd, onStatus });
     return true;
   }
 
