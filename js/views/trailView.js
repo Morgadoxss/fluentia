@@ -10,6 +10,10 @@ import {
   getLevelMeta,
   getLessonsByLevel,
   getLessonById,
+  getChaptersByLevel,
+  getChapterLessons,
+  getTotalCourseStats,
+  buildChapterPracticeLesson,
   getStudyPlan,
   getLevelWorkload,
 } from '../data/curriculum.js';
@@ -18,6 +22,7 @@ import {
   getState,
   updateSettings,
   setDailyPlan,
+  addXp,
   completeLesson,
   logMistake,
   addVocabToDeck,
@@ -51,6 +56,8 @@ export function renderTrailView(root, { showToast, navigate }) {
   const state = getState();
   const levelMeta = getLevelMeta(state.activeLevel);
   const lessons = getLessonsByLevel(state.activeLevel);
+  const chapters = getChaptersByLevel(state.activeLevel);
+  const courseStats = getTotalCourseStats();
   const lvlProg = getLevelProgress(state.activeLevel);
   const workload = getLevelWorkload(state.activeLevel);
   const activePlan = getStudyPlan(state.dailyMinutes || 15);
@@ -65,7 +72,7 @@ export function renderTrailView(root, { showToast, navigate }) {
     <div class="page-header">
       <div>
         <h1>Trilha Intensiva — 5 Níveis</h1>
-        <p>Método completo do <strong>Iniciante</strong> ao <strong>Nativo</strong> (32 lições e 170 exercícios): cada exercício traz correção no estilo do tutor <strong>${escapeHtml(tutor.emoji)} ${escapeHtml(tutor.name)}</strong> e a <strong>tradução em português revelada logo após sua resposta</strong>.</p>
+        <p>Estrutura estilo Busuu + Duolingo: <strong>${courseStats.chaptersCount} capítulos, ${courseStats.lessonsCount} lições (${courseStats.checkpointsCount} checkpoints) e ${courseStats.exercisesCount} exercícios</strong> com correção de <strong>${escapeHtml(tutor.emoji)} ${escapeHtml(tutor.name)}</strong> e <strong>tradução revelada após responder</strong>.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-secondary btn-sm" id="trail-open-placement" type="button">🧭 Teste de Nivelamento</button>
@@ -147,9 +154,11 @@ export function renderTrailView(root, { showToast, navigate }) {
         <h2>${escapeHtml(levelMeta.name)}: ${escapeHtml(levelMeta.certificateTitle)}</h2>
         <p class="muted">${escapeHtml(levelMeta.tagline)}</p>
         <div class="lesson-meta" style="margin-top:8px;">
+          <span class="tag">${workload.chaptersCount} capítulos</span>
           <span class="tag">${workload.lessonsCount} lições</span>
+          <span class="tag">${workload.checkpointsCount} checkpoints</span>
           <span class="tag">${workload.exercisesCount} exercícios</span>
-          <span class="tag">~${workload.totalMinutes} min de aulas guiadas</span>
+          <span class="tag">~${workload.totalMinutes} min de aulas</span>
         </div>
       </div>
       <div style="text-align:right;">
@@ -158,34 +167,76 @@ export function renderTrailView(root, { showToast, navigate }) {
       </div>
     </section>
 
-    <div class="trail-nodes">
-      ${lessons
-        .map((lesson) => {
-          const done = state.completedLessons[lesson.id];
+    <div class="chapters-stack">
+      ${chapters
+        .map((ch) => {
+          const chLessons = getChapterLessons(ch.id);
+          const chDone = chLessons.filter((l) => Boolean(state.completedLessons[l.id])).length;
+          const chPct = chLessons.length ? Math.round((chDone / chLessons.length) * 100) : 0;
           return `
-            <article class="lesson-card ${done ? 'completed' : ''}">
-              <div class="lesson-card-head">
-                <div class="lesson-orb">${lesson.icon}</div>
-                <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
-                  <span class="tag ${done ? 'tag-green' : 'tag-blue'}">${done ? `✅ ${done.bestAccuracy}%` : `+${lesson.xp} XP`}</span>
-                  <span class="muted" style="font-size:0.74rem;">Lição ${lesson.order}</span>
+            <section class="chapter-block ${chPct === 100 ? 'completed' : ''}" style="--lvl-color:${levelMeta.color}">
+              <header class="chapter-header">
+                <div class="chapter-title-wrap">
+                  <div class="chapter-icon">${ch.icon}</div>
+                  <div>
+                    <div class="chapter-kicker">
+                      <span class="tag" style="background:${levelMeta.color}20;color:${levelMeta.color};">Capítulo ${ch.order}</span>
+                      ${chPct === 100 ? `<span class="tag tag-green">✅ Concluído</span>` : `<span class="muted" style="font-size:0.78rem;">${chDone}/${chLessons.length} lições</span>`}
+                    </div>
+                    <h3>${escapeHtml(ch.title)}</h3>
+                    <p class="muted" style="font-size:0.84rem;margin-top:2px;">${escapeHtml(ch.subtitle)}</p>
+                  </div>
                 </div>
-              </div>
-              <div>
-                <h3>${escapeHtml(lesson.title)}</h3>
-                <div class="lesson-meta" style="margin-top:6px;">
-                  <span>📝 ${lesson.exercises.length} exercícios</span>
-                  <span>⏱️ ~${lesson.durationMin} min</span>
-                  <span>📚 Guia Busuu</span>
+                <div class="chapter-actions">
+                  <div class="chapter-progress-wrap">
+                    <div class="level-mini-bar"><div class="level-mini-fill" style="width:${chPct}%;background:${levelMeta.color};"></div></div>
+                    <span class="muted" style="font-size:0.76rem;font-weight:700;">${chPct}%</span>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" data-practice-chapter="${ch.id}" type="button">⚡ Treino Extra</button>
                 </div>
+              </header>
+
+              <div class="trail-nodes">
+                ${chLessons
+                  .map((lesson) => {
+                    const done = state.completedLessons[lesson.id];
+                    const isCp = Boolean(lesson.isCheckpoint);
+                    const badgeLabel = done
+                      ? `✅ ${done.bestAccuracy}%`
+                      : lesson.isFinalExam
+                        ? `🏆 Prova +${lesson.xp} XP`
+                        : isCp
+                          ? `🏁 Checkpoint +${lesson.xp} XP`
+                          : `+${lesson.xp} XP`;
+                    return `
+                      <article class="lesson-card ${done ? 'completed' : ''} ${isCp ? 'checkpoint' : ''}">
+                        <div class="lesson-card-head">
+                          <div class="lesson-orb">${lesson.icon}</div>
+                          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
+                            <span class="tag ${done ? 'tag-green' : isCp ? 'tag-gold' : 'tag-blue'}">${badgeLabel}</span>
+                            <span class="muted" style="font-size:0.74rem;">Lição ${lesson.order}</span>
+                          </div>
+                        </div>
+                        <div>
+                          <h3>${escapeHtml(lesson.title)}</h3>
+                          <div class="lesson-meta" style="margin-top:6px;">
+                            <span>📝 ${lesson.exercises.length} exercícios</span>
+                            <span>⏱️ ~${lesson.durationMin} min</span>
+                            <span>${isCp ? '🏁 Revisão do módulo' : '📚 Guia Busuu'}</span>
+                          </div>
+                        </div>
+                        <div class="lesson-grammar-preview">
+                          <strong>Foco:</strong> ${escapeHtml(lesson.grammarGuide.title)}
+                        </div>
+                        <button class="btn ${done ? 'btn-secondary' : 'btn-primary'}" data-start-lesson="${lesson.id}" type="button">
+                          ${done ? '🔄 Praticar novamente' : isCp ? '🏁 Fazer Checkpoint' : '▶ Começar lição'}
+                        </button>
+                      </article>
+                    `;
+                  })
+                  .join('')}
               </div>
-              <div class="lesson-grammar-preview">
-                <strong>Foco:</strong> ${escapeHtml(lesson.grammarGuide.title)}
-              </div>
-              <button class="btn ${done ? 'btn-secondary' : 'btn-primary'}" data-start-lesson="${lesson.id}" type="button">
-                ${done ? '🔄 Praticar novamente' : '▶ Começar lição'}
-              </button>
-            </article>
+            </section>
           `;
         })
         .join('')}
@@ -218,6 +269,17 @@ export function renderTrailView(root, { showToast, navigate }) {
     });
   });
 
+  root.querySelectorAll('[data-practice-chapter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const practiceLesson = buildChapterPracticeLesson(btn.dataset.practiceChapter, getState().mistakesLog);
+      if (!practiceLesson || practiceLesson.exercises.length === 0) return;
+      openLessonPlayer(practiceLesson, {
+        showToast,
+        onFinish: () => renderTrailView(root, { showToast, navigate }),
+      });
+    });
+  });
+
   root.querySelectorAll('[data-start-lesson]').forEach((btn) => {
     btn.addEventListener('click', () => {
       openLessonPlayer(btn.dataset.startLesson, {
@@ -236,13 +298,13 @@ export function renderTrailView(root, { showToast, navigate }) {
 // =========================================================
 // Player Interativo de Lição
 // =========================================================
-export function openLessonPlayer(lessonId, { showToast, onFinish }) {
-  const lesson = getLessonById(lessonId);
+export function openLessonPlayer(lessonOrId, { showToast, onFinish }) {
+  const lesson = typeof lessonOrId === 'string' ? getLessonById(lessonOrId) : lessonOrId;
   if (!lesson) return;
 
   activePlayer = {
     lesson,
-    phase: 'grammar', // 'grammar' | 'exercise' | 'summary'
+    phase: lesson.isPractice ? 'exercise' : 'grammar', // 'grammar' | 'exercise' | 'summary'
     index: 0,
     correctCount: 0,
     mistakeCount: 0,
@@ -823,7 +885,11 @@ function advanceExercise() {
   if (index + 1 >= lesson.exercises.length) {
     const accuracy = Math.round((activePlayer.correctCount / lesson.exercises.length) * 100);
     const earnedXp = Math.max(15, Math.round(lesson.xp * (0.6 + 0.4 * (accuracy / 100))));
-    completeLesson(lesson.id, accuracy, earnedXp);
+    if (lesson.isPractice) {
+      addXp(earnedXp, { grammar: 3, vocabulary: 3, listening: 3, speaking: 3 });
+    } else {
+      completeLesson(lesson.id, accuracy, earnedXp);
+    }
     activePlayer.phase = 'summary';
     activePlayer.showToast(`+${earnedXp} XP conquistados!`, 'ok');
     renderPlayer();
