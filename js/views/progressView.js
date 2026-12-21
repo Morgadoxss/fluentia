@@ -7,7 +7,7 @@ import {
   getLevels,
   getLevelMeta,
   getPlacementQuestions,
-} from '../data/curriculum.js?v=20261221h';
+} from '../data/curriculum.js?v=20261221i';
 import {
   getState,
   updateSettings,
@@ -18,8 +18,8 @@ import {
   setPlacementResult,
   exportProgressJson,
   resetAllProgress,
-} from '../services/storage.js?v=20261221h';
-import { escapeHtml } from '../services/speech.js?v=20261221h';
+} from '../services/storage.js?v=20261221i';
+import { escapeHtml } from '../services/speech.js?v=20261221i';
 
 export function renderProgressView(root, { showToast, navigate }) {
   const state = getState();

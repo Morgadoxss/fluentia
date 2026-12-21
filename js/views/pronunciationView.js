@@ -4,18 +4,19 @@
  * (normal e devagar), mapa de calor palavra por palavra e avaliação 0-100%.
  */
 
-import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261221h';
-import { getLevelMeta } from '../data/curriculum.js?v=20261221h';
+import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261221i';
+import { getLevelMeta } from '../data/curriculum.js?v=20261221i';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
-import { getState, recordPronunciationScore } from '../services/storage.js?v=20261221h';
+import { getState, recordPronunciationScore } from '../services/storage.js?v=20261221i';
 import {
   escapeHtml,
   scorePronunciation,
   speakText,
+  prefetchSpeech,
   startListening,
   startVoiceRecorder,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221h';
+} from '../services/speech.js?v=20261221i';
 
 let activeLang = 'en';
 let activeCategory = 'all';
@@ -72,6 +73,7 @@ export function renderPronunciationView(root, { showToast }) {
 
   const lvl = getLevelMeta(drill.level, lang);
   const bestScore = state.pronunciationScores[drill.id] || 0;
+  prefetchSpeech(drill.phrase, { accent: state.accent });
 
   root.innerHTML = `
     <div class="page-header">

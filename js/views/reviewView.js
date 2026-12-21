@@ -3,9 +3,9 @@
  * 3 sub-abas: Flashcards 3D com repetição espaçada, Erros Capturados e Banco de Vocabulário.
  */
 
-import { getLevelMeta } from '../data/curriculum.js?v=20261221h';
-import { getState, reviewCard, resolveMistake } from '../services/storage.js?v=20261221h';
-import { escapeHtml, isSameAnswer, speakText } from '../services/speech.js?v=20261221h';
+import { getLevelMeta } from '../data/curriculum.js?v=20261221i';
+import { getState, reviewCard, resolveMistake } from '../services/storage.js?v=20261221i';
+import { escapeHtml, isSameAnswer, speakText } from '../services/speech.js?v=20261221i';
 
 let activeSubtab = 'flashcards';
 let cardIndex = 0;

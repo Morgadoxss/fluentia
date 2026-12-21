@@ -16,7 +16,7 @@ import {
   buildChapterPracticeLesson,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261221h';
+} from '../data/curriculum.js?v=20261221i';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
 import {
   getState,
@@ -27,7 +27,7 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221h';
+} from '../services/storage.js?v=20261221i';
 import {
   escapeHtml,
   isSameAnswer,
@@ -42,8 +42,8 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221h';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221h';
+} from '../services/speech.js?v=20261221i';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221i';
 
 let activePlayer = null;
 
@@ -711,18 +711,22 @@ function renderPlayer() {
 
     const curAccent = getState().accent;
     if (g.examples?.length) {
+      g.examples.forEach((eg) => {
+        if (eg?.en) prefetchSpeech(eg.en, { accent: curAccent, rate: 0.96 });
+      });
       if (autoOn) {
         triggerAutoSpeakOnce(`grammar-${lesson.id}`, g.examples[0].en, 0.95);
       }
-      const startIdx = autoOn ? 1 : 0;
-      g.examples.slice(startIdx).forEach((eg) => {
-        if (eg?.en) prefetchSpeech(eg.en, { accent: curAccent, rate: 0.96 });
-      });
     }
     const firstEx = lesson.exercises?.[0];
     if (firstEx) {
       const firstAudio = firstEx.audioText || firstEx.targetPhrase || firstEx.answerEn;
       if (firstAudio) prefetchSpeech(firstAudio, { accent: curAccent, rate: 0.96 });
+      if (firstEx.type === 'multiple-choice' && isTargetLanguageOptions(firstEx)) {
+        (firstEx.options || []).forEach((opt) => {
+          if (opt) prefetchSpeech(opt, { accent: curAccent, rate: 0.96 });
+        });
+      }
     }
     return;
   }
@@ -1223,14 +1227,19 @@ function renderPlayer() {
     prefetchSpeech(ex.answerEn, { accent: curAccent, rate: 0.96 });
   }
   if (!activePlayer.checked && ex.type === 'multiple-choice' && isTargetLanguageOptions(ex) && Array.isArray(ex.options)) {
-    ex.options.slice(0, 4).forEach((opt) => {
-      if (opt && opt !== ex.answerEn) prefetchSpeech(opt, { accent: curAccent, rate: 0.96 });
+    ex.options.forEach((opt) => {
+      if (opt) prefetchSpeech(opt, { accent: curAccent, rate: 0.96 });
     });
   }
   const nextEx = lesson.exercises[index + 1];
   if (nextEx) {
     const nextAudio = nextEx.audioText || nextEx.targetPhrase || nextEx.answerEn;
     if (nextAudio) prefetchSpeech(nextAudio, { accent: curAccent, rate: 0.96 });
+    if (nextEx.type === 'multiple-choice' && isTargetLanguageOptions(nextEx)) {
+      (nextEx.options || []).forEach((opt) => {
+        if (opt) prefetchSpeech(opt, { accent: curAccent, rate: 0.96 });
+      });
+    }
   }
 
   body.querySelectorAll('[data-save-vocab]').forEach((btn) => {

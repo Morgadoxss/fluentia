@@ -4,7 +4,7 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, getLevels } from './data/curriculum.js?v=20261221h';
+import { LANGUAGES, getLevels } from './data/curriculum.js?v=20261221i';
 import { TUTORS, getTutor } from './data/tutors.js';
 import {
   getState,
@@ -14,7 +14,7 @@ import {
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js?v=20261221h';
+} from './services/storage.js?v=20261221i';
 import {
   authGetCurrentUser,
   authLogin,
@@ -24,7 +24,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221h';
+} from './services/supabaseClient.js?v=20261221i';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -36,12 +36,12 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221h';
-import { renderTrailView } from './views/trailView.js?v=20261221h';
-import { renderChatView } from './views/chatView.js?v=20261221h';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221h';
-import { renderReviewView } from './views/reviewView.js?v=20261221h';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221h';
+} from './services/speech.js?v=20261221i';
+import { renderTrailView } from './views/trailView.js?v=20261221i';
+import { renderChatView } from './views/chatView.js?v=20261221i';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221i';
+import { renderReviewView } from './views/reviewView.js?v=20261221i';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221i';
 
 let activeTab = 'trail';
 let currentUser = null;
@@ -457,7 +457,10 @@ function wireGlobalEvents() {
       onStatus: ({ engine, model, voice, error }) => {
         if (!vfb) return;
         vfb.hidden = false;
-        if (engine === 'kokoro') {
+        if (engine === 'studio') {
+          vfb.className = 'form-feedback ok';
+          vfb.textContent = `✅ Voz de Estúdio Instantânea tocando (0ms · ${voice})!`;
+        } else if (engine === 'kokoro') {
           vfb.className = 'form-feedback ok';
           vfb.textContent = `✅ Kokoro-82M (${voice}) tocando!`;
         } else if (engine === 'gemini') {
