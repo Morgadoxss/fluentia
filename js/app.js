@@ -4,7 +4,7 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, getLevels } from './data/curriculum.js?v=20261221f';
+import { LANGUAGES, getLevels } from './data/curriculum.js?v=20261221g';
 import { TUTORS, getTutor } from './data/tutors.js';
 import {
   getState,
@@ -14,7 +14,7 @@ import {
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js?v=20261221f';
+} from './services/storage.js?v=20261221g';
 import {
   authGetCurrentUser,
   authLogin,
@@ -24,7 +24,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221f';
+} from './services/supabaseClient.js?v=20261221g';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -36,12 +36,12 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221f';
-import { renderTrailView } from './views/trailView.js?v=20261221f';
-import { renderChatView } from './views/chatView.js?v=20261221f';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221f';
-import { renderReviewView } from './views/reviewView.js?v=20261221f';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221f';
+} from './services/speech.js?v=20261221g';
+import { renderTrailView } from './views/trailView.js?v=20261221g';
+import { renderChatView } from './views/chatView.js?v=20261221g';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221g';
+import { renderReviewView } from './views/reviewView.js?v=20261221g';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221g';
 
 let activeTab = 'trail';
 let currentUser = null;

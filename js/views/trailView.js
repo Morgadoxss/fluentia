@@ -16,7 +16,7 @@ import {
   buildChapterPracticeLesson,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261221f';
+} from '../data/curriculum.js?v=20261221g';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
 import {
   getState,
@@ -27,7 +27,7 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221f';
+} from '../services/storage.js?v=20261221g';
 import {
   escapeHtml,
   isSameAnswer,
@@ -41,10 +41,14 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221f';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221f';
+} from '../services/speech.js?v=20261221g';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221g';
 
 let activePlayer = null;
+
+function isTargetLanguageOptions(ex) {
+  return !/significa|quer dizer|achou o show|ele quer dizer/i.test(ex?.promptPt || '');
+}
 
 function exerciseTypeLabel(type) {
   const map = {
@@ -747,6 +751,7 @@ function renderPlayer() {
 
   let interactionHtml = '';
   if (ex.type === 'multiple-choice') {
+    const speakOpts = isTargetLanguageOptions(ex);
     interactionHtml = `
       <div class="option-grid">
         ${ex.options
@@ -762,6 +767,11 @@ function renderPlayer() {
               <button class="${cls}" data-opt-idx="${idx}" type="button" ${activePlayer.checked ? 'disabled' : ''}>
                 <span class="opt-key">${idx + 1}</span>
                 <span>${escapeHtml(opt)}</span>
+                ${
+                  speakOpts
+                    ? `<span class="opt-speak-btn" role="button" tabindex="0" data-speak-opt="${escapeHtml(opt)}" aria-label="Ouvir pronúncia" title="Ouvir pronúncia">🔊</span>`
+                    : ''
+                }
               </button>
             `;
           })
@@ -1061,16 +1071,38 @@ function renderPlayer() {
     });
   });
 
+  body.querySelectorAll('[data-speak-opt]').forEach((el) => {
+    const playOpt = (e) => {
+      e.stopPropagation();
+      speakText(el.dataset.speakOpt, { accent: getState().accent, rate: 0.96 });
+    };
+    el.addEventListener('click', playOpt);
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        playOpt(e);
+      }
+    });
+  });
+
   body.querySelectorAll('[data-opt-idx]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      activePlayer.selectedIndex = Number(btn.dataset.optIdx);
+      const idx = Number(btn.dataset.optIdx);
+      activePlayer.selectedIndex = idx;
+      if (getState().autoSpeak !== false && isTargetLanguageOptions(ex) && ex.options?.[idx]) {
+        speakText(ex.options[idx], { accent: getState().accent, rate: 0.96 });
+      }
       renderPlayer();
     });
   });
 
   body.querySelectorAll('[data-wb-add]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      activePlayer.wordBankSelected.push(Number(btn.dataset.wbAdd));
+      const wordIdx = Number(btn.dataset.wbAdd);
+      activePlayer.wordBankSelected.push(wordIdx);
+      if (getState().autoSpeak !== false && ex.words?.[wordIdx]) {
+        speakText(ex.words[wordIdx], { accent: getState().accent, rate: 0.95 });
+      }
       renderPlayer();
     });
   });
@@ -1084,6 +1116,9 @@ function renderPlayer() {
   body.querySelectorAll('[data-blank-opt]').forEach((btn) => {
     btn.addEventListener('click', () => {
       activePlayer.selectedBlank = btn.dataset.blankOpt;
+      if (getState().autoSpeak !== false && btn.dataset.blankOpt) {
+        speakText(btn.dataset.blankOpt, { accent: getState().accent, rate: 0.95 });
+      }
       renderPlayer();
     });
   });

@@ -212,6 +212,7 @@ let activeSourceNode = null;
 let activeAudioEl = null;
 let activeUtterance = null;
 let browserSpeakTimer = null;
+let lastSynthCancelAt = 0;
 let activeAbort = null;
 let speechSeqId = 0;
 let cachedVoices = [];
@@ -290,7 +291,7 @@ function ensureKokoroWorker() {
     throw new Error('Seu navegador não suporta Web Workers para voz local.');
   }
 
-  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221f', import.meta.url), {
+  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221g', import.meta.url), {
     type: 'module',
   });
 
@@ -637,6 +638,7 @@ export function stopSpeaking() {
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
       window.speechSynthesis.cancel();
+      lastSynthCancelAt = Date.now();
     }
   }
 }
@@ -650,7 +652,30 @@ function speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus, 
   }
 
   const synth = window.speechSynthesis;
-  const preferred = pickBestBrowserVoice(accent);
+  if (!cachedVoices.length) {
+    cachedVoices = synth.getVoices() || [];
+  }
+
+  let preferred = pickBestBrowserVoice(accent);
+  let usedCrossLangFallback = false;
+  let effectiveLang = accent;
+  let effectiveError = fallbackError;
+
+  if (!preferred) {
+    const allVoices = synth.getVoices() || cachedVoices || [];
+    const isEs = langPrefixOf(accent) === 'es';
+    preferred = isEs
+      ? (allVoices.find((v) => /^pt/i.test(String(v?.lang || ''))) || allVoices[0] || null)
+      : (allVoices[0] || null);
+    if (preferred) {
+      usedCrossLangFallback = true;
+      effectiveLang = preferred.lang || accent;
+      if (!effectiveError && isEs) {
+        effectiveError =
+          'Sem voz de Espanhol instalada no Windows — usando fallback audível. Cole sua chave Gemini em IA & Voz para voz nativa de estúdio!';
+      }
+    }
+  }
 
   const runSpeak = () => {
     if (seq !== speechSeqId) return;
@@ -660,7 +685,7 @@ function speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus, 
       // ignore
     }
     const utter = new SpeechSynthesisUtterance(clean);
-    utter.lang = accent;
+    utter.lang = effectiveLang;
     utter.rate = Math.max(0.5, Math.min(1.5, Number(rate) || 1.0));
     utter.pitch = 1.0;
     if (preferred) utter.voice = preferred;
@@ -668,9 +693,9 @@ function speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus, 
 
     onStatus?.({
       engine: 'browser',
-      model: 'speechSynthesis',
+      model: usedCrossLangFallback ? 'speechSynthesis-fallback' : 'speechSynthesis',
       voice: preferred ? preferred.name : 'padrão do sistema',
-      error: fallbackError,
+      error: effectiveError,
     });
 
     utter.onstart = () => {
@@ -694,13 +719,17 @@ function speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus, 
   };
 
   // Bug conhecido do Chromium no Windows: chamar cancel() imediatamente antes de speak()
-  // pode silenciar o áudio se não houver fala ativa ou sem um pequeno intervalo.
-  if (synth.speaking || synth.pending) {
-    synth.cancel();
+  // (inclusive quando stopSpeaking() acabou de cancelar) pode silenciar o áudio sem intervalo.
+  const needsDelay = synth.speaking || synth.pending || Date.now() - lastSynthCancelAt < 90;
+  if (needsDelay) {
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      lastSynthCancelAt = Date.now();
+    }
     browserSpeakTimer = setTimeout(() => {
       browserSpeakTimer = null;
       runSpeak();
-    }, 40);
+    }, 65);
   } else {
     runSpeak();
   }

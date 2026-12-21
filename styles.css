@@ -1731,3 +1731,22 @@ button, input, select, textarea { font-family: inherit; }
   .sidebar-lang-switcher { display: none; }
   .topbar-lang-switcher { display: inline-flex; }
 }
+.opt-speak-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.opt-speak-btn:hover {
+  transform: scale(1.08);
+  background: var(--surface);
+}
