@@ -623,7 +623,8 @@ function renderPlayer() {
     body.querySelector('#pl-autospeak-toggle')?.addEventListener('click', () => {
       const next = !(getState().autoSpeak !== false);
       updateSettings({ autoSpeak: next });
-      showToast(next ? '🔊 Pronúncia automática ativada!' : '🔇 Pronúncia automática pausada.');
+      if (!next) stopSpeaking();
+      activePlayer?.showToast?.(next ? '🔊 Pronúncia automática ativada!' : '🔇 Pronúncia automática pausada.');
       renderPlayer();
     });
     body.querySelectorAll('[data-speak-word]').forEach((btn) => {
@@ -993,7 +994,8 @@ function renderPlayer() {
   body.querySelector('#pl-autospeak-toggle')?.addEventListener('click', () => {
     const next = !(getState().autoSpeak !== false);
     updateSettings({ autoSpeak: next });
-    showToast(next ? '🔊 Pronúncia automática ativada!' : '🔇 Pronúncia automática pausada.');
+    if (!next) stopSpeaking();
+    activePlayer?.showToast?.(next ? '🔊 Pronúncia automática ativada!' : '🔇 Pronúncia automática pausada.');
     renderPlayer();
   });
   body.querySelector('#pl-back-grammar')?.addEventListener('click', () => {
