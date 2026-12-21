@@ -6,13 +6,13 @@
  * - Demais HTML / JS / CSS: network-first com fallback para cache
  */
 
-const CACHE_NAME = 'fluentia-cache-v20261221p';
+const CACHE_NAME = 'fluentia-cache-v20261221q';
 const AUDIO_CACHE = 'fluentia-audio-v1';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=20261221p',
+  './styles.css?v=20261221q',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -69,7 +69,7 @@ self.addEventListener('fetch', (event) => {
   // Navegação HTML: network-first com fallback garantido para ./index.html
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
           if (res && res.ok) {
             const clone = res.clone();
@@ -87,7 +87,7 @@ self.addEventListener('fetch', (event) => {
 
   // JS, CSS, manifest e ícones: network-first com fallback para cache
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.ok) {
           const clone = res.clone();
