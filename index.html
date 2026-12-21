@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261221n" />
+  <link rel="stylesheet" href="./styles.css?v=20261221o" />
 </head>
 <body>
   <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
@@ -132,79 +132,56 @@
   </section>
 
   <div class="app-shell" id="app-shell" hidden>
-    <!-- Barra Lateral (Desktop) / Barra Inferior (Mobile) -->
-    <aside class="sidebar" aria-label="Navegação principal">
-      <div class="brand">
-        <div class="brand-logo" aria-hidden="true">F</div>
-        <div class="brand-text">
-          <span class="brand-name">Fluent<span class="brand-accent">IA</span></span>
-          <span class="brand-sub">Inglês &amp; Espanhol</span>
-        </div>
-      </div>
-
-      <div class="lang-switcher sidebar-lang-switcher" role="group" aria-label="Escolher idioma">
-        <button class="lang-btn active" data-switch-lang="en" type="button">🇺🇸 Inglês</button>
-        <button class="lang-btn" data-switch-lang="es" type="button">🇪🇸 Espanhol</button>
-      </div>
-
-      <nav class="nav-list">
-        <button class="nav-item active" data-tab="trail" type="button">
-          <span class="nav-icon" aria-hidden="true">🗺️</span>
-          <span class="nav-label">Trilha</span>
-        </button>
-        <button class="nav-item" data-tab="chat" type="button">
-          <span class="nav-icon" aria-hidden="true">💬</span>
-          <span class="nav-label">Conversação IA</span>
-        </button>
-        <button class="nav-item" data-tab="pronunciation" type="button">
-          <span class="nav-icon" aria-hidden="true">🎙️</span>
-          <span class="nav-label">Pronúncia</span>
-        </button>
-        <button class="nav-item" data-tab="review" type="button">
-          <span class="nav-icon" aria-hidden="true">🧠</span>
-          <span class="nav-label">Revisão</span>
-          <span class="nav-badge" id="nav-mistakes-badge" hidden>0</span>
-        </button>
-        <button class="nav-item" data-tab="social" type="button">
-          <span class="nav-icon" aria-hidden="true">🏆</span>
-          <span class="nav-label">Social</span>
-        </button>
-        <button class="nav-item" data-tab="progress" type="button">
-          <span class="nav-icon" aria-hidden="true">📊</span>
-          <span class="nav-label">Progresso</span>
-        </button>
-      </nav>
-
-      <div class="sidebar-footer">
-        <div class="sidebar-tutor-card" id="sidebar-tutor-card">
-          <span class="st-emoji" id="sidebar-tutor-emoji">🔥</span>
-          <div class="st-info">
-            <strong id="sidebar-tutor-name">Oddi</strong>
-            <span id="sidebar-tutor-mode">Sem Filtro</span>
+    <!-- Dock Flutuante Superior (Desktop) / Barra Inferior (Mobile) -->
+    <header class="app-dock-header" aria-label="Cabeçalho e navegação principal">
+      <div class="dock-inner">
+        <div class="dock-brand">
+          <div class="brand-logo" aria-hidden="true">F</div>
+          <div class="brand-text">
+            <span class="brand-name">Fluent<span class="brand-accent">IA</span></span>
+            <span class="brand-sub">Estúdio de Idiomas</span>
           </div>
-          <button class="btn-ghost-sm" id="btn-switch-tutor" type="button">Trocar</button>
-        </div>
-      </div>
-    </aside>
-
-    <!-- Área Principal -->
-    <div class="main-wrap">
-      <!-- Topbar / HUD -->
-      <header class="topbar">
-        <div class="topbar-left">
-          <div class="lang-switcher topbar-lang-switcher" role="group" aria-label="Idioma">
+          <div class="lang-switcher dock-lang-switcher" role="group" aria-label="Escolher idioma">
             <button class="lang-btn active" data-switch-lang="en" type="button" title="Estudar Inglês">🇺🇸 EN</button>
             <button class="lang-btn" data-switch-lang="es" type="button" title="Estudar Espanhol">🇪🇸 ES</button>
           </div>
+        </div>
+
+        <nav class="dock-nav" aria-label="Navegação principal">
+          <button class="nav-item active" data-tab="trail" type="button">
+            <span class="nav-icon" aria-hidden="true">🗺️</span>
+            <span class="nav-label">Trilha</span>
+          </button>
+          <button class="nav-item" data-tab="chat" type="button">
+            <span class="nav-icon" aria-hidden="true">🎙️</span>
+            <span class="nav-label">Ao Vivo</span>
+          </button>
+          <button class="nav-item" data-tab="pronunciation" type="button">
+            <span class="nav-icon" aria-hidden="true">🗣️</span>
+            <span class="nav-label">Pronúncia</span>
+          </button>
+          <button class="nav-item" data-tab="review" type="button">
+            <span class="nav-icon" aria-hidden="true">🧠</span>
+            <span class="nav-label">Revisão</span>
+            <span class="nav-badge" id="nav-mistakes-badge" hidden>0</span>
+          </button>
+          <button class="nav-item" data-tab="social" type="button">
+            <span class="nav-icon" aria-hidden="true">🏆</span>
+            <span class="nav-label">Social</span>
+          </button>
+          <button class="nav-item" data-tab="progress" type="button">
+            <span class="nav-icon" aria-hidden="true">📊</span>
+            <span class="nav-label">Progresso</span>
+          </button>
+        </nav>
+
+        <div class="dock-hud">
           <label class="sr-only" for="top-level-select">Selecionar nível</label>
-          <select id="top-level-select" class="level-select" aria-label="Nível ativo"></select>
+          <select id="top-level-select" class="level-select dock-level-select" aria-label="Nível ativo"></select>
           <button class="tutor-pill oddi-active" id="top-tutor-pill" type="button" title="Alternar tutor / Modo Oddi">
             <span id="top-tutor-emoji">🔥</span>
             <span id="top-tutor-label">Oddi</span>
           </button>
-        </div>
-
-        <div class="topbar-stats">
           <div class="stat-pill" title="Ofensiva diária">
             <span>🔥</span>
             <strong id="hud-streak">1</strong>
@@ -226,21 +203,22 @@
             <span class="dot-status" id="ai-status-dot"></span>
             <span id="ai-status-label">IA &amp; Voz</span>
           </button>
+          <button class="icon-btn" id="btn-theme-toggle" type="button" aria-label="Alternar tema claro e escuro">🌙</button>
           <div class="user-pill" id="hud-user-pill">
             <span class="user-avatar" id="hud-user-avatar">E</span>
             <span class="user-name" id="hud-user-name">Estudante</span>
             <button class="btn-ghost-sm" id="btn-logout" type="button" title="Sair da conta">Sair</button>
           </div>
-          <button class="icon-btn" id="btn-theme-toggle" type="button" aria-label="Alternar tema claro e escuro">🌙</button>
         </div>
-      </header>
-      <div id="offline-banner" class="offline-banner" role="status" hidden>
-        📶 Modo Offline ativo — suas lições, revisão e áudios baixados continuam funcionando sem internet.
       </div>
+    </header>
 
-      <!-- Conteúdo Dinâmico das Views -->
-      <main id="view-root" class="view-root" tabindex="-1"></main>
+    <div id="offline-banner" class="offline-banner" role="status" hidden>
+      📶 Modo Offline ativo — suas lições, revisão e áudios baixados continuam funcionando sem internet.
     </div>
+
+    <!-- Conteúdo Dinâmico das Views -->
+    <main id="view-root" class="view-root" tabindex="-1"></main>
   </div>
 
   <!-- Modal: Player de Lição -->
@@ -378,6 +356,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261221n"></script>
+  <script type="module" src="./js/app.js?v=20261221o"></script>
 </body>
 </html>

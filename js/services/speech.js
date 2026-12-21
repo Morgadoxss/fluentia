@@ -1,4 +1,4 @@
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221n';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221o';
 
 /**
  * Utilitários de sanitização, áudio TTS (Estúdio Estático 0ms + Gemini 3.8 Streaming + Navegador + Kokoro Worker),
@@ -435,7 +435,7 @@ function ensureKokoroWorker() {
     throw new Error('Seu navegador não suporta Web Workers para voz local.');
   }
 
-  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221n', import.meta.url), {
+  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221o', import.meta.url), {
     type: 'module',
   });
 

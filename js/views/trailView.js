@@ -17,7 +17,7 @@ import {
   buildLevelInfinitePractice,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261221n';
+} from '../data/curriculum.js?v=20261221o';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
 import {
   getState,
@@ -28,7 +28,7 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221n';
+} from '../services/storage.js?v=20261221o';
 import {
   escapeHtml,
   isSameAnswer,
@@ -43,10 +43,10 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221n';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221n';
-import { playSfx } from '../services/sfx.js?v=20261221n';
-import { getDailyPill } from '../data/audioPills.js?v=20261221n';
+} from '../services/speech.js?v=20261221o';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221o';
+import { playSfx } from '../services/sfx.js?v=20261221o';
+import { getDailyPill } from '../data/audioPills.js?v=20261221o';
 
 let activePlayer = null;
 let playerKeyHandler = null;
@@ -165,41 +165,232 @@ export function renderTrailView(root, { showToast, navigate }) {
 
   const dailyPill = getDailyPill(lang);
   const pillDone = Boolean(state.completedPills?.[dailyPill.id]);
+  const dailyPct = Math.min(100, Math.round(((state.dailyXp || 0) / Math.max(1, state.dailyGoal || 50)) * 100));
+  const ringR = 32;
+  const ringC = 2 * Math.PI * ringR;
+  const ringOffset = ringC * (1 - dailyPct / 100);
+  const WAVE = [0, 56, 86, 56, 0, -56, -86, -56];
 
   root.innerHTML = `
-    <div class="page-header">
-      <div>
-        <h1>Trilha de ${langFlag} ${langName}</h1>
-        <p>${courseStats.chaptersCount} capítulos · ${courseStats.lessonsCount} lições · ${courseStats.exercisesCount} exercícios · tutor <strong>${escapeHtml(tutor.emoji)} ${escapeHtml(tutor.name)}</strong></p>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn btn-secondary btn-sm" id="trail-open-placement" type="button">🧭 Nivelamento</button>
-        <button class="btn btn-blue btn-sm" id="trail-go-chat" type="button">💬 Conversar</button>
-      </div>
-    </div>
-
-    <section class="trail-command-card" aria-label="Próxima aula, meta diária e pílula do dia">
-      <div class="command-main">
-        <div class="command-kicker">
-          <span class="tag tag-green">⭐ Próxima aula · ${escapeHtml(levelMeta.name)}</span>
-          <span class="tag tag-blue">${activePlan.dailyXp} XP/dia · ${escapeHtml(activePlan.tag)}</span>
+    <div class="trail-workspace">
+      <div class="trail-stage">
+        <div class="trail-stage-head">
+          <div>
+            <h1>Trilha de ${langFlag} ${langName}</h1>
+            <p class="muted">${courseStats.chaptersCount} capítulos · ${courseStats.lessonsCount} lições · ${courseStats.exercisesCount} exercícios · tutor <strong>${escapeHtml(tutor.emoji)} ${escapeHtml(tutor.name)}</strong></p>
+          </div>
+          <div class="trail-head-badges">
+            <span class="tag" style="background:${levelMeta.color}22;color:${levelMeta.color};">${levelMeta.icon} Nível ${levelMeta.order}/5 · ${levelMeta.cefr}</span>
+            ${lvlProg.percent === 100 ? `<span class="tag tag-green">✅ Concluído</span>` : ''}
+          </div>
         </div>
-        <h2>${nextLesson ? escapeHtml(nextLesson.title) : escapeHtml(levelMeta.name)}</h2>
-        <p class="muted command-sub">
-          ${
-            estDays > 0
-              ? `No ritmo de <strong>${activePlan.label}/dia</strong>, você fecha <strong>${escapeHtml(levelMeta.name)}</strong> em ~<strong>${estDays} dia(s)</strong>.`
-              : `Você concluiu 100% de <strong>${escapeHtml(levelMeta.name)}</strong>! Avance para o próximo nível.`
-          }
-        </p>
-        <div class="command-actions">
+
+        <div class="levels-pill-bar" role="tablist" aria-label="Níveis de ${langName}">
+          ${levels.map((lvl) => {
+            const p = getLevelProgress(lvl.id, lang);
+            return `
+              <button
+                class="level-pill-tab ${lvl.id === state.activeLevel ? 'active' : ''}"
+                style="--lvl-color:${lvl.color}"
+                data-level-id="${lvl.id}"
+                type="button"
+                role="tab"
+                aria-selected="${lvl.id === state.activeLevel}"
+              >
+                <span class="lpt-icon">${lvl.icon}</span>
+                <span class="lpt-text">
+                  <strong>${escapeHtml(lvl.name)}</strong>
+                  <small>${lvl.cefr} · ${p.percent}%</small>
+                </span>
+                <span class="lpt-bar"><i style="width:${p.percent}%"></i></span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="level-summary-strip" style="--lvl-color:${levelMeta.color}">
+          <div style="min-width:0;">
+            <strong>${escapeHtml(levelMeta.name)}: ${escapeHtml(levelMeta.certificateTitle)}</strong>
+            <div class="level-summary-tags">
+              <span>${workload.chaptersCount} capítulos</span>
+              <span>·</span>
+              <span>${workload.lessonsCount} lições</span>
+              <span>·</span>
+              <span>${workload.exercisesCount} exercícios</span>
+              <span>·</span>
+              <span>~${workload.totalMinutes} min</span>
+            </div>
+          </div>
+          <div class="level-summary-pct">
+            <strong style="color:${levelMeta.color};">${lvlProg.percent}%</strong>
+            <small class="muted">${lvlProg.done}/${lvlProg.total}</small>
+          </div>
+        </div>
+
+        <div class="chapters-stack path-units-stack">
+          ${(() => {
+            const firstIncompleteCh = chapters.find((c) => {
+              const ls = getChapterLessons(c.id, lang);
+              return ls.some((l) => !state.completedLessons[l.id]);
+            });
+            const defaultOpenId = firstIncompleteCh?.id || chapters[chapters.length - 1]?.id || '';
+            return chapters
+              .map((ch) => {
+                const chLessons = getChapterLessons(ch.id, lang);
+                const chDone = chLessons.filter((l) => Boolean(state.completedLessons[l.id])).length;
+                const chPct = chLessons.length ? Math.round((chDone / chLessons.length) * 100) : 0;
+                const chKey = `${lang}:${state.activeLevel}:${ch.id}`;
+                const isOpen = chapterOpenState.has(chKey) ? chapterOpenState.get(chKey) : ch.id === defaultOpenId;
+                let waveIdx = 0;
+
+                return `
+                  <section class="unit-card ${chPct === 100 ? 'completed' : ''} ${isOpen ? 'is-open' : 'is-collapsed'}" style="--lvl-color:${levelMeta.color}">
+                    <header class="unit-banner chapter-accordion-toggle" data-toggle-chapter="${ch.id}" role="button" tabindex="0" aria-expanded="${isOpen}">
+                      <div class="unit-banner-left">
+                        <div class="unit-banner-icon">${ch.icon}</div>
+                        <div style="min-width:0;">
+                          <div class="unit-banner-kicker">
+                            <span>CAPÍTULO ${ch.order}</span>
+                            <span>•</span>
+                            <span>${chPct === 100 ? 'CONCLUÍDO' : `${chDone}/${chLessons.length} LIÇÕES`}</span>
+                          </div>
+                          <h3>${escapeHtml(ch.title)}</h3>
+                          <p>${escapeHtml(ch.subtitle)}</p>
+                        </div>
+                      </div>
+                      <div class="unit-banner-right">
+                        <div class="unit-ring-chip">
+                          <div class="level-mini-bar"><div class="level-mini-fill" style="width:${chPct}%;"></div></div>
+                          <span>${chPct}%</span>
+                        </div>
+                        <button class="unit-practice-btn" data-practice-chapter="${ch.id}" type="button">⚡ Treino</button>
+                        <span class="chapter-chevron" aria-hidden="true">${isOpen ? '▾' : '▸'}</span>
+                      </div>
+                    </header>
+
+                    <div class="winding-path" ${isOpen ? '' : 'hidden'}>
+                      <div class="winding-spine" aria-hidden="true"></div>
+                      ${chLessons
+                        .map((lesson) => {
+                          const done = state.completedLessons[lesson.id];
+                          const isNext = Boolean(nextLesson && nextLesson.id === lesson.id && !done);
+                          const isCp = Boolean(lesson.isCheckpoint || lesson.isFinalExam);
+
+                          if (isCp) {
+                            waveIdx = 0;
+                            return `
+                              <div class="path-milestone-wrap">
+                                <button
+                                  class="path-milestone-gate ${done ? 'done' : ''} ${isNext ? 'is-next-gate' : ''}"
+                                  data-start-lesson="${lesson.id}"
+                                  type="button"
+                                >
+                                  <span class="milestone-icon">${done ? '✅' : lesson.icon}</span>
+                                  <span class="milestone-copy">
+                                    <span class="milestone-kicker">${lesson.isFinalExam ? 'PROVA FINAL DO NÍVEL' : 'CHECKPOINT DO CAPÍTULO'}</span>
+                                    <strong>${escapeHtml(lesson.title)}</strong>
+                                    <small>${lesson.exercises.length} exercícios · ~${lesson.durationMin} min · ${done ? `Recorde ${done.bestAccuracy}%` : `+${lesson.xp} XP`}</small>
+                                  </span>
+                                  <span class="milestone-cta">${done ? 'Revisar' : isNext ? 'Começar →' : 'Abrir →'}</span>
+                                </button>
+                              </div>
+                            `;
+                          }
+
+                          const offset = WAVE[waveIdx % WAVE.length];
+                          const labelSide = offset > 20 ? 'left' : offset < -20 ? 'right' : (waveIdx % 2 === 0 ? 'right' : 'left');
+                          waveIdx += 1;
+
+                          return `
+                            <div class="path-node-row side-${labelSide} ${isNext ? 'is-next-row' : ''}" style="--node-offset:${offset}px">
+                              <div class="path-node-anchor">
+                                ${isNext ? `<div class="node-start-bubble">COMEÇAR</div>` : ''}
+                                <button
+                                  class="path-node-btn ${done ? 'done' : ''} ${isNext ? 'is-next-node' : ''}"
+                                  data-start-lesson="${lesson.id}"
+                                  type="button"
+                                  aria-label="${escapeHtml(`Lição ${lesson.order}: ${lesson.title}`)}"
+                                >
+                                  <span class="node-emoji">${done ? '✓' : lesson.icon}</span>
+                                  ${done ? `<span class="node-acc-badge">${done.bestAccuracy}%</span>` : `<span class="node-num-badge">${lesson.order}</span>`}
+                                </button>
+                              </div>
+                              <button class="path-node-meta" data-start-lesson="${lesson.id}" type="button">
+                                <span class="node-meta-top">
+                                  <span>Lição ${lesson.order}</span>
+                                  <span class="node-meta-xp">${done ? `✅ ${done.bestAccuracy}%` : `+${lesson.xp} XP`}</span>
+                                </span>
+                                <strong>${escapeHtml(lesson.title)}</strong>
+                                <span class="node-meta-sub">${lesson.exercises.length} ex · ~${lesson.durationMin}m · ${escapeHtml(lesson.grammarGuide.title)}</span>
+                              </button>
+                            </div>
+                          `;
+                        })
+                        .join('')}
+                    </div>
+                  </section>
+                `;
+              })
+              .join('');
+          })()}
+        </div>
+      </div>
+
+      <aside class="trail-rail" aria-label="Companheiro de estudo">
+        <section class="rail-live-card">
+          <div class="rail-live-top">
+            <span class="rail-live-badge"><i class="live-dot"></i> Gemini 4 Live · Simultâneo</span>
+            <div class="soundwave-bars" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+          <h3>Conversa de voz em tempo real</h3>
+          <p>Fale simultaneamente com a IA. Ela ouve, responde em áudio e só corrige erros reais — sem inventar defeitos.</p>
+          <button class="btn rail-live-btn" id="rail-start-live" type="button">🎙️ Iniciar Chamada Ao Vivo</button>
+        </section>
+
+        <section class="rail-card">
+          <div class="rail-goal-row">
+            <div class="rail-ring-wrap">
+              <svg viewBox="0 0 80 80" width="80" height="80" aria-hidden="true">
+                <circle class="rail-ring-bg" cx="40" cy="40" r="${ringR}"></circle>
+                <circle
+                  class="rail-ring-fill"
+                  cx="40"
+                  cy="40"
+                  r="${ringR}"
+                  stroke-dasharray="${ringC.toFixed(2)}"
+                  stroke-dashoffset="${ringOffset.toFixed(2)}"
+                ></circle>
+              </svg>
+              <span class="rail-ring-label">${dailyPct}%</span>
+            </div>
+            <div style="min-width:0;flex:1;">
+              <span class="muted" style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;">Meta diária</span>
+              <strong style="display:block;font-size:1.12rem;font-variant-numeric:tabular-nums;">${state.dailyXp || 0} / ${state.dailyGoal || 50} XP</strong>
+              <span class="muted" style="font-size:0.78rem;">
+                ${
+                  estDays > 0
+                    ? `Fecha ${escapeHtml(levelMeta.name)} em ~${estDays} dia(s)`
+                    : `${escapeHtml(levelMeta.name)} 100% concluído!`
+                }
+              </span>
+            </div>
+          </div>
+
+          <div class="rail-next-box">
+            <span class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;">Próxima aula</span>
+            <strong>${nextLesson ? escapeHtml(nextLesson.title) : escapeHtml(levelMeta.name)}</strong>
+          </div>
+
           ${
             nextLesson
-              ? `<button class="btn btn-primary" id="plan-start-next" type="button">▶ ${state.completedLessons[nextLesson.id] ? 'Praticar agora' : 'Continuar agora'}</button>`
+              ? `<button class="btn btn-primary" id="plan-start-next" type="button" style="width:100%;">▶ ${state.completedLessons[nextLesson.id] ? 'Praticar agora' : 'Continuar próxima aula'}</button>`
               : ''
           }
-          <div class="pace-inline" role="group" aria-label="Meta diária">
-            <span class="pace-label">⏱️ Meta:</span>
+
+          <div class="pace-inline rail-pace" role="group" aria-label="Meta diária">
+            <span class="pace-label">⏱️</span>
             ${STUDY_PLANS.map(
               (plan) => `
               <button
@@ -210,158 +401,31 @@ export function renderTrailView(root, { showToast, navigate }) {
               >${plan.minutes}m</button>`
             ).join('')}
           </div>
-        </div>
-      </div>
 
-      <div class="command-pill-box">
-        <div class="command-pill-head">
-          <span class="command-pill-icon">${dailyPill.icon}</span>
-          <div style="min-width:0;flex:1;">
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px;">
-              <span class="tag tag-gold">🎧 Pílula do Dia · 1 min</span>
-              ${pillDone ? '<span class="tag tag-green">✅ Feita</span>' : '<span class="tag tag-blue">+25 XP</span>'}
-            </div>
-            <strong>${escapeHtml(dailyPill.title)}</strong>
+          <div class="rail-quick-actions">
+            <button class="btn btn-secondary btn-sm" id="btn-infinite-level" type="button">♾️ Treino Infinito</button>
+            <button class="btn btn-secondary btn-sm" id="trail-open-placement" type="button">🧭 Nivelamento</button>
           </div>
-        </div>
-        <p class="muted command-pill-tip">${escapeHtml(dailyPill.tipPt)}</p>
-        <button class="btn btn-secondary btn-sm" id="trail-open-daily-pill" type="button" style="width:100%;margin-top:auto;">
-          ${pillDone ? 'Ouvir novamente' : 'Ouvir 1 min →'}
-        </button>
-      </div>
-    </section>
+        </section>
 
-    <div class="levels-strip" role="tablist" aria-label="Níveis de ${langName}">
-      ${levels.map((lvl) => {
-        const p = getLevelProgress(lvl.id, lang);
-        return `
-          <button
-            class="level-chip ${lvl.id === state.activeLevel ? 'active' : ''}"
-            style="--lvl-color:${lvl.color}"
-            data-level-id="${lvl.id}"
-            type="button"
-            role="tab"
-            aria-selected="${lvl.id === state.activeLevel}"
-          >
-            <div class="level-chip-top">
-              <span style="font-size:1.25rem;">${lvl.icon}</span>
-              <span class="level-chip-cefr">${lvl.cefr}</span>
+        <section class="rail-card rail-pill-card">
+          <div class="command-pill-head">
+            <span class="command-pill-icon">${dailyPill.icon}</span>
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:2px;">
+                <span class="tag tag-gold">🎧 Pílula 1 min</span>
+                ${pillDone ? '<span class="tag tag-green">✅ Feita</span>' : '<span class="tag tag-blue">+25 XP</span>'}
+              </div>
+              <strong style="font-size:0.9rem;">${escapeHtml(dailyPill.title)}</strong>
             </div>
-            <div class="level-chip-name">${escapeHtml(lvl.name)}</div>
-            <div class="level-mini-bar"><div class="level-mini-fill" style="width:${p.percent}%"></div></div>
-            <span class="muted" style="font-size:0.75rem;">${p.done}/${p.total} lições · ${p.percent}%</span>
-          </button>
-        `;
-      }).join('')}
-    </div>
-
-    <section class="trail-banner" style="--lvl-color:${levelMeta.color}">
-      <div>
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
-          <span class="tag" style="background:${levelMeta.color}22;color:${levelMeta.color};">${levelMeta.icon} Nível ${levelMeta.order}/5 · ${levelMeta.cefr}</span>
-          ${lvlProg.percent === 100 ? `<span class="tag tag-green">✅ Nível concluído</span>` : ''}
-        </div>
-        <h2>${escapeHtml(levelMeta.name)}: ${escapeHtml(levelMeta.certificateTitle)}</h2>
-        <p class="muted">${escapeHtml(levelMeta.tagline)}</p>
-        <div class="lesson-meta" style="margin-top:8px;">
-          <span class="tag">${workload.chaptersCount} capítulos</span>
-          <span class="tag">${workload.lessonsCount} lições</span>
-          <span class="tag">${workload.checkpointsCount} checkpoints</span>
-          <span class="tag">${workload.exercisesCount} exercícios</span>
-          <span class="tag">~${workload.totalMinutes} min de aulas</span>
-        </div>
-      </div>
-      <div style="text-align:right;">
-        <div style="font-family:var(--font-display);font-size:2.15rem;font-weight:800;color:${levelMeta.color};font-variant-numeric:tabular-nums;">${lvlProg.percent}%</div>
-        <div class="muted" style="font-size:0.8rem;">${lvlProg.done} de ${lvlProg.total} lições completas</div>
-        <button class="btn btn-secondary btn-sm" id="btn-infinite-level" style="margin-top:10px;" type="button">♾️ Treino Infinito do Nível</button>
-      </div>
-    </section>
-
-    <div class="chapters-stack">
-      ${(() => {
-        const firstIncompleteCh = chapters.find((c) => {
-          const ls = getChapterLessons(c.id, lang);
-          return ls.some((l) => !state.completedLessons[l.id]);
-        });
-        const defaultOpenId = firstIncompleteCh?.id || chapters[chapters.length - 1]?.id || '';
-        return chapters
-          .map((ch) => {
-            const chLessons = getChapterLessons(ch.id, lang);
-            const chDone = chLessons.filter((l) => Boolean(state.completedLessons[l.id])).length;
-            const chPct = chLessons.length ? Math.round((chDone / chLessons.length) * 100) : 0;
-            const chKey = `${lang}:${state.activeLevel}:${ch.id}`;
-            const isOpen = chapterOpenState.has(chKey) ? chapterOpenState.get(chKey) : ch.id === defaultOpenId;
-            return `
-              <section class="chapter-block ${chPct === 100 ? 'completed' : ''} ${isOpen ? 'is-open' : 'is-collapsed'}" style="--lvl-color:${levelMeta.color}">
-                <header class="chapter-header chapter-accordion-toggle" data-toggle-chapter="${ch.id}" role="button" tabindex="0" aria-expanded="${isOpen}">
-                  <div class="chapter-title-wrap">
-                    <div class="chapter-icon">${ch.icon}</div>
-                    <div>
-                      <div class="chapter-kicker">
-                        <span class="tag" style="background:${levelMeta.color}20;color:${levelMeta.color};">Capítulo ${ch.order}</span>
-                        ${chPct === 100 ? `<span class="tag tag-green">✅ Concluído</span>` : `<span class="muted" style="font-size:0.78rem;">${chDone}/${chLessons.length} lições</span>`}
-                      </div>
-                      <h3>${escapeHtml(ch.title)}</h3>
-                      <p class="muted" style="font-size:0.84rem;margin-top:2px;">${escapeHtml(ch.subtitle)}</p>
-                    </div>
-                  </div>
-                  <div class="chapter-actions">
-                    <div class="chapter-progress-wrap">
-                      <div class="level-mini-bar"><div class="level-mini-fill" style="width:${chPct}%;background:${levelMeta.color};"></div></div>
-                      <span class="muted" style="font-size:0.76rem;font-weight:700;">${chPct}%</span>
-                    </div>
-                    <button class="btn btn-secondary btn-sm" data-practice-chapter="${ch.id}" type="button">⚡ Treino Extra</button>
-                    <span class="chapter-chevron" aria-hidden="true">${isOpen ? '▾' : '▸'}</span>
-                  </div>
-                </header>
-
-                <div class="trail-nodes" ${isOpen ? '' : 'hidden'}>
-                  ${chLessons
-                    .map((lesson) => {
-                      const done = state.completedLessons[lesson.id];
-                      const isNext = nextLesson && nextLesson.id === lesson.id && !done;
-                      const isCp = Boolean(lesson.isCheckpoint);
-                      const badgeLabel = done
-                        ? `✅ ${done.bestAccuracy}%`
-                        : lesson.isFinalExam
-                          ? `🏆 Prova +${lesson.xp} XP`
-                          : isCp
-                            ? `🏁 Checkpoint +${lesson.xp} XP`
-                            : `+${lesson.xp} XP`;
-                      return `
-                        <article class="lesson-card ${done ? 'completed' : ''} ${isCp ? 'checkpoint' : ''} ${isNext ? 'is-next-lesson' : ''}">
-                          <div class="lesson-card-head">
-                            <div class="lesson-orb">${lesson.icon}</div>
-                            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
-                              ${isNext ? `<span class="tag tag-green">⭐ Próxima aula</span>` : `<span class="tag ${done ? 'tag-green' : isCp ? 'tag-gold' : 'tag-blue'}">${badgeLabel}</span>`}
-                              <span class="muted" style="font-size:0.74rem;">Lição ${lesson.order}</span>
-                            </div>
-                          </div>
-                          <div>
-                            <h3>${escapeHtml(lesson.title)}</h3>
-                            <div class="lesson-meta" style="margin-top:6px;">
-                              <span>📝 ${lesson.exercises.length} exercícios</span>
-                              <span>⏱️ ~${lesson.durationMin} min</span>
-                              <span>${isCp ? '🏁 Revisão do módulo' : '📚 Guia Busuu'}</span>
-                            </div>
-                          </div>
-                          <div class="lesson-grammar-preview">
-                            <strong>Foco:</strong> ${escapeHtml(lesson.grammarGuide.title)}
-                          </div>
-                          <button class="btn ${done ? 'btn-secondary' : 'btn-primary'}" data-start-lesson="${lesson.id}" type="button">
-                            ${done ? '🔄 Praticar novamente' : isCp ? '🏁 Fazer Checkpoint' : isNext ? '▶ Continuar agora' : '▶ Começar lição'}
-                          </button>
-                        </article>
-                      `;
-                    })
-                    .join('')}
-                </div>
-              </section>
-            `;
-          })
-          .join('');
-      })()}
+          </div>
+          <p class="muted" style="font-size:0.8rem;">${escapeHtml(dailyPill.tipPt)}</p>
+          <div class="rail-quick-actions">
+            <button class="btn btn-secondary btn-sm" id="trail-open-daily-pill" type="button">${pillDone ? 'Ouvir de novo' : 'Ouvir 1 min →'}</button>
+            <button class="btn btn-secondary btn-sm" id="rail-open-league" type="button">🏆 Liga Semanal</button>
+          </div>
+        </section>
+      </aside>
     </div>
   `;
 
@@ -448,7 +512,9 @@ export function renderTrailView(root, { showToast, navigate }) {
     });
   });
 
-  root.querySelector('#trail-go-chat')?.addEventListener('click', () => navigate('chat'));
+  root.querySelector('#rail-start-live')?.addEventListener('click', () => navigate('chat', { mode: 'live' }));
+  root.querySelector('#rail-open-league')?.addEventListener('click', () => navigate('social', { subtab: 'leagues' }));
+  root.querySelector('#trail-go-chat')?.addEventListener('click', () => navigate('chat', { mode: 'live' }));
   root.querySelector('#trail-open-daily-pill')?.addEventListener('click', () => navigate('social', { subtab: 'pills' }));
   root.querySelector('#trail-open-placement')?.addEventListener('click', () => {
     document.dispatchEvent(new CustomEvent('fluentia:open-placement'));
