@@ -8,8 +8,8 @@ import {
   getLessons,
   getAllVocabItems,
   getLessonsByLevel,
-} from '../data/curriculum.js?v=20261221j';
-import { saveCloudProgress } from './supabaseClient.js?v=20261221j';
+} from '../data/curriculum.js?v=20261221k';
+import { saveCloudProgress } from './supabaseClient.js?v=20261221k';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v2';
@@ -126,9 +126,11 @@ export function createDefaultState() {
     accentByLang: { en: 'en-US', es: 'es-ES' },
     autoSpeak: true,
     voiceEngine: 'auto',
+    studioVoice: 'female',
     geminiVoice: 'Sulafat',
     kokoroVoice: 'af_heart',
     browserVoiceName: '',
+    onboardingDone: false,
     showChatTranslationByDefault: false,
     theme: getSavedTheme(),
     xp: 0,
@@ -188,6 +190,10 @@ function mergeWithDefaults(parsed) {
   if (!Array.isArray(merged.mistakesLog)) {
     merged.mistakesLog = [];
   }
+  if ((merged.xp || 0) > 0 || Object.keys(merged.completedLessons || {}).length > 0) {
+    merged.onboardingDone = true;
+  }
+  merged.studioVoice = merged.studioVoice === 'male' ? 'male' : 'female';
   // Resetar XP diário se virou o dia
   const today = todayIso();
   if (merged.dailyDate !== today) {

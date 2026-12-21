@@ -1,0 +1,26 @@
+{
+  "name": "FluentIA — Inglês & Espanhol com IA",
+  "short_name": "FluentIA",
+  "description": "Plataforma completa de inglês e espanhol com trilha gamificada, Modo Oddi, pronúncia e áudios neurais instantâneos.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b1120",
+  "theme_color": "#10b981",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

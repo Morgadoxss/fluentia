@@ -3,14 +3,22 @@
  * 3 sub-abas: Flashcards 3D com repetição espaçada, Erros Capturados e Banco de Vocabulário.
  */
 
-import { getLevelMeta } from '../data/curriculum.js?v=20261221j';
-import { getState, reviewCard, resolveMistake } from '../services/storage.js?v=20261221j';
-import { escapeHtml, isSameAnswer, speakText } from '../services/speech.js?v=20261221j';
+import { getLevelMeta } from '../data/curriculum.js?v=20261221k';
+import { getState, reviewCard, resolveMistake } from '../services/storage.js?v=20261221k';
+import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261221k';
 
 let activeSubtab = 'flashcards';
 let cardIndex = 0;
 let flipped = false;
 let practicingMistakeId = null;
+let fcKeyHandler = null;
+
+function detachFcKeyHandler() {
+  if (fcKeyHandler) {
+    document.removeEventListener('keydown', fcKeyHandler);
+    fcKeyHandler = null;
+  }
+}
 
 export function renderReviewView(root, { showToast }) {
   const state = getState();
@@ -58,9 +66,11 @@ export function renderReviewView(root, { showToast }) {
 
   if (activeSubtab === 'flashcards') {
     if (!currentCard) {
+      detachFcKeyHandler();
       container.innerHTML = `<div class="card"><p class="muted">Seu deck está vazio. Salve palavras dentro das lições para revisar aqui!</p></div>`;
       return;
     }
+    prefetchSpeech(currentCard.example || currentCard.term, { accent: state.accent });
     const lvl = getLevelMeta(currentCard.level, lang);
     container.innerHTML = `
       <div style="text-align:center;margin-bottom:10px;" class="muted">
@@ -119,8 +129,31 @@ export function renderReviewView(root, { showToast }) {
         renderReviewView(root, { showToast });
       });
     });
+
+    detachFcKeyHandler();
+    fcKeyHandler = (e) => {
+      if (!document.getElementById('fc-card')) {
+        detachFcKeyHandler();
+        return;
+      }
+      const tag = (e.target?.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        toggleFlip();
+      } else if (flipped && ['1', '2', '3'].includes(e.key)) {
+        const rateMap = { '1': 'again', '2': 'good', '3': 'easy' };
+        reviewCard(currentCard.id, rateMap[e.key]);
+        cardIndex = (safeIdx + 1) % Math.max(1, getState().reviewDeck.length);
+        flipped = false;
+        showToast('Revisão registrada!', 'ok');
+        renderReviewView(root, { showToast });
+      }
+    };
+    document.addEventListener('keydown', fcKeyHandler);
     return;
   }
+  detachFcKeyHandler();
 
   if (activeSubtab === 'mistakes') {
     if (langMistakes.length === 0) {

@@ -7,11 +7,16 @@
   <meta name="description" content="Plataforma completa de inglês e espanhol unindo Duolingo, Busuu, Oddi (IA sem filtro), ELSA Speak e Anki — com 5 níveis, correção em tempo real e tradução após cada exercício." />
   <meta property="og:title" content="FluentIA — Inglês &amp; Espanhol com IA, Trilha Gamificada &amp; Modo Oddi" />
   <meta property="og:description" content="Inglês e Espanhol em 5 níveis completos, conversação por voz com IA (incluindo Modo Oddi), pronúncia estilo ELSA Speak e revisão espaçada estilo Anki." />
+  <meta name="theme-color" content="#10b981" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2310b981'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='system-ui,sans-serif' font-weight='800' font-size='38' fill='%23ffffff'%3EF%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261221j" />
+  <link rel="stylesheet" href="./styles.css?v=20261221k" />
 </head>
 <body>
   <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
@@ -278,11 +283,12 @@
         </select>
 
         <div id="voice-group-studio" class="voice-group">
-          <label class="field-label">Voz neural pré-gravada (0ms em todas as lições)</label>
+          <label class="field-label" for="studio-voice-select">Voz neural pré-gravada (0ms em todas as lições)</label>
           <div class="voice-row">
-            <div class="text-input" style="display:flex;align-items:center;font-size:0.86rem;color:var(--text-muted);">
-              🇺🇸 Lessac Neural · 🇪🇸 DaveFX Neural
-            </div>
+            <select id="studio-voice-select" class="text-input">
+              <option value="female">👩 Feminina Neural (🇺🇸 Lessac · 🇲🇽 Claude)</option>
+              <option value="male">👨 Masculina Neural (🇺🇸 Ryan · 🇪🇸 DaveFX)</option>
+            </select>
             <button class="btn btn-secondary btn-sm" data-quick-voice-test type="button">▶ Testar</button>
           </div>
         </div>
@@ -351,9 +357,16 @@
     </div>
   </div>
 
+  <!-- Modal: Onboarding Guiado (1º acesso) -->
+  <div id="onboarding-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="Configuração rápida">
+      <div id="onboarding-modal-body"></div>
+    </div>
+  </div>
+
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261221j"></script>
+  <script type="module" src="./js/app.js?v=20261221k"></script>
 </body>
 </html>

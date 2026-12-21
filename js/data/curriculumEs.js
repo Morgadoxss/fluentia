@@ -1,5 +1,7 @@
+import { EXTRA_LESSONS_ES } from './curriculumEsExtra.js?v=20261221k';
+
 /**
- * Currículo completo de Espanhol (5 níveis, 10 capítulos, 25 lições, 125 exercícios)
+ * Currículo completo de Espanhol (5 níveis, 10 capítulos, 50 lições, 250 exercícios)
  * focado nos erros típicos de brasileiros (Portunhol, falsos cognatos, muy/mucho,
  * por/para, gustar, subjuntivo, verbos de mudança, gírias da Espanha e LATAM).
  */
@@ -64,103 +66,103 @@ export const CHAPTERS_ES = [
     order: 1,
     icon: '👋',
     title: 'Primeiros Passos sem Portunhol',
-    subtitle: 'Saudações, ser/estar, idade com tener, muy vs mucho e artigos.',
+    subtitle: 'Saudações, rotina, família, muy vs mucho, artigos e horas.',
     badge: 'Base A1',
-    lessonIds: ['es-beg-1', 'es-beg-2', 'es-beg-3'],
+    lessonIds: ['es-beg-1', 'es-beg-1b', 'es-beg-1c', 'es-beg-2', 'es-beg-2b', 'es-beg-3'],
   },
   {
     id: 'es-beg-cap-2',
     level: 'iniciante',
     order: 2,
     icon: '☕',
-    title: 'Café & Falsos Cognatos Básicos',
-    subtitle: 'Restaurante, pedidos e armadilhas clássicas (embarazada, propina, vaso).',
+    title: 'Café, Cidade & Falsos Cognatos',
+    subtitle: 'Restaurante, direções, saúde e armadilhas clássicas (embarazada, propina, vaso).',
     badge: 'Sobrevivência A2',
-    lessonIds: ['es-beg-4', 'es-beg-5'],
+    lessonIds: ['es-beg-4', 'es-beg-3b', 'es-beg-4b', 'es-beg-5'],
   },
   {
     id: 'es-int-cap-1',
     level: 'intermediario',
     order: 1,
     icon: '✈️',
-    title: 'Passado & Viagens Reais',
-    subtitle: 'Indefinido vs imperfecto vs perfecto, aeroporto e hotel.',
+    title: 'Passado, Futuro & Viagens Reais',
+    subtitle: 'Indefinido, imperfecto, futuro próximo, aeroporto, restaurante e por/para.',
     badge: 'Viagem B1',
-    lessonIds: ['es-int-1', 'es-int-2', 'es-int-3'],
+    lessonIds: ['es-int-1', 'es-int-1b', 'es-int-2', 'es-int-2b', 'es-int-3'],
   },
   {
     id: 'es-int-cap-2',
     level: 'intermediario',
     order: 2,
     icon: '💼',
-    title: 'Gustar, Por/Para & Trabalho',
-    subtitle: 'Verbo gustar/encantar, por vs para, entrevistas e reuniões.',
+    title: 'Gustar, Reflexivos & Trabalho',
+    subtitle: 'Verbo gustar/encantar, rotina, e-mails, comparativos e reuniões.',
     badge: 'Independência B2',
-    lessonIds: ['es-int-4', 'es-int-5'],
+    lessonIds: ['es-int-3b', 'es-int-4', 'es-int-4b', 'es-int-4c', 'es-int-5'],
   },
   {
     id: 'es-adv-cap-1',
     level: 'avancado',
     order: 1,
     icon: '🧠',
-    title: 'Subjuntivo na Prática',
-    subtitle: 'Ojalá, espero que, cuando e condicionais irreais com fluidez.',
+    title: 'Subjuntivo, Perífrases & Passiva',
+    subtitle: 'Ojalá, dúvida, condicionais, llevar/volver/dejar de e "se" impessoal.',
     badge: 'Domínio C1',
-    lessonIds: ['es-adv-1', 'es-adv-2', 'es-adv-3'],
+    lessonIds: ['es-adv-1', 'es-adv-1b', 'es-adv-2', 'es-adv-2b', 'es-adv-3', 'es-adv-3b'],
   },
   {
     id: 'es-adv-cap-2',
     level: 'avancado',
     order: 2,
     icon: '🤝',
-    title: 'Negociação & Falsos Cognatos C1',
-    subtitle: 'Acordar/recordar, éxito, largo, presupuesto e diplomacia.',
+    title: 'Negociação, Dados & Diplomacia C1',
+    subtitle: 'Acordar/recordar, éxito, presupuesto, apresentações e crises.',
     badge: 'Executivo C1',
-    lessonIds: ['es-adv-4', 'es-adv-5'],
+    lessonIds: ['es-adv-4', 'es-adv-4b', 'es-adv-4c', 'es-adv-5'],
   },
   {
     id: 'es-flu-cap-1',
     level: 'fluente',
     order: 1,
     icon: '📜',
-    title: 'Conectores & Verbos de Mudança',
-    subtitle: 'Sin embargo, no obstante e hacerse/volverse/ponerse/quedarse.',
+    title: 'Conectores, Mudança & Conjetura',
+    subtitle: 'Sin embargo, discurso indireto, verbos de mudança e suposição C2.',
     badge: 'Precisão C2',
-    lessonIds: ['es-flu-1', 'es-flu-2', 'es-flu-3'],
+    lessonIds: ['es-flu-1', 'es-flu-1b', 'es-flu-2', 'es-flu-2b', 'es-flu-3'],
   },
   {
     id: 'es-flu-cap-2',
     level: 'fluente',
     order: 2,
     icon: '👑',
-    title: 'Debate, Persuasão & Registro',
-    subtitle: 'Argumentação refinada, matizes e alternância tú/usted.',
+    title: 'Debate, Cultura & Redação Formal',
+    subtitle: 'Cinema, retórica/ironia, tú/usted e correspondência comercial.',
     badge: 'Maestria C2',
-    lessonIds: ['es-flu-4', 'es-flu-5'],
+    lessonIds: ['es-flu-3b', 'es-flu-4', 'es-flu-4b', 'es-flu-4c', 'es-flu-5'],
   },
   {
     id: 'es-nat-cap-1',
     level: 'nativo',
     order: 1,
     icon: '🗽',
-    title: 'Gírias: Espanha & América Latina',
-    subtitle: '¡Qué guay!, ¡qué padre!, currar/chambear, tío, güey e parce.',
+    title: 'Gírias: Espanha, AR, MX, CO & CL',
+    subtitle: '¡Qué guay!, voseo argentino, chévere, muletillas e ritmo de rua.',
     badge: 'Rua Nativo+',
-    lessonIds: ['es-nat-1', 'es-nat-2', 'es-nat-3'],
+    lessonIds: ['es-nat-1', 'es-nat-1b', 'es-nat-2', 'es-nat-2b', 'es-nat-3', 'es-nat-3b'],
   },
   {
     id: 'es-nat-cap-2',
     level: 'nativo',
     order: 2,
     icon: '🔥',
-    title: 'Expressões Idiomáticas & Humor',
-    subtitle: 'Tomar el pelo, ser pan comido, estar en las nubes e mais.',
+    title: 'Idioms, Provérbios & Storytelling',
+    subtitle: 'Tomar el pelo, ser pan comido, ditados e improviso nativo.',
     badge: 'Nativo+',
-    lessonIds: ['es-nat-4', 'es-nat-5'],
+    lessonIds: ['es-nat-4', 'es-nat-4b', 'es-nat-4c', 'es-nat-5'],
   },
 ];
 
-export const LESSONS_ES = [
+const BASE_LESSONS_ES = [
   // ================= INICIANTE =================
   {
     id: 'es-beg-1',
@@ -2151,6 +2153,30 @@ export const LESSONS_ES = [
     ],
   },
 ];
+
+const esOrderMap = new Map();
+const esLevelCounter = {};
+for (const ch of CHAPTERS_ES) {
+  for (const lid of ch.lessonIds) {
+    esLevelCounter[ch.level] = (esLevelCounter[ch.level] || 0) + 1;
+    esOrderMap.set(lid, { chapterId: ch.id, order: esLevelCounter[ch.level] });
+  }
+}
+
+export const LESSONS_ES = [...BASE_LESSONS_ES, ...EXTRA_LESSONS_ES]
+  .map((lesson) => {
+    const meta = esOrderMap.get(lesson.id);
+    return {
+      ...lesson,
+      chapterId: meta?.chapterId || lesson.chapterId,
+      order: meta?.order ?? lesson.order,
+    };
+  })
+  .sort((a, b) => {
+    const lvlOrd = { iniciante: 1, intermediario: 2, avancado: 3, fluente: 4, nativo: 5 };
+    const diff = (lvlOrd[a.level] || 99) - (lvlOrd[b.level] || 99);
+    return diff !== 0 ? diff : a.order - b.order;
+  });
 
 export const PLACEMENT_QUESTIONS_ES = [
   {

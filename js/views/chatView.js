@@ -3,29 +3,97 @@
  * sugestão nativa, microfone e tradução sob demanda).
  */
 
-import { getScenarios } from '../data/scenarios.js?v=20261221j';
+import { getScenarios } from '../data/scenarios.js?v=20261221k';
 import { TUTORS, getTutor } from '../data/tutors.js';
-import { getLevelMeta } from '../data/curriculum.js?v=20261221j';
+import { getLevelMeta } from '../data/curriculum.js?v=20261221k';
 import {
   getState,
   updateSettings,
   appendChatTurn,
   clearScenarioChat,
   logMistake,
-} from '../services/storage.js?v=20261221j';
+} from '../services/storage.js?v=20261221k';
 import {
   escapeHtml,
   speakText,
+  stopSpeaking,
   startListening,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221j';
-import { aiChatTurn } from '../services/supabaseClient.js?v=20261221j';
+} from '../services/speech.js?v=20261221k';
+import { aiChatTurn } from '../services/supabaseClient.js?v=20261221k';
 
 let activeScenarioId = 'cafe';
 let openTranslations = new Set();
 let isSending = false;
 let activeRecorder = null;
 let lastSuggestions = null;
+let callMode = false;
+let callListenTimer = null;
+
+function stopCallMode() {
+  callMode = false;
+  if (callListenTimer) {
+    clearTimeout(callListenTimer);
+    callListenTimer = null;
+  }
+  stopSpeaking();
+  if (activeRecorder) {
+    try { activeRecorder.stop(); } catch { /* ignore */ }
+    activeRecorder = null;
+  }
+}
+
+function renderClickableChatWords(text) {
+  return String(text || '')
+    .split(/(\s+)/)
+    .map((tok) => {
+      if (!tok.trim()) return tok;
+      const clean = tok.replace(/[¿¡.,!?;:"'()—–]/g, '').trim();
+      if (!clean) return escapeHtml(tok);
+      return `<button class="word-chip-btn chat-word-btn" data-chat-word="${escapeHtml(clean)}" type="button" title="Ouvir palavra">${escapeHtml(tok)}</button>`;
+    })
+    .join('');
+}
+
+function scheduleAutoListen(root, showToast) {
+  if (!callMode || isSending || activeRecorder) return;
+  if (!document.getElementById('chat-mic')) {
+    stopCallMode();
+    return;
+  }
+  if (callListenTimer) clearTimeout(callListenTimer);
+  callListenTimer = setTimeout(() => {
+    callListenTimer = null;
+    if (!callMode || isSending || activeRecorder) return;
+    const input = root.querySelector('#chat-input');
+    const session = startListening({
+      accent: getState().accent,
+      onInterim: (txt) => {
+        if (input) input.value = txt;
+      },
+      onFinal: (txt) => {
+        if (input) input.value = txt;
+      },
+      onError: (msg) => {
+        showToast(msg, 'warn');
+        stopCallMode();
+        if (document.getElementById('chat-call-mode')) renderChatView(root, { showToast });
+      },
+      onEnd: () => {
+        activeRecorder = null;
+        const val = input?.value.trim();
+        if (val && callMode) sendChatMessage(val, root, showToast);
+        else if (document.getElementById('chat-call-mode')) renderChatView(root, { showToast });
+      },
+    });
+    if (session.supported) {
+      activeRecorder = session;
+      renderChatView(root, { showToast });
+    } else {
+      stopCallMode();
+    }
+  }, 350);
+}
 
 function getScenario(id, lang = 'en') {
   const list = getScenarios(lang);
@@ -121,10 +189,16 @@ export function renderChatView(root, { showToast }) {
             <span class="muted" style="font-size:0.8rem;">Tutor ativo: <strong>${tutor.emoji} ${escapeHtml(tutor.name)}</strong> ${state.activeTutor === 'oddi' ? `(${state.oddiIntensity === 'leve' ? 'Leve' : 'Sem Filtro'})` : ''}</span>
           </div>
           <div class="chat-head-controls">
+            <button class="pill-btn ${callMode ? 'call-active' : ''}" id="chat-call-mode" type="button" title="Modo conversa contínua sem precisar clicar">${callMode ? '📞 Encerrar chamada' : '📞 Chamada de Voz'}</button>
             <button class="pill-btn" id="chat-autospeak" type="button">${state.autoSpeak ? '🔊 Auto-ouvir: ON' : '🔇 Auto-ouvir: OFF'}</button>
             <button class="pill-btn" id="chat-clear" type="button">🗑️ Limpar</button>
           </div>
         </div>
+        ${
+          callMode
+            ? `<div class="call-mode-banner"><span class="rec-dot"></span><span><strong>Chamada ativa:</strong> ${activeRecorder ? 'ouvindo você agora...' : isSending ? 'processando resposta...' : 'fale assim que a IA terminar de falar!'}</span></div>`
+            : ''
+        }
 
         <div class="chat-messages" id="chat-messages">
           ${messages
@@ -133,7 +207,7 @@ export function renderChatView(root, { showToast }) {
                 const showTr = openTranslations.has(m.id) || state.showChatTranslationByDefault;
                 return `
                   <div class="msg-wrap ai">
-                    <div class="msg-bubble">${escapeHtml(m.text)}</div>
+                    <div class="msg-bubble clickable-sentence">${renderClickableChatWords(m.text)}</div>
                     <div class="msg-actions">
                       <button class="btn-ghost-sm" data-say="${escapeHtml(m.text)}" data-rate="1" type="button">🔊 Normal</button>
                       <button class="btn-ghost-sm" data-say="${escapeHtml(m.text)}" data-rate="0.72" type="button">🐢 Devagar</button>
@@ -207,9 +281,43 @@ export function renderChatView(root, { showToast }) {
 
   root.querySelectorAll('[data-scenario]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      stopCallMode();
       activeScenarioId = btn.dataset.scenario;
       lastSuggestions = null;
       renderChatView(root, { showToast });
+    });
+  });
+
+  root.querySelector('#chat-call-mode')?.addEventListener('click', () => {
+    if (callMode) {
+      stopCallMode();
+      showToast('Chamada de voz encerrada.');
+      renderChatView(root, { showToast });
+      return;
+    }
+    if (!isSpeechRecognitionSupported()) {
+      showToast('Seu navegador não suporta microfone nativo. Use Chrome ou Edge!', 'warn');
+      return;
+    }
+    callMode = true;
+    updateSettings({ autoSpeak: true });
+    showToast('📞 Chamada ativa! Ouça a IA e fale sua resposta.', 'ok');
+    renderChatView(root, { showToast });
+    const latestAi = [...messages].reverse().find((m) => m.role === 'ai');
+    if (latestAi?.text) {
+      speakText(latestAi.text, {
+        accent: getState().accent,
+        rate: 0.96,
+        onEnd: () => scheduleAutoListen(root, showToast),
+      });
+    } else {
+      scheduleAutoListen(root, showToast);
+    }
+  });
+
+  root.querySelectorAll('[data-chat-word]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      speakText(btn.dataset.chatWord, { accent: getState().accent, rate: 0.82 });
     });
   });
 
@@ -219,6 +327,7 @@ export function renderChatView(root, { showToast }) {
   });
 
   root.querySelector('#chat-clear')?.addEventListener('click', () => {
+    stopCallMode();
     clearScenarioChat(scenario.id);
     lastSuggestions = null;
     showToast('Conversa reiniciada.');
@@ -418,8 +527,14 @@ async function sendChatMessage(text, root, showToast) {
       showToast('+12 XP · Frase limpa!', 'ok');
     }
 
-    if (getState().autoSpeak) {
-      speakText(data.reply, { accent: getState().accent, rate: 0.96 });
+    if (callMode || getState().autoSpeak) {
+      speakText(data.reply, {
+        accent: getState().accent,
+        rate: 0.96,
+        onEnd: () => {
+          if (callMode) scheduleAutoListen(root, showToast);
+        },
+      });
     }
   } catch (err) {
     showToast(err?.message || 'Erro de conexão com o servidor local.', 'warn');

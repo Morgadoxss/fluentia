@@ -4,17 +4,18 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, getLevels } from './data/curriculum.js?v=20261221j';
+import { LANGUAGES, STUDY_PLANS, getLevels } from './data/curriculum.js?v=20261221k';
 import { TUTORS, getTutor } from './data/tutors.js';
 import {
   getState,
   subscribe,
   setActiveLanguage,
+  setDailyPlan,
   updateSettings,
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js?v=20261221j';
+} from './services/storage.js?v=20261221k';
 import {
   authGetCurrentUser,
   authLogin,
@@ -24,7 +25,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221j';
+} from './services/supabaseClient.js?v=20261221k';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -36,12 +37,12 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221j';
-import { renderTrailView } from './views/trailView.js?v=20261221j';
-import { renderChatView } from './views/chatView.js?v=20261221j';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221j';
-import { renderReviewView } from './views/reviewView.js?v=20261221j';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221j';
+} from './services/speech.js?v=20261221k';
+import { renderTrailView } from './views/trailView.js?v=20261221k';
+import { renderChatView } from './views/chatView.js?v=20261221k';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221k';
+import { renderReviewView } from './views/reviewView.js?v=20261221k';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221k';
 
 let activeTab = 'trail';
 let currentUser = null;
@@ -137,7 +138,8 @@ function syncHud() {
   // Sincronizar motor de voz
   configureSpeechEngine({
     apiKey: state.geminiConfig?.apiKey || '',
-    voiceEngine: state.voiceEngine || 'auto',
+    voiceEngine: state.voiceEngine || 'studio',
+    studioVoice: state.studioVoice || 'female',
     geminiVoice: state.geminiVoice || 'Sulafat',
     kokoroVoice: state.kokoroVoice || 'af_heart',
     browserVoiceName: state.browserVoiceName || '',
@@ -252,6 +254,7 @@ function refreshVoiceNoteFromModal() {
   configureSpeechEngine({
     apiKey: document.getElementById('gemini-key-input')?.value.trim() || '',
     voiceEngine: document.getElementById('voice-engine-select')?.value || 'studio',
+    studioVoice: document.getElementById('studio-voice-select')?.value || 'female',
     geminiVoice: document.getElementById('gemini-voice-select')?.value || 'Sulafat',
     kokoroVoice: document.getElementById('kokoro-voice-select')?.value || 'af_heart',
     browserVoiceName: document.getElementById('browser-voice-select')?.value || '',
@@ -263,11 +266,13 @@ function refreshVoiceNoteFromModal() {
 function populateVoiceControls() {
   const state = getState();
   const engineSel = document.getElementById('voice-engine-select');
+  const stSel = document.getElementById('studio-voice-select');
   const kokSel = document.getElementById('kokoro-voice-select');
   const gemSel = document.getElementById('gemini-voice-select');
   const brSel = document.getElementById('browser-voice-select');
 
   if (engineSel) engineSel.value = effectiveModalEngine();
+  if (stSel) stSel.value = state.studioVoice === 'male' ? 'male' : 'female';
   if (kokSel) {
     kokSel.innerHTML = KOKORO_VOICES.map(
       (v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.label)}</option>`
@@ -386,11 +391,12 @@ function wireGlobalEvents() {
     const rememberInBrowser = Boolean(document.getElementById('gemini-remember-input')?.checked);
     const model = document.getElementById('gemini-model-select').value;
     const voiceEngine = document.getElementById('voice-engine-select')?.value || 'studio';
+    const studioVoice = document.getElementById('studio-voice-select')?.value === 'male' ? 'male' : 'female';
     const kokoroVoice = document.getElementById('kokoro-voice-select')?.value || 'af_heart';
     const geminiVoice = document.getElementById('gemini-voice-select')?.value || 'Sulafat';
     const browserVoiceName = document.getElementById('browser-voice-select')?.value || '';
     updateGeminiConfig({ apiKey, model, rememberInBrowser });
-    updateSettings({ voiceEngine, kokoroVoice, geminiVoice, browserVoiceName });
+    updateSettings({ voiceEngine, studioVoice, kokoroVoice, geminiVoice, browserVoiceName });
     showToast(
       voiceEngine === 'gemini' && apiKey
         ? `✨ Gemini (${geminiVoice}) ao vivo ativado!`
@@ -405,12 +411,13 @@ function wireGlobalEvents() {
     renderCurrentView();
   });
 
-  ['gemini-key-input', 'voice-engine-select', 'kokoro-voice-select', 'gemini-voice-select', 'browser-voice-select'].forEach((id) => {
+  ['gemini-key-input', 'voice-engine-select', 'studio-voice-select', 'kokoro-voice-select', 'gemini-voice-select', 'browser-voice-select'].forEach((id) => {
     document.getElementById(id)?.addEventListener('change', () => {
       refreshVoiceNoteFromModal();
       if (id !== 'gemini-key-input') {
         updateSettings({
           voiceEngine: document.getElementById('voice-engine-select')?.value || 'studio',
+          studioVoice: document.getElementById('studio-voice-select')?.value === 'male' ? 'male' : 'female',
           kokoroVoice: document.getElementById('kokoro-voice-select')?.value || 'af_heart',
           geminiVoice: document.getElementById('gemini-voice-select')?.value || 'Sulafat',
           browserVoiceName: document.getElementById('browser-voice-select')?.value || '',
@@ -525,6 +532,142 @@ function showAuthScreen(tab = 'login') {
   switchAuthTab(tab);
 }
 
+function openOnboardingModal() {
+  const modal = document.getElementById('onboarding-modal');
+  const body = document.getElementById('onboarding-modal-body');
+  if (!modal || !body) return;
+
+  let step = 1;
+  let pickedLang = getState().activeLanguage || 'en';
+  let pickedMinutes = getState().dailyMinutes || 15;
+
+  const finish = (openPlacement = false) => {
+    setActiveLanguage(pickedLang);
+    const plan = STUDY_PLANS.find((p) => p.minutes === pickedMinutes) || STUDY_PLANS[2];
+    setDailyPlan(plan.minutes, plan.dailyXp);
+    updateSettings({ onboardingDone: true });
+    modal.hidden = true;
+    renderCurrentView();
+    if (openPlacement) {
+      openPlacementModal({ showToast, onDone: renderCurrentView });
+    } else {
+      showToast(`Tudo pronto! Bora evoluir no ${pickedLang === 'es' ? 'Espanhol' : 'Inglês'}!`, 'ok');
+    }
+  };
+
+  const renderStep = () => {
+    const pct = Math.round((step / 3) * 100);
+    if (step === 1) {
+      body.innerHTML = `
+        <div class="onboard-wrap">
+          <div class="onboard-top">
+            <span class="tag tag-green">Passo 1 de 3</span>
+            <button class="btn-ghost-sm" id="ob-skip" type="button">Pular</button>
+          </div>
+          <div class="player-progress"><div class="player-progress-fill" style="width:${pct}%"></div></div>
+          <h2>Qual idioma você quer destravar primeiro?</h2>
+          <p class="muted">Você pode alternar entre Inglês e Espanhol a qualquer momento na barra lateral.</p>
+          <div class="onboard-grid">
+            <button class="onboard-choice ${pickedLang === 'en' ? 'active' : ''}" data-ob-lang="en" type="button">
+              <span class="ob-emoji">🇺🇸</span>
+              <strong>Inglês</strong>
+              <span class="muted">65 lições · A1 ao Nativo+</span>
+            </button>
+            <button class="onboard-choice ${pickedLang === 'es' ? 'active' : ''}" data-ob-lang="es" type="button">
+              <span class="ob-emoji">🇪🇸</span>
+              <strong>Espanhol</strong>
+              <span class="muted">50 lições · A1 ao Nativo+</span>
+            </button>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn-primary" id="ob-next" type="button">Continuar →</button>
+          </div>
+        </div>
+      `;
+      body.querySelectorAll('[data-ob-lang]').forEach((b) => {
+        b.addEventListener('click', () => {
+          pickedLang = b.dataset.obLang;
+          renderStep();
+        });
+      });
+    } else if (step === 2) {
+      body.innerHTML = `
+        <div class="onboard-wrap">
+          <div class="onboard-top">
+            <span class="tag tag-blue">Passo 2 de 3</span>
+            <button class="btn-ghost-sm" id="ob-skip" type="button">Pular</button>
+          </div>
+          <div class="player-progress"><div class="player-progress-fill" style="width:${pct}%"></div></div>
+          <h2>Quanto tempo por dia cabe na sua rotina?</h2>
+          <p class="muted">Constância vence intensidade — você pode ajustar depois quando quiser.</p>
+          <div class="onboard-plans">
+            ${STUDY_PLANS.map(
+              (p) => `
+              <button class="onboard-plan ${pickedMinutes === p.minutes ? 'active' : ''}" data-ob-min="${p.minutes}" type="button">
+                <strong>${p.label}/dia</strong>
+                <span class="tag ${p.minutes === 15 ? 'tag-green' : ''}">${escapeHtml(p.tag)}</span>
+                <small class="muted">${p.dailyXp} XP · ${escapeHtml(p.desc)}</small>
+              </button>`
+            ).join('')}
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn-secondary" id="ob-back" type="button">← Voltar</button>
+            <button class="btn btn-primary" id="ob-next" type="button">Continuar →</button>
+          </div>
+        </div>
+      `;
+      body.querySelectorAll('[data-ob-min]').forEach((b) => {
+        b.addEventListener('click', () => {
+          pickedMinutes = Number(b.dataset.obMin);
+          renderStep();
+        });
+      });
+    } else {
+      body.innerHTML = `
+        <div class="onboard-wrap">
+          <div class="onboard-top">
+            <span class="tag tag-green">Passo 3 de 3</span>
+            <button class="btn-ghost-sm" id="ob-skip" type="button">Pular</button>
+          </div>
+          <div class="player-progress"><div class="player-progress-fill" style="width:100%"></div></div>
+          <h2>Como prefere começar sua trilha?</h2>
+          <p class="muted">Faça um nivelamento rápido de 5 perguntas ou comece direto do básico sem pressão.</p>
+          <div class="onboard-grid">
+            <button class="onboard-choice active" id="ob-start-placement" type="button">
+              <span class="ob-emoji">🧭</span>
+              <strong>Teste de Nivelamento</strong>
+              <span class="muted">5 perguntas · ~1 min</span>
+            </button>
+            <button class="onboard-choice" id="ob-start-zero" type="button">
+              <span class="ob-emoji">🌱</span>
+              <strong>Começar do Iniciante</strong>
+              <span class="muted">Ir direto para a 1ª aula</span>
+            </button>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn-secondary" id="ob-back" type="button">← Voltar</button>
+          </div>
+        </div>
+      `;
+      body.querySelector('#ob-start-placement')?.addEventListener('click', () => finish(true));
+      body.querySelector('#ob-start-zero')?.addEventListener('click', () => finish(false));
+    }
+
+    body.querySelector('#ob-skip')?.addEventListener('click', () => finish(false));
+    body.querySelector('#ob-back')?.addEventListener('click', () => {
+      step = Math.max(1, step - 1);
+      renderStep();
+    });
+    body.querySelector('#ob-next')?.addEventListener('click', () => {
+      step = Math.min(3, step + 1);
+      renderStep();
+    });
+  };
+
+  modal.hidden = false;
+  renderStep();
+}
+
 function showAppShell() {
   const boot = document.getElementById('boot-screen');
   if (boot) boot.hidden = true;
@@ -532,6 +675,9 @@ function showAppShell() {
   document.getElementById('app-shell').hidden = false;
   syncHud();
   renderCurrentView();
+  if (!getState().onboardingDone) {
+    openOnboardingModal();
+  }
 }
 
 function switchAuthTab(tab) {
@@ -751,6 +897,9 @@ function wireAuthEvents() {
 }
 
 async function bootstrap() {
+  if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
   subscribe(syncHud);
   subscribeVoiceStatus(() => {
     const modal = document.getElementById('ai-modal');
