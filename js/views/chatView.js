@@ -23,17 +23,17 @@ import {
   stopSpeaking,
   startListening,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221o';
-import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261221o';
+} from '../services/speech.js?v=20261221t';
+import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261221t';
 import {
   GeminiLiveSession,
   GEMINI_LIVE_MODEL,
   GEMINI_LIVE_VOICES,
   buildLiveCoachInstruction,
-} from '../services/geminiLiveClient.js?v=20261221o';
+} from '../services/geminiLiveClient.js?v=20261221t';
 
 let chatMode = 'text'; // 'text' (grátis, sem chave) | 'live' (Gemini 4 Live, chave própria opcional)
-let activeScenarioId = 'cafe';
+let activeScenarioId = ''; // '' -> resolve automaticamente para Conversa Direta Livre ('free' / 'es-free')
 let openTranslations = new Set();
 let isSending = false;
 let activeRecorder = null;
@@ -41,6 +41,8 @@ let lastSuggestions = null;
 let callMode = false;
 let callListenTimer = null;
 let showCustomForm = false;
+let showOptionsDrawer = false;
+let micLangMode = 'pt'; // 'pt' | 'target' — padrão PT-BR facilita falar português ou "não entendi" de primeira!
 
 // Estado do estúdio Gemini 4 Live (voz simultânea bidirecional)
 let liveSession = null;
@@ -418,8 +420,9 @@ function scheduleAutoListen(root, showToast) {
     callListenTimer = null;
     if (!callMode || isSending || activeRecorder) return;
     const input = root.querySelector('#chat-input');
+    const listenAccent = micLangMode === 'pt' ? 'pt-BR' : getState().accent;
     const session = startListening({
-      accent: getState().accent,
+      accent: listenAccent,
       onInterim: (txt) => {
         if (input) input.value = txt;
       },
@@ -456,7 +459,43 @@ function getAllScenariosForLang(lang = 'en') {
 
 function getScenario(id, lang = 'en') {
   const list = getAllScenariosForLang(lang);
-  return list.find((s) => s.id === id) || list[0];
+  const freeId = lang === 'es' ? 'es-free' : 'free';
+  const picked = id ? list.find((s) => s.id === id) : null;
+  return picked || list.find((s) => s.id === freeId) || list[0];
+}
+
+function getOpeningTurn(scenario, lang = 'en') {
+  if (scenario.id === 'free' || scenario.id === 'es-free') {
+    if (lang === 'es') {
+      return {
+        id: `open-${scenario.id}`,
+        role: 'ai',
+        text: '¡Hola! Podemos hablar de cualquier tema. Puedes escribir o hablar en portugués cuando quieras — si no entiendes algo, solo di "não entendi" y te explico en portugués.',
+        translationPt: 'Oi! Podemos falar de qualquer tema. Pode escrever ou falar em português quando quiser — se não entender algo, é só dizer "não entendi" que eu explico na hora em português.',
+        replyLang: 'es',
+        autoShowTranslation: true,
+        engine: 'local',
+      };
+    }
+    return {
+      id: `open-${scenario.id}`,
+      role: 'ai',
+      text: "Hey! How's your day going? Feel free to talk to me in Portuguese anytime — if you don't understand something, just say 'não entendi' and I'll explain it in Portuguese.",
+      translationPt: 'Oi! Como está indo o seu dia? Pode falar comigo em português quando quiser — se não entender algo, é só dizer "não entendi" que eu explico na hora em português.',
+      replyLang: 'en',
+      autoShowTranslation: true,
+      engine: 'local',
+    };
+  }
+  return {
+    id: `open-${scenario.id}`,
+    role: 'ai',
+    text: scenario.openingEn,
+    translationPt: scenario.openingPt,
+    replyLang: lang,
+    autoShowTranslation: true,
+    engine: 'local',
+  };
 }
 
 export function renderChatView(root, { showToast }) {
@@ -740,102 +779,97 @@ export function renderChatView(root, { showToast }) {
   }
 
   const savedMessages = state.chatHistory[scenario.id] || [];
-  const messages = savedMessages.length
-    ? savedMessages
-    : [
-        {
-          id: `open-${scenario.id}`,
-          role: 'ai',
-          text: scenario.openingEn,
-          translationPt: scenario.openingPt,
-          engine: 'local',
-        },
-      ];
-
-  const suggestions = lastSuggestions || scenario.starterSuggestions;
+  const openingTurn = getOpeningTurn(scenario, lang);
+  const messages = savedMessages.length ? savedMessages : [openingTurn];
+  const isFreeMode = scenario.id === 'free' || scenario.id === 'es-free';
+  const targetFlag = lang === 'es' ? (state.accent === 'es-MX' ? '🇲🇽 ES' : '🇪🇸 ES') : (state.accent === 'en-GB' ? '🇬🇧 UK' : '🇺🇸 EN');
+  const rawSuggestions = lastSuggestions || (isFreeMode
+    ? ['Oi, tudo bem? Hoje trabalhei muito', 'Como fala "quanto custa"?', lang === 'es' ? 'Quiero practicar español hoy' : 'I want to practice English today']
+    : scenario.starterSuggestions);
+  const suggestions = (rawSuggestions || []).slice(0, 2);
 
   root.innerHTML = `
     ${modeSwitchHtml}
 
-    <div class="chat-layout">
-      <aside class="scenario-sidebar">
-        <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px;">
-          <strong style="font-size:0.86rem;">Personalidade da IA</strong>
-          <div class="tutor-selector-mini">
-            ${TUTORS.map(
-              (t) => `
-              <button
-                class="tutor-mini-btn ${t.id === 'oddi' ? 'oddi' : ''} ${state.activeTutor === t.id ? 'active' : ''}"
-                data-pick-tutor="${t.id}"
-                type="button"
-              >
-                <span>${t.emoji}</span>
-                <span>${escapeHtml(t.name)}</span>
-              </button>`
-            ).join('')}
-          </div>
-          ${
-            state.activeTutor === 'oddi'
-              ? `<div class="oddi-intensity-toggle" role="group" aria-label="Intensidade do Oddi">
-                  <button class="${state.oddiIntensity === 'leve' ? 'active' : ''}" data-oddi-int="leve" type="button">😅 Leve</button>
-                  <button class="${state.oddiIntensity !== 'leve' ? 'active' : ''}" data-oddi-int="raiz" type="button">🔥 Raiz (Sem Filtro)</button>
-                </div>`
-              : `<span class="muted" style="font-size:0.78rem;">${escapeHtml(tutor.tagline)}</span>`
-          }
-        </div>
-
-        <div class="scenario-list" aria-label="Cenários de conversação">
-          <button class="btn btn-primary btn-sm" id="btn-toggle-custom-sc" type="button" style="width:100%;margin-bottom:6px;">
-            ${showCustomForm ? '✕ Fechar criador' : '✨ Criar Cenário Livre (IA)'}
-          </button>
-          ${
-            showCustomForm
-              ? `<form id="custom-scenario-form" class="card" style="padding:12px;display:flex;flex-direction:column;gap:8px;margin-bottom:8px;">
-                  <strong style="font-size:0.84rem;">Novo cenário personalizado</strong>
-                  <input id="cs-topic" class="text-input" type="text" placeholder="Tema (ex.: Negociar salário remoto)" required />
-                  <input id="cs-role" class="text-input" type="text" placeholder="Papel da IA (ex.: Recrutador exigente)" />
-                  <input id="cs-goal" class="text-input" type="text" placeholder="Seu objetivo (ex.: Defender pretensão salarial)" />
-                  <button class="btn btn-primary btn-sm" id="cs-submit" type="submit">Gerar cenário →</button>
-                </form>`
-              : ''
-          }
-          ${scenarios.map((sc) => {
-            const scLvl = getLevelMeta(sc.level, lang);
-            return `
-              <div class="scenario-item-wrap">
-                <button class="scenario-item ${sc.id === scenario.id ? 'active' : ''}" data-scenario="${sc.id}" type="button">
-                  <span class="sc-icon">${sc.icon}</span>
-                  <div>
-                    <strong>${escapeHtml(sc.title)}</strong>
-                    <span>${escapeHtml(sc.description)}</span>
-                    <span class="tag ${sc.isCustom ? 'tag-green' : ''}" style="margin-top:5px;font-size:0.68rem;">${sc.isCustom ? '✨ Personalizado' : `${scLvl.icon} ${scLvl.name}`}</span>
-                  </div>
-                </button>
-                ${sc.isCustom ? `<button class="btn-ghost-sm sc-del-btn" data-del-scenario="${sc.id}" type="button" title="Remover cenário">🗑️</button>` : ''}
-              </div>
-            `;
-          }).join('')}
-        </div>
-      </aside>
-
-      <section class="chat-panel" aria-label="Conversa">
+    <div class="chat-direct-wrap">
+      <section class="chat-panel chat-direct-panel" aria-label="Conversa direta">
         <div class="chat-head">
           <div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <strong>${scenario.icon} ${escapeHtml(scenario.title)}</strong>
-              <span class="tag tag-blue">${levelMeta.icon} ${levelMeta.name} (${levelMeta.cefr})</span>
+              <strong>${isFreeMode ? '💬 Conversa Direta' : `${scenario.icon} ${escapeHtml(scenario.title)}`}</strong>
+              <span class="tag tag-green">Sem chave · 100% grátis</span>
+              <span class="tag tag-blue">${tutor.emoji} ${escapeHtml(tutor.name)}</span>
             </div>
-            <span class="muted" style="font-size:0.8rem;">Tutor ativo: <strong>${tutor.emoji} ${escapeHtml(tutor.name)}</strong> ${state.activeTutor === 'oddi' ? `(${state.oddiIntensity === 'leve' ? 'Leve' : 'Sem Filtro'})` : ''}</span>
+            <span class="muted" style="font-size:0.78rem;">Fale em português ou ${langName}. Não entendeu? Diga <strong>"não entendi"</strong> que eu explico em português na hora.</span>
           </div>
           <div class="chat-head-controls">
-            <button class="pill-btn ${callMode ? 'call-active' : ''}" id="chat-call-mode" type="button" title="Modo conversa contínua sem precisar clicar">${callMode ? '📞 Encerrar chamada' : '📞 Chamada de Voz'}</button>
-            <button class="pill-btn" id="chat-autospeak" type="button">${state.autoSpeak ? '🔊 Auto-ouvir: ON' : '🔇 Auto-ouvir: OFF'}</button>
-            <button class="pill-btn" id="chat-clear" type="button">🗑️ Limpar</button>
+            <button class="pill-btn ${callMode ? 'call-active' : ''}" id="chat-call-mode" type="button" title="Conversa contínua por voz">${callMode ? '📞 Encerrar' : '📞 Voz'}</button>
+            <button class="pill-btn ${showOptionsDrawer ? 'call-active' : ''}" id="chat-toggle-drawer" type="button">${showOptionsDrawer ? '✕ Fechar' : '⚙️ Cenários & Tutor'}</button>
+            <button class="pill-btn" id="chat-autospeak" type="button" title="Ouvir respostas automaticamente">${state.autoSpeak ? '🔊 Auto: ON' : '🔇 Auto: OFF'}</button>
+            <button class="pill-btn" id="chat-clear" type="button" title="Reiniciar conversa">🗑️</button>
           </div>
         </div>
+
+        ${
+          showOptionsDrawer
+            ? `<div class="chat-options-drawer">
+                <div class="drawer-section">
+                  <strong>Tutor</strong>
+                  <div class="tutor-selector-mini">
+                    ${TUTORS.map(
+                      (t) => `
+                      <button
+                        class="tutor-mini-btn ${t.id === 'oddi' ? 'oddi' : ''} ${state.activeTutor === t.id ? 'active' : ''}"
+                        data-pick-tutor="${t.id}"
+                        type="button"
+                      >
+                        <span>${t.emoji}</span>
+                        <span>${escapeHtml(t.name)}</span>
+                      </button>`
+                    ).join('')}
+                  </div>
+                  ${
+                    state.activeTutor === 'oddi'
+                      ? `<div class="oddi-intensity-toggle" role="group" aria-label="Intensidade do Oddi">
+                          <button class="${state.oddiIntensity === 'leve' ? 'active' : ''}" data-oddi-int="leve" type="button">😅 Leve</button>
+                          <button class="${state.oddiIntensity !== 'leve' ? 'active' : ''}" data-oddi-int="raiz" type="button">🔥 Raiz</button>
+                        </div>`
+                      : ''
+                  }
+                </div>
+
+                <div class="drawer-section">
+                  <div class="drawer-section-head">
+                    <strong>Tema opcional (padrão: conversa livre)</strong>
+                    <button class="btn-ghost-sm" id="btn-toggle-custom-sc" type="button">${showCustomForm ? '✕ Fechar' : '✨ Criar tema'}</button>
+                  </div>
+                  ${
+                    showCustomForm
+                      ? `<form id="custom-scenario-form" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                          <input id="cs-topic" class="text-input" style="flex:2;min-width:180px;" type="text" placeholder="Ex.: Entrevista remota" required />
+                          <input id="cs-role" class="text-input" style="flex:1;min-width:140px;" type="text" placeholder="Papel (opcional)" />
+                          <input id="cs-goal" type="hidden" value="" />
+                          <button class="btn btn-primary btn-sm" id="cs-submit" type="submit">Criar →</button>
+                        </form>`
+                      : ''
+                  }
+                  <div class="drawer-scenario-grid">
+                    ${scenarios.map((sc) => `
+                      <button class="drawer-sc-chip ${sc.id === scenario.id ? 'active' : ''}" data-scenario="${sc.id}" type="button">
+                        <span>${sc.icon}</span>
+                        <span>${sc.id === 'free' || sc.id === 'es-free' ? 'Conversa Livre' : escapeHtml(sc.title)}</span>
+                        ${sc.isCustom ? `<span data-del-scenario="${sc.id}" role="button" tabindex="0" title="Remover" style="margin-left:4px;opacity:0.75;">✕</span>` : ''}
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>`
+            : ''
+        }
+
         ${
           callMode
-            ? `<div class="call-mode-banner"><span class="rec-dot"></span><span><strong>Chamada ativa:</strong> ${activeRecorder ? 'ouvindo você agora...' : isSending ? 'processando resposta...' : 'fale assim que a IA terminar de falar!'}</span></div>`
+            ? `<div class="call-mode-banner"><span class="rec-dot"></span><span><strong>Conversa por voz ativa (${micLangMode === 'pt' ? '🇧🇷 ouvindo português' : `ouvindo ${targetFlag}`}):</strong> ${activeRecorder ? 'pode falar agora...' : isSending ? 'respondendo...' : 'ouça e fale em seguida!'}</span></div>`
             : ''
         }
 
@@ -843,14 +877,25 @@ export function renderChatView(root, { showToast }) {
           ${messages
             .map((m) => {
               if (m.role === 'ai') {
-                const showTr = openTranslations.has(m.id) || state.showChatTranslationByDefault;
+                const isPtReply = m.replyLang === 'pt';
+                if (isPtReply) {
+                  return `
+                    <div class="msg-wrap ai">
+                      <div class="msg-bubble">${escapeHtml(m.text)}</div>
+                      <div class="msg-actions">
+                        <button class="btn-ghost-sm" data-say="${escapeHtml(m.text)}" data-say-lang="pt-BR" data-rate="1" type="button">🔊 Ouvir em PT</button>
+                      </div>
+                    </div>
+                  `;
+                }
+                const showTr = openTranslations.has(m.id) || Boolean(m.autoShowTranslation) || state.showChatTranslationByDefault;
                 return `
                   <div class="msg-wrap ai">
                     <div class="msg-bubble clickable-sentence">${renderClickableChatWords(m.text)}</div>
                     <div class="msg-actions">
                       <button class="btn-ghost-sm" data-say="${escapeHtml(m.text)}" data-rate="1" type="button">🔊 Normal</button>
                       <button class="btn-ghost-sm" data-say="${escapeHtml(m.text)}" data-rate="0.72" type="button">🐢 Devagar</button>
-                      <button class="btn-ghost-sm" data-toggle-tr="${m.id}" type="button">🇧🇷 ${showTr ? 'Ocultar tradução' : 'Ver tradução'}</button>
+                      ${m.translationPt ? `<button class="btn-ghost-sm" data-toggle-tr="${m.id}" type="button">🇧🇷 ${showTr ? 'Ocultar tradução' : 'Ver tradução'}</button>` : ''}
                     </div>
                     ${showTr && m.translationPt ? `<div class="msg-translation">${escapeHtml(m.translationPt)}</div>` : ''}
                   </div>
@@ -861,17 +906,18 @@ export function renderChatView(root, { showToast }) {
               return `
                 <div class="msg-wrap user">
                   <div class="msg-bubble">${escapeHtml(m.text)}</div>
+                  ${m.ptBridgeTip ? `<div class="pt-bridge-tip">💡 ${escapeHtml(m.ptBridgeTip)}</div>` : ''}
                   ${corr ? renderCorrectionCard(corr, m.tutorId || state.activeTutor) : ''}
                 </div>
               `;
             })
             .join('')}
-          ${isSending ? `<div class="msg-wrap ai"><div class="msg-bubble muted">Digitando resposta e corrigindo sua frase...</div></div>` : ''}
+          ${isSending ? `<div class="msg-wrap ai"><div class="msg-bubble muted">Pensando na resposta...</div></div>` : ''}
         </div>
 
         <div class="chat-suggestions">
+          <button class="suggestion-chip quick-confused-chip" id="chat-quick-confused" type="button">❓ Não entendi (explicar em PT)</button>
           ${suggestions
-            .slice(0, 3)
             .map(
               (s) =>
                 `<button class="suggestion-chip" data-suggest="${escapeHtml(s)}" type="button">💡 ${escapeHtml(s)}</button>`
@@ -881,16 +927,22 @@ export function renderChatView(root, { showToast }) {
 
         <form class="chat-composer" id="chat-form">
           <button
+            class="mic-lang-toggle ${micLangMode === 'pt' ? 'is-pt' : ''}"
+            id="chat-mic-lang"
+            type="button"
+            title="Idioma do microfone (troque entre português e ${langName})"
+          >${micLangMode === 'pt' ? '🇧🇷 PT' : targetFlag}</button>
+          <button
             class="mic-btn ${activeRecorder ? 'recording' : ''}"
             id="chat-mic"
             type="button"
-            title="${isSpeechRecognitionSupported() ? 'Falar em inglês no microfone' : 'Microfone não suportado neste navegador'}"
+            title="${isSpeechRecognitionSupported() ? `Falar em ${micLangMode === 'pt' ? 'português' : langName} no microfone` : 'Microfone não suportado neste navegador'}"
             aria-label="Gravar fala"
           >${activeRecorder ? '⏹️' : '🎙️'}</button>
           <input
             id="chat-input"
             type="text"
-            placeholder="${lang === 'es' ? 'Fale no microfone ou escreva em espanhol... (ex: Yo gusto de mucho bueno café)' : 'Fale no microfone ou escreva em inglês... (ex: I have 24 years and I am agree)'}"
+            placeholder="${micLangMode === 'pt' ? `Escreva ou fale em português (ex.: não entendi, como fala X, oi tudo bem...)` : `Escreva ou fale em ${langName} ou português...`}"
             autocomplete="off"
           />
           <button class="btn btn-primary" id="chat-send" type="submit" ${isSending ? 'disabled' : ''}>Enviar</button>
@@ -926,6 +978,22 @@ export function renderChatView(root, { showToast }) {
       updateSettings({ oddiIntensity: btn.dataset.oddiInt });
       renderChatView(root, { showToast });
     });
+  });
+
+  root.querySelector('#chat-toggle-drawer')?.addEventListener('click', () => {
+    showOptionsDrawer = !showOptionsDrawer;
+    renderChatView(root, { showToast });
+  });
+
+  root.querySelector('#chat-mic-lang')?.addEventListener('click', () => {
+    micLangMode = micLangMode === 'pt' ? 'target' : 'pt';
+    showToast(micLangMode === 'pt' ? '🎙️ Microfone em Português (BR)' : `🎙️ Microfone em ${langName}`);
+    renderChatView(root, { showToast });
+  });
+
+  root.querySelector('#chat-quick-confused')?.addEventListener('click', () => {
+    if (isSending) return;
+    sendChatMessage('Não entendi, pode explicar em português?', root, showToast);
   });
 
   root.querySelector('#btn-toggle-custom-sc')?.addEventListener('click', () => {
@@ -968,16 +1036,18 @@ export function renderChatView(root, { showToast }) {
       e.stopPropagation();
       const delId = btn.dataset.delScenario;
       deleteCustomScenario(delId);
-      if (activeScenarioId === delId) activeScenarioId = 'cafe';
-      showToast('Cenário removido.');
+      if (activeScenarioId === delId) activeScenarioId = '';
+      showToast('Tema removido.');
       renderChatView(root, { showToast });
     });
   });
 
   root.querySelectorAll('[data-scenario]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      if (e.target.closest('[data-del-scenario]')) return;
       stopCallMode();
       activeScenarioId = btn.dataset.scenario;
+      showOptionsDrawer = false;
       lastSuggestions = null;
       renderChatView(root, { showToast });
     });
@@ -1001,7 +1071,7 @@ export function renderChatView(root, { showToast }) {
     const latestAi = [...messages].reverse().find((m) => m.role === 'ai');
     if (latestAi?.text) {
       speakText(latestAi.text, {
-        accent: getState().accent,
+        accent: latestAi.replyLang === 'pt' ? 'pt-BR' : getState().accent,
         rate: 0.96,
         onEnd: () => scheduleAutoListen(root, showToast),
       });
@@ -1031,7 +1101,10 @@ export function renderChatView(root, { showToast }) {
 
   root.querySelectorAll('[data-say]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      speakText(btn.dataset.say, { accent: getState().accent, rate: Number(btn.dataset.rate) || 1 });
+      speakText(btn.dataset.say, {
+        accent: btn.dataset.sayLang || getState().accent,
+        rate: Number(btn.dataset.rate) || 1,
+      });
     });
   });
 
@@ -1062,8 +1135,9 @@ export function renderChatView(root, { showToast }) {
       renderChatView(root, { showToast });
       return;
     }
+    const listenAccent = micLangMode === 'pt' ? 'pt-BR' : getState().accent;
     const session = startListening({
-      accent: getState().accent,
+      accent: listenAccent,
       onInterim: (txt) => {
         if (input) input.value = txt;
       },
@@ -1149,6 +1223,8 @@ async function sendChatMessage(text, root, showToast) {
   const lang = state.activeLanguage || 'en';
   const scenario = getScenario(activeScenarioId, lang);
   const currentHistory = state.chatHistory[scenario.id] || [];
+  const openingTurn = getOpeningTurn(scenario, lang);
+  const fullHistory = currentHistory.length ? currentHistory : [openingTurn];
 
   isSending = true;
   renderChatView(root, { showToast });
@@ -1164,7 +1240,12 @@ async function sendChatMessage(text, root, showToast) {
         level: state.activeLevel,
         tutorId: state.activeTutor,
         oddiIntensity: state.oddiIntensity,
-        history: currentHistory.slice(-8).map((m) => ({ role: m.role, text: m.text })),
+        history: fullHistory.slice(-8).map((m) => ({
+          role: m.role,
+          text: m.text,
+          translationPt: m.translationPt || '',
+          replyLang: m.replyLang || (m.role === 'ai' ? lang : ''),
+        })),
       },
       state.geminiConfig
     );
@@ -1175,17 +1256,20 @@ async function sendChatMessage(text, root, showToast) {
       role: 'user',
       text,
       tutorId: state.activeTutor,
-      correction: data.correction,
+      ptBridgeTip: data.ptBridgeTip || '',
+      correction: data.correction || null,
     };
     const aiMsg = {
       id: `a-${Date.now() + 1}`,
       role: 'ai',
       text: data.reply,
-      translationPt: data.replyTranslation,
+      translationPt: data.replyTranslation || '',
+      replyLang: data.replyLang || lang,
+      autoShowTranslation: Boolean(data.autoShowTranslation),
       engine: data.engine,
     };
 
-    // Capturar erros reais na Revisão Inteligente
+    // Capturar erros reais na Revisão Inteligente (nunca quando for conversa/explicação em PT)
     if (data.correction?.hasErrors && Array.isArray(data.correction.issues)) {
       for (const iss of data.correction.issues) {
         logMistake({
@@ -1199,23 +1283,17 @@ async function sendChatMessage(text, root, showToast) {
     }
 
     // Garantir que a mensagem de abertura fique no histórico quando é o 1º turno
-    const seed = currentHistory.length
-      ? []
-      : [
-          {
-            id: `open-${scenario.id}`,
-            role: 'ai',
-            text: scenario.openingEn,
-            translationPt: scenario.openingPt,
-            engine: 'local',
-          },
-        ];
+    const seed = currentHistory.length ? [] : [openingTurn];
 
     appendChatTurn(scenario.id, [...seed, userMsg, aiMsg]);
     lastSuggestions = Array.isArray(data.suggestions) ? data.suggestions : null;
 
     if (data.fallbackReason) {
       showToast('Gemini indisponível — usando Motor Local.', 'warn');
+    } else if (data.replyLang === 'pt') {
+      showToast('💬 Explicação em português!', 'ok');
+    } else if (data.ptBridgeTip) {
+      showToast('+12 XP · Resposta com tradução!', 'ok');
     } else if (data.correction?.hasErrors) {
       showToast(`+12 XP · ${data.correction.issues.length} erro(s) salvo(s) na Revisão!`, 'ok');
     } else {
@@ -1224,7 +1302,7 @@ async function sendChatMessage(text, root, showToast) {
 
     if (callMode || getState().autoSpeak) {
       speakText(data.reply, {
-        accent: getState().accent,
+        accent: data.replyLang === 'pt' ? 'pt-BR' : getState().accent,
         rate: 0.96,
         onEnd: () => {
           if (callMode) scheduleAutoListen(root, showToast);

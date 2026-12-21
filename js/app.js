@@ -25,7 +25,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221o';
+} from './services/supabaseClient.js?v=20261221t';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -37,9 +37,9 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221o';
+} from './services/speech.js?v=20261221t';
 import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221s';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221s';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221t';
 import { renderPronunciationView } from './views/pronunciationView.js?v=20261221o';
 import { renderReviewView } from './views/reviewView.js?v=20261221o';
 import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221o';

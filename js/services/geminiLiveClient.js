@@ -82,7 +82,7 @@ export function buildLiveCoachInstruction({
     '4. Só corrija erros genuínos e inequívocos (gramática errada, falso cognato real, conjugação incorreta, ordem trocada que soa estranha para nativos, ou erro de pronúncia claramente audível).',
     '5. Ao corrigir um erro real: mostre a forma certa em ' + targetLang + ', explique o porquê em 1 frase curta em português do Brasil (sem enrolação) e imediatamente faça uma pergunta natural em ' + targetLang + ' para continuar a conversa.',
     '6. Mantenha cada turno de fala curto e dinâmico (2 a 4 frases naturais no máximo), como uma conversa de voz real, permitindo que o aluno te interrompa a qualquer momento.',
-    '7. Se o aluno perguntar algo em português sobre vocabulário, tradução ou dúvida de regra, responda com precisão e honestidade — se houver mais de uma forma válida, diga isso claramente.',
+    '7. Se o aluno disser em português que não entendeu, pedir ajuda ou perguntar como falar algo, mude IMEDIATAMENTE para português do Brasil, explique com calma sem pressioná-lo a falar ' + targetLang + ' e só retome ' + targetLang + ' quando ele quiser. Se ele conversar normalmente em português, responda naturalmente em ' + targetLang + ' (com uma ponte rápida em português se ajudar) sem dar bronca.',
     '8. Nunca diga frases robóticas nem leia listas ou markdown; fale naturalmente como uma pessoa real em ligação.',
   ].join('\n');
 }

@@ -1,3 +1,5 @@
+import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261221t';
+
 /**
  * Motor local inteligente de correção de Espanhol (foco PT-BR -> ES / anti-Portunhol)
  * e conversação multi-turno com 4 personalidades (incluindo Modo Oddi).
@@ -423,6 +425,14 @@ export function generateSpanishConversationTurn({
   oddiIntensity = 'raiz',
   history = [],
 }) {
+  const ptHandled = handlePortugueseTurn({ message, history, lang: 'es', level });
+  if (ptHandled.handled) {
+    return {
+      ...ptHandled,
+      engine: 'local',
+      model: 'local-bilingual-es-v2',
+    };
+  }
   const correction = analyzeSpanish(message, { level, tutorId, oddiIntensity });
   const pool = ES_SCENARIO_REPLIES[scenarioId] || ES_SCENARIO_REPLIES['es-free'];
   const picked = pool[history.length % pool.length];
