@@ -7,14 +7,14 @@
 import { PRONUNCIATION_CATEGORIES, PRONUNCIATION_DRILLS } from '../data/scenarios.js';
 import { getLevelMeta } from '../data/curriculum.js';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
-import { getState, recordPronunciationScore } from '../services/storage.js';
+import { getState, recordPronunciationScore } from '../services/storage.js?v=20261221';
 import {
   escapeHtml,
   scorePronunciation,
   speakEnglish,
   startListening,
   isSpeechRecognitionSupported,
-} from '../services/speech.js';
+} from '../services/speech.js?v=20261221';
 
 let activeCategory = 'all';
 let activeDrillId = PRONUNCIATION_DRILLS[0].id;

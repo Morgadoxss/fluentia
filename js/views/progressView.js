@@ -13,8 +13,8 @@ import {
   setPlacementResult,
   exportProgressJson,
   resetAllProgress,
-} from '../services/storage.js';
-import { escapeHtml } from '../services/speech.js';
+} from '../services/storage.js?v=20261221';
+import { escapeHtml } from '../services/speech.js?v=20261221';
 
 export function renderProgressView(root, { showToast, navigate }) {
   const state = getState();

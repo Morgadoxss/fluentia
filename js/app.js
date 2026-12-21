@@ -13,7 +13,7 @@ import {
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js';
+} from './services/storage.js?v=20261221';
 import {
   authGetCurrentUser,
   authLogin,
@@ -23,9 +23,16 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js';
-import { escapeHtml } from './services/speech.js';
-import { renderTrailView } from './views/trailView.js';
+} from './services/supabaseClient.js?v=20261221';
+import {
+  escapeHtml,
+  configureSpeechEngine,
+  GEMINI_TTS_VOICES,
+  getRankedEnglishVoices,
+  getActiveVoiceSummary,
+  speakEnglish,
+} from './services/speech.js?v=20261221';
+import { renderTrailView } from './views/trailView.js?v=20261221';
 import { renderChatView } from './views/chatView.js';
 import { renderPronunciationView } from './views/pronunciationView.js';
 import { renderReviewView } from './views/reviewView.js';
@@ -109,6 +116,14 @@ function syncHud() {
   document.getElementById('ai-status-dot').classList.toggle('online', hasGemini);
   document.getElementById('ai-status-label').textContent = hasGemini ? 'Gemini IA' : 'IA Local';
 
+  // Sincronizar motor de voz (Gemini 3.8 Neural TTS ou melhor voz local)
+  configureSpeechEngine({
+    apiKey: state.geminiConfig?.apiKey || '',
+    voiceEngine: state.voiceEngine || 'auto',
+    geminiVoice: state.geminiVoice || 'Sulafat',
+    browserVoiceName: state.browserVoiceName || '',
+  });
+
   // Usuário logado
   const uName = currentUser?.name || state.userName || 'Estudante';
   const avatarEl = document.getElementById('hud-user-avatar');
@@ -188,7 +203,46 @@ function openTutorModal() {
   modal.hidden = false;
 }
 
-// Modal: Configurar IA (Gemini)
+// Modal: Configurar IA (Gemini) & Voz
+function refreshVoiceNoteFromModal() {
+  const state = getState();
+  configureSpeechEngine({
+    apiKey: document.getElementById('gemini-key-input')?.value.trim() || '',
+    voiceEngine: document.getElementById('voice-engine-select')?.value || 'auto',
+    geminiVoice: document.getElementById('gemini-voice-select')?.value || 'Sulafat',
+    browserVoiceName: document.getElementById('browser-voice-select')?.value || '',
+  });
+  const note = document.getElementById('voice-active-note');
+  if (note) note.textContent = getActiveVoiceSummary(state.accent || 'en-US');
+}
+
+function populateVoiceControls() {
+  const state = getState();
+  const engineSel = document.getElementById('voice-engine-select');
+  const gemSel = document.getElementById('gemini-voice-select');
+  const brSel = document.getElementById('browser-voice-select');
+
+  if (engineSel) engineSel.value = state.voiceEngine || 'auto';
+  if (gemSel) {
+    gemSel.innerHTML = GEMINI_TTS_VOICES.map(
+      (v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.label)}</option>`
+    ).join('');
+    gemSel.value = state.geminiVoice || 'Sulafat';
+  }
+  if (brSel) {
+    const ranked = getRankedEnglishVoices(state.accent || 'en-US');
+    brSel.innerHTML =
+      `<option value="">Automática (melhor voz disponível)</option>` +
+      ranked
+        .map(
+          (v) => `<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`
+        )
+        .join('');
+    brSel.value = state.browserVoiceName || '';
+  }
+  refreshVoiceNoteFromModal();
+}
+
 function openAiModal() {
   const modal = document.getElementById('ai-modal');
   const state = getState();
@@ -196,6 +250,7 @@ function openAiModal() {
   document.getElementById('gemini-model-select').value = state.geminiConfig?.model || 'gemini-4-hydrogen';
   const fb = document.getElementById('gemini-test-feedback');
   fb.hidden = true;
+  populateVoiceControls();
   modal.hidden = false;
 }
 
@@ -245,10 +300,38 @@ function wireGlobalEvents() {
   document.getElementById('btn-save-gemini').addEventListener('click', () => {
     const apiKey = document.getElementById('gemini-key-input').value.trim();
     const model = document.getElementById('gemini-model-select').value;
+    const voiceEngine = document.getElementById('voice-engine-select')?.value || 'auto';
+    const geminiVoice = document.getElementById('gemini-voice-select')?.value || 'Sulafat';
+    const browserVoiceName = document.getElementById('browser-voice-select')?.value || '';
     updateGeminiConfig({ apiKey, model });
-    showToast(apiKey ? `Gemini (${model}) configurado!` : 'Modo Local salvo.', 'ok');
+    updateSettings({ voiceEngine, geminiVoice, browserVoiceName });
+    showToast(apiKey ? `Gemini (${model}) + voz ${geminiVoice} salvos!` : 'Configuração de voz salva.', 'ok');
     document.getElementById('ai-modal').hidden = true;
     renderCurrentView();
+  });
+
+  ['gemini-key-input', 'voice-engine-select', 'gemini-voice-select', 'browser-voice-select'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('change', () => {
+      refreshVoiceNoteFromModal();
+      if (id !== 'gemini-key-input') {
+        updateSettings({
+          voiceEngine: document.getElementById('voice-engine-select')?.value || 'auto',
+          geminiVoice: document.getElementById('gemini-voice-select')?.value || 'Sulafat',
+          browserVoiceName: document.getElementById('browser-voice-select')?.value || '',
+        });
+      }
+    });
+  });
+  document.getElementById('gemini-key-input')?.addEventListener('input', refreshVoiceNoteFromModal);
+
+  document.getElementById('btn-test-voice')?.addEventListener('click', () => {
+    refreshVoiceNoteFromModal();
+    const accent = getState().accent || 'en-US';
+    speakEnglish('Hi! Welcome to FluentIA. Your English is going to sound super natural.', {
+      accent,
+      rate: 0.98,
+    });
+    showToast('▶ Reproduzindo teste de voz...');
   });
 
   document.getElementById('btn-test-gemini').addEventListener('click', async () => {

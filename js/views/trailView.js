@@ -27,7 +27,7 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js';
+} from '../services/storage.js?v=20261221';
 import {
   escapeHtml,
   isSameEnglishAnswer,
@@ -37,8 +37,8 @@ import {
   startListening,
   startVoiceRecorder,
   isSpeechRecognitionSupported,
-} from '../services/speech.js';
-import { aiCheckText } from '../services/supabaseClient.js';
+} from '../services/speech.js?v=20261221';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221';
 
 let activePlayer = null;
 
@@ -623,7 +623,11 @@ function renderPlayer() {
     body.querySelector('#pl-autospeak-toggle')?.addEventListener('click', () => {
       const next = !(getState().autoSpeak !== false);
       updateSettings({ autoSpeak: next });
-      if (!next) stopSpeaking();
+      if (!next) {
+        stopSpeaking();
+      } else if (g.examples?.[0]?.en) {
+        speakEnglish(g.examples[0].en, { accent: getState().accent, rate: 0.95 });
+      }
       activePlayer?.showToast?.(next ? '🔊 Pronúncia automática ativada!' : '🔇 Pronúncia automática pausada.');
       renderPlayer();
     });
@@ -994,7 +998,12 @@ function renderPlayer() {
   body.querySelector('#pl-autospeak-toggle')?.addEventListener('click', () => {
     const next = !(getState().autoSpeak !== false);
     updateSettings({ autoSpeak: next });
-    if (!next) stopSpeaking();
+    if (!next) {
+      stopSpeaking();
+    } else {
+      const sample = activePlayer.checked ? ex.answerEn : (ex.audioText || ex.targetPhrase || ex.answerEn);
+      if (sample) speakEnglish(sample, { accent: getState().accent, rate: 0.96 });
+    }
     activePlayer?.showToast?.(next ? '🔊 Pronúncia automática ativada!' : '🔇 Pronúncia automática pausada.');
     renderPlayer();
   });

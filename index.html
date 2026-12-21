@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=20261221" />
 </head>
 <body>
   <!-- Tela de Login / Cadastro -->
@@ -221,8 +221,8 @@
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title">
       <div class="modal-head">
         <div>
-          <h2 id="ai-modal-title">Motor de IA do FluentIA</h2>
-          <p class="muted">Funciona 100% grátis no Modo Local ou com upgrade opcional via Google Gemini.</p>
+          <h2 id="ai-modal-title">Motor de IA &amp; Voz do FluentIA</h2>
+          <p class="muted">Funciona 100% grátis no Modo Local ou com upgrade opcional via Google Gemini (incluindo Voz Neural de estúdio).</p>
         </div>
         <button class="icon-btn" id="ai-modal-close" type="button" aria-label="Fechar">✕</button>
       </div>
@@ -244,7 +244,26 @@
 
         <div id="gemini-test-feedback" class="form-feedback" hidden></div>
 
+        <hr style="border:none;border-top:1px solid var(--border);margin:6px 0;" />
+        <strong style="font-size:0.92rem;">🎙️ Voz &amp; Pronúncia</strong>
+
+        <label class="field-label" for="voice-engine-select">Motor de voz</label>
+        <select id="voice-engine-select" class="text-input">
+          <option value="auto">Automático (Voz Neural Gemini com chave / melhor voz local)</option>
+          <option value="gemini">Voz Neural Gemini (estúdio · requer chave acima)</option>
+          <option value="browser">Voz do navegador (gratuita)</option>
+        </select>
+
+        <label class="field-label" for="gemini-voice-select">Voz Neural Gemini (3.8 Flash-Lite TTS)</label>
+        <select id="gemini-voice-select" class="text-input"></select>
+
+        <label class="field-label" for="browser-voice-select">Voz do navegador (reserva / gratuita)</label>
+        <select id="browser-voice-select" class="text-input"></select>
+
+        <div id="voice-active-note" class="info-banner" style="font-size:0.8rem;"></div>
+
         <div class="modal-actions">
+          <button class="btn btn-secondary" id="btn-test-voice" type="button">▶ Ouvir teste de voz</button>
           <button class="btn btn-secondary" id="btn-clear-gemini" type="button">Voltar ao Modo Local</button>
           <button class="btn btn-secondary" id="btn-test-gemini" type="button">Testar chave</button>
           <button class="btn btn-primary" id="btn-save-gemini" type="button">Salvar configuração</button>
@@ -284,6 +303,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/app.js?v=20261221"></script>
 </body>
 </html>

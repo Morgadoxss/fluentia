@@ -158,9 +158,34 @@ export function scorePronunciation(targetPhrase, spokenTranscript) {
 }
 
 // =========================================================
-// Síntese de Voz (TTS)
+// Síntese de Voz (Gemini 3.8 Neural TTS + Ranking Neural do Navegador)
 // =========================================================
+const GEMINI_TTS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+const GEMINI_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
+const TTS_CACHE_LIMIT = 150;
+
+export const GEMINI_TTS_VOICES = [
+  { id: 'Sulafat', label: 'Sulafat — Calorosa e natural (padrão)' },
+  { id: 'Kore', label: 'Kore — Firme e cristalina' },
+  { id: 'Aoede', label: 'Aoede — Suave e conversacional' },
+  { id: 'Puck', label: 'Puck — Jovem e animada' },
+  { id: 'Charon', label: 'Charon — Masculina informativa' },
+  { id: 'Achird', label: 'Achird — Amigável e leve' },
+];
+
+let speechConfig = {
+  apiKey: '',
+  voiceEngine: 'auto', // 'auto' | 'gemini' | 'browser'
+  geminiVoice: 'Sulafat',
+  browserVoiceName: '',
+};
+
 let cachedVoices = [];
+let activeAudioEl = null;
+let activeAbort = null;
+let speechSeqId = 0;
+const ttsBlobCache = new Map();
+
 if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   const loadVoices = () => {
     cachedVoices = window.speechSynthesis.getVoices() || [];
@@ -169,42 +194,302 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   window.speechSynthesis.onvoiceschanged = loadVoices;
 }
 
+export function configureSpeechEngine(cfg = {}) {
+  speechConfig = {
+    apiKey: String(cfg.apiKey ?? speechConfig.apiKey ?? '').trim(),
+    voiceEngine: ['auto', 'gemini', 'browser'].includes(cfg.voiceEngine)
+      ? cfg.voiceEngine
+      : (speechConfig.voiceEngine || 'auto'),
+    geminiVoice: String(cfg.geminiVoice ?? speechConfig.geminiVoice ?? 'Sulafat') || 'Sulafat',
+    browserVoiceName: String(cfg.browserVoiceName ?? speechConfig.browserVoiceName ?? ''),
+  };
+}
+
+function scoreBrowserVoice(v, accent) {
+  const name = String(v?.name || '').toLowerCase();
+  const lang = String(v?.lang || '').toLowerCase();
+  const target = String(accent || 'en-US').toLowerCase();
+
+  let score = 0;
+  if (lang === target) score += 40;
+  else if (lang.startsWith('en-us') || lang.startsWith('en-gb')) score += 20;
+  else if (lang.startsWith('en')) score += 8;
+
+  // Priorizar vozes neurais / naturais reais
+  if (/online\s*\(natural\)|natural|neural/i.test(name)) score += 90;
+  if (/google us english|google uk english/i.test(name)) score += 70;
+  else if (/^google /i.test(name)) score += 55;
+  if (/\b(enhanced|premium)\b/i.test(name)) score += 60;
+  if (/\b(samantha|daniel|ava|allison|karen|serena|oliver|moira|aria|guy|jenny|libby|sonia|ryan)\b/i.test(name)) {
+    score += 32;
+  }
+
+  // Penalizar fortemente vozes robóticas antigas (SAPI5 legado)
+  if (/microsoft\s+(david|zira|mark|hazel|george|susan|richard|james|linda|heera)/i.test(name) && !/natural|online/i.test(name)) {
+    score -= 70;
+  }
+  if (/espeak|festival|desktop/i.test(name) && !/natural|online/i.test(name)) {
+    score -= 40;
+  }
+
+  return score;
+}
+
+export function getRankedEnglishVoices(accent = 'en-US') {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices();
+  return voices
+    .filter((v) => String(v?.lang || '').toLowerCase().startsWith('en'))
+    .map((v) => ({ voice: v, score: scoreBrowserVoice(v, accent) }))
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.voice);
+}
+
+function pickBestBrowserVoice(accent) {
+  const ranked = getRankedEnglishVoices(accent);
+  if (ranked.length === 0) return null;
+  if (speechConfig.browserVoiceName) {
+    const chosen = ranked.find((v) => v.name === speechConfig.browserVoiceName);
+    if (chosen) return chosen;
+  }
+  return ranked[0];
+}
+
+export function getActiveVoiceSummary(accent = 'en-US') {
+  const wantsGemini =
+    speechConfig.voiceEngine === 'gemini' ||
+    (speechConfig.voiceEngine === 'auto' && Boolean(speechConfig.apiKey));
+  if (wantsGemini && speechConfig.apiKey) {
+    return `✨ Voz Neural Gemini ativa (${speechConfig.geminiVoice})`;
+  }
+  if (speechConfig.voiceEngine === 'gemini' && !speechConfig.apiKey) {
+    return '⚠️ Cole sua chave Gemini acima para ativar a Voz Neural (usando navegador por enquanto).';
+  }
+  const best = pickBestBrowserVoice(accent);
+  if (best) {
+    const isNatural = /natural|neural|google|enhanced|premium/i.test(best.name);
+    return `${isNatural ? '🟢' : '🌐'} Navegador: ${best.name} (${best.lang})${isNatural ? '' : ' — dica: ative a Voz Neural Gemini com sua chave ou use o Edge para vozes Natural grátis!'}`;
+  }
+  return '🌐 Voz padrão do navegador (nenhuma voz em inglês encontrada ainda).';
+}
+
+function base64ToBlob(base64, mimeType = 'audio/wav') {
+  const binStr = atob(base64);
+  const len = binStr.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i += 1) {
+    bytes[i] = binStr.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mimeType });
+}
+
+function extractAudioFromInteraction(data) {
+  if (data?.output_audio?.data) {
+    return { data: data.output_audio.data, mimeType: data.output_audio.mime_type || 'audio/wav' };
+  }
+  if (Array.isArray(data?.steps)) {
+    for (let i = data.steps.length - 1; i >= 0; i -= 1) {
+      const step = data.steps[i];
+      if (step?.type === 'model_output' && Array.isArray(step.content)) {
+        for (let j = step.content.length - 1; j >= 0; j -= 1) {
+          const item = step.content[j];
+          if (item?.type === 'audio' && item?.data) {
+            return { data: item.data, mimeType: item.mime_type || 'audio/wav' };
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function rememberTtsUrl(cacheKey, url) {
+  if (ttsBlobCache.size >= TTS_CACHE_LIMIT) {
+    const oldestKey = ttsBlobCache.keys().next().value;
+    const oldestUrl = ttsBlobCache.get(oldestKey);
+    ttsBlobCache.delete(oldestKey);
+    try {
+      URL.revokeObjectURL(oldestUrl);
+    } catch {
+      // ignore
+    }
+  }
+  ttsBlobCache.set(cacheKey, url);
+}
+
 export function stopSpeaking() {
+  speechSeqId += 1;
+  if (activeAbort) {
+    try {
+      activeAbort.abort();
+    } catch {
+      // ignore
+    }
+    activeAbort = null;
+  }
+  if (activeAudioEl) {
+    try {
+      activeAudioEl.pause();
+      activeAudioEl.currentTime = 0;
+    } catch {
+      // ignore
+    }
+    activeAudioEl = null;
+  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
 }
 
-export function speakEnglish(text, { accent = 'en-US', rate = 1.0, onStart, onEnd } = {}) {
+function speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd }) {
+  if (seq !== speechSeqId) return false;
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     onEnd?.();
     return false;
   }
-
-  const clean = String(text || '').trim();
-  if (!clean) return false;
-
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(clean);
   utter.lang = accent;
   utter.rate = rate;
   utter.pitch = 1.0;
 
-  const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices();
-  const exact = voices.filter((v) => v.lang.toLowerCase() === accent.toLowerCase());
-  const prefix = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
-  const preferred =
-    exact.find((v) => /natural|neural|aria|guy|jenny|google|samantha|daniel/i.test(v.name)) ||
-    exact[0] ||
-    prefix[0];
-
+  const preferred = pickBestBrowserVoice(accent);
   if (preferred) utter.voice = preferred;
-  utter.onstart = () => onStart?.();
-  utter.onend = () => onEnd?.();
-  utter.onerror = () => onEnd?.();
+  utter.onstart = () => {
+    if (seq === speechSeqId) onStart?.();
+  };
+  utter.onend = () => {
+    if (seq === speechSeqId) onEnd?.();
+  };
+  utter.onerror = () => {
+    if (seq === speechSeqId) onEnd?.();
+  };
 
   window.speechSynthesis.speak(utter);
   return true;
+}
+
+function playAudioUrl(url, { playbackRate = 1.0, seq, onStart, onEnd, onFail }) {
+  if (seq !== speechSeqId) return;
+  const audio = new Audio(url);
+  audio.playbackRate = playbackRate;
+  activeAudioEl = audio;
+  audio.onplay = () => {
+    if (seq === speechSeqId) onStart?.();
+  };
+  audio.onended = () => {
+    if (activeAudioEl === audio) activeAudioEl = null;
+    if (seq === speechSeqId) onEnd?.();
+  };
+  audio.onerror = () => {
+    if (activeAudioEl === audio) activeAudioEl = null;
+    if (seq === speechSeqId) onFail?.();
+  };
+  audio.play().catch(() => {
+    if (activeAudioEl === audio) activeAudioEl = null;
+    if (seq === speechSeqId) onFail?.();
+  });
+}
+
+async function speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd }) {
+  const voice = speechConfig.geminiVoice || 'Sulafat';
+  const slowFlag = rate < 0.85 ? 'slow' : 'normal';
+  const cacheKey = `${voice}|${accent}|${slowFlag}|${clean}`;
+  const playbackRate = rate < 0.85 ? 0.88 : 1.0;
+
+  const cachedUrl = ttsBlobCache.get(cacheKey);
+  if (cachedUrl) {
+    playAudioUrl(cachedUrl, {
+      playbackRate,
+      seq,
+      onStart,
+      onEnd,
+      onFail: () => speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd }),
+    });
+    return;
+  }
+
+  const controller = new AbortController();
+  activeAbort = controller;
+
+  const accentLabel = accent === 'en-GB' ? 'British English' : 'American English';
+  const style =
+    slowFlag === 'slow'
+      ? `natural ${accentLabel}, slow and crystal-clear enunciation for an English learner`
+      : `natural ${accentLabel}, clear, warm and conversational`;
+
+  try {
+    const res = await fetch(GEMINI_TTS_ENDPOINT, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': speechConfig.apiKey,
+      },
+      body: JSON.stringify({
+        model: GEMINI_TTS_MODEL,
+        store: false,
+        input: [
+          {
+            type: 'user_input',
+            content: [
+              {
+                type: 'text',
+                text: clean,
+                annotations: [{ type: 'speech_metadata', style }],
+              },
+            ],
+          },
+        ],
+        response_format: { type: 'audio' },
+        generation_config: {
+          speech_config: [{ voice }],
+        },
+      }),
+    });
+    if (activeAbort === controller) activeAbort = null;
+    if (seq !== speechSeqId) return;
+    if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+    const data = await res.json();
+    const audioBlock = extractAudioFromInteraction(data);
+    if (!audioBlock?.data) throw new Error('Audio vazio');
+    const blob = base64ToBlob(audioBlock.data, audioBlock.mimeType);
+    const url = URL.createObjectURL(blob);
+    rememberTtsUrl(cacheKey, url);
+    playAudioUrl(url, {
+      playbackRate,
+      seq,
+      onStart,
+      onEnd,
+      onFail: () => speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd }),
+    });
+  } catch (err) {
+    if (activeAbort === controller) activeAbort = null;
+    if (err?.name === 'AbortError' || seq !== speechSeqId) return;
+    speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd });
+  }
+}
+
+export function speakEnglish(text, { accent = 'en-US', rate = 1.0, onStart, onEnd } = {}) {
+  const clean = String(text || '').trim();
+  if (!clean) {
+    onEnd?.();
+    return false;
+  }
+
+  stopSpeaking();
+  const seq = speechSeqId;
+
+  const useGemini =
+    Boolean(speechConfig.apiKey) &&
+    (speechConfig.voiceEngine === 'gemini' || speechConfig.voiceEngine === 'auto');
+
+  if (useGemini) {
+    speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd });
+    return true;
+  }
+
+  return speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd });
 }
 
 // =========================================================

@@ -12,14 +12,14 @@ import {
   appendChatTurn,
   clearScenarioChat,
   logMistake,
-} from '../services/storage.js';
+} from '../services/storage.js?v=20261221';
 import {
   escapeHtml,
   speakEnglish,
   startListening,
   isSpeechRecognitionSupported,
-} from '../services/speech.js';
-import { aiChatTurn } from '../services/supabaseClient.js';
+} from '../services/speech.js?v=20261221';
+import { aiChatTurn } from '../services/supabaseClient.js?v=20261221';
 
 let activeScenarioId = 'cafe';
 let openTranslations = new Set();
