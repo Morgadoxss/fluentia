@@ -1417,8 +1417,41 @@ button, input, select, textarea { font-family: inherit; }
 .toast.ok { background: #059669; }
 .toast.warn { background: #dc2626; }
 
-/* ======================== AUTH SCREEN ======================== */
-.auth-screen[hidden], .app-shell[hidden] { display: none !important; }
+/* ======================== BOOT & AUTH SCREEN ======================== */
+.boot-screen[hidden], .auth-screen[hidden], .app-shell[hidden] { display: none !important; }
+
+.boot-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 12% 18%, rgba(16, 185, 129, 0.14), transparent 36%),
+    radial-gradient(circle at 88% 82%, rgba(239, 68, 68, 0.11), transparent 34%),
+    var(--bg);
+}
+.boot-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.boot-logo {
+  width: 56px;
+  height: 56px;
+  font-size: 1.75rem;
+  border-radius: 16px;
+}
+.boot-spinner {
+  width: 26px;
+  height: 26px;
+  border: 3px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 999px;
+  animation: bootSpin 0.75s linear infinite;
+}
+@keyframes bootSpin {
+  to { transform: rotate(360deg); }
+}
 
 .auth-screen {
   position: relative;

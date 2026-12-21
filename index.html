@@ -11,11 +11,20 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261221" />
+  <link rel="stylesheet" href="./styles.css?v=20261221b" />
 </head>
 <body>
+  <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
+  <div id="boot-screen" class="boot-screen" aria-label="Carregando FluentIA">
+    <div class="boot-card">
+      <div class="brand-logo boot-logo" aria-hidden="true">F</div>
+      <div class="boot-spinner" aria-hidden="true"></div>
+      <span class="muted" style="font-size:0.88rem;font-weight:600;">Carregando FluentIA...</span>
+    </div>
+  </div>
+
   <!-- Tela de Login / Cadastro -->
-  <section id="auth-screen" class="auth-screen" aria-label="Acesso à plataforma">
+  <section id="auth-screen" class="auth-screen" hidden aria-label="Acesso à plataforma">
     <button class="icon-btn auth-theme-btn" id="btn-auth-theme-toggle" type="button" aria-label="Alternar tema claro e escuro" title="Alternar tema">☀️</button>
     <div class="auth-shell">
       <div class="auth-hero">
@@ -303,6 +312,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261221"></script>
+  <script type="module" src="./js/app.js?v=20261221b"></script>
 </body>
 </html>

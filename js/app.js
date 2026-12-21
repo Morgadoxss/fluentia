@@ -377,12 +377,16 @@ function wireGlobalEvents() {
 }
 
 function showAuthScreen(tab = 'login') {
+  const boot = document.getElementById('boot-screen');
+  if (boot) boot.hidden = true;
   document.getElementById('auth-screen').hidden = false;
   document.getElementById('app-shell').hidden = true;
   switchAuthTab(tab);
 }
 
 function showAppShell() {
+  const boot = document.getElementById('boot-screen');
+  if (boot) boot.hidden = true;
   document.getElementById('auth-screen').hidden = true;
   document.getElementById('app-shell').hidden = false;
   syncHud();
