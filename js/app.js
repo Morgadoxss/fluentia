@@ -4,7 +4,7 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261221m';
+import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261221n';
 import { TUTORS, getTutor } from './data/tutors.js';
 import {
   getState,
@@ -15,7 +15,7 @@ import {
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js?v=20261221m';
+} from './services/storage.js?v=20261221n';
 import {
   authGetCurrentUser,
   authLogin,
@@ -25,7 +25,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221m';
+} from './services/supabaseClient.js?v=20261221n';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -37,16 +37,16 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221m';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221m';
-import { renderChatView } from './views/chatView.js?v=20261221m';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221m';
-import { renderReviewView } from './views/reviewView.js?v=20261221m';
-import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221m';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221m';
-import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221m';
-import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221m';
-import { setBuddyPartner } from './services/storage.js?v=20261221m';
+} from './services/speech.js?v=20261221n';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221n';
+import { renderChatView } from './views/chatView.js?v=20261221n';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221n';
+import { renderReviewView } from './views/reviewView.js?v=20261221n';
+import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221n';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221n';
+import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221n';
+import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221n';
+import { setBuddyPartner } from './services/storage.js?v=20261221n';
 
 let activeTab = 'trail';
 let currentUser = null;

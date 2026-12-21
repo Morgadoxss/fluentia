@@ -6,17 +6,17 @@
  * - Demais HTML / JS / CSS: network-first com fallback para cache
  */
 
-const CACHE_NAME = 'fluentia-cache-v20261221m';
+const CACHE_NAME = 'fluentia-cache-v20261221n';
 const AUDIO_CACHE = 'fluentia-audio-v1';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=20261221m',
+  './styles.css?v=20261221n',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './js/app.js?v=20261221m',
+  './js/app.js?v=20261221n',
 ];
 
 self.addEventListener('install', (event) => {

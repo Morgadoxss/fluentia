@@ -10,9 +10,9 @@ import {
   getAllVocabItems,
   classifyMistakeCategory,
   buildWeaknessDrillLesson,
-} from '../data/curriculum.js?v=20261221m';
-import { getState, reviewCard, resolveMistake, addVocabToDeck } from '../services/storage.js?v=20261221m';
-import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261221m';
+} from '../data/curriculum.js?v=20261221n';
+import { getState, reviewCard, resolveMistake, addVocabToDeck } from '../services/storage.js?v=20261221n';
+import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261221n';
 
 let activeSubtab = 'flashcards';
 let cardIndex = 0;
