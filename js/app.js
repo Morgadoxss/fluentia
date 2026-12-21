@@ -67,7 +67,8 @@ function renderCurrentView() {
 
 function syncHud() {
   const state = getState();
-  document.documentElement.setAttribute('data-theme', state.theme || 'light');
+  const activeTheme = state.theme === 'light' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', activeTheme);
 
   // Nível
   const select = document.getElementById('top-level-select');
@@ -114,7 +115,11 @@ function syncHud() {
   if (nameEl) nameEl.textContent = uName.split(' ')[0];
 
   // Tema
-  document.getElementById('btn-theme-toggle').textContent = state.theme === 'dark' ? '☀️' : '🌙';
+  const themeIcon = activeTheme === 'dark' ? '☀️' : '🌙';
+  const themeBtn = document.getElementById('btn-theme-toggle');
+  const authThemeBtn = document.getElementById('btn-auth-theme-toggle');
+  if (themeBtn) themeBtn.textContent = themeIcon;
+  if (authThemeBtn) authThemeBtn.textContent = themeIcon;
 
   // Badge de erros abertos
   const openMistakes = state.mistakesLog.filter((m) => !m.resolved).length;
@@ -215,10 +220,12 @@ function wireGlobalEvents() {
     if (activeTab === 'pronunciation') renderCurrentView();
   });
 
-  document.getElementById('btn-theme-toggle').addEventListener('click', () => {
-    const next = getState().theme === 'dark' ? 'light' : 'dark';
+  const handleThemeToggle = () => {
+    const next = getState().theme === 'light' ? 'dark' : 'light';
     updateSettings({ theme: next });
-  });
+  };
+  document.getElementById('btn-theme-toggle')?.addEventListener('click', handleThemeToggle);
+  document.getElementById('btn-auth-theme-toggle')?.addEventListener('click', handleThemeToggle);
 
   document.getElementById('btn-ai-config').addEventListener('click', openAiModal);
   document.getElementById('ai-modal-close').addEventListener('click', () => {

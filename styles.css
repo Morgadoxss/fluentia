@@ -1243,6 +1243,7 @@ button, input, select, textarea { font-family: inherit; }
 .auth-screen[hidden], .app-shell[hidden] { display: none !important; }
 
 .auth-screen {
+  position: relative;
   min-height: 100vh;
   display: grid;
   place-items: center;
@@ -1251,6 +1252,13 @@ button, input, select, textarea { font-family: inherit; }
     radial-gradient(circle at 12% 18%, rgba(16, 185, 129, 0.14), transparent 36%),
     radial-gradient(circle at 88% 82%, rgba(239, 68, 68, 0.11), transparent 34%),
     var(--bg);
+}
+
+.auth-theme-btn {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 20;
 }
 
 .auth-shell {

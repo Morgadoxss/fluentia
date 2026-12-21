@@ -7,7 +7,7 @@ import { LEVELS, LESSONS, getAllVocabItems, getLessonsByLevel } from '../data/cu
 import { saveCloudProgress } from './supabaseClient.js';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
-const THEME_KEY = 'fluentia_theme_v1';
+const THEME_KEY = 'fluentia_theme_v2';
 const GEMINI_SESSION_KEY = 'fluentia_gemini_session';
 
 let activeUserId = null;
@@ -53,9 +53,9 @@ function stripGeminiConfig(obj) {
 
 function getSavedTheme() {
   try {
-    return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
+    return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
   } catch {
-    return 'light';
+    return 'dark';
   }
 }
 
