@@ -4,7 +4,7 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, STUDY_PLANS, getLevels } from './data/curriculum.js?v=20261221k';
+import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261221l';
 import { TUTORS, getTutor } from './data/tutors.js';
 import {
   getState,
@@ -15,7 +15,7 @@ import {
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js?v=20261221k';
+} from './services/storage.js?v=20261221l';
 import {
   authGetCurrentUser,
   authLogin,
@@ -25,7 +25,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221k';
+} from './services/supabaseClient.js?v=20261221l';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -37,12 +37,12 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221k';
-import { renderTrailView } from './views/trailView.js?v=20261221k';
-import { renderChatView } from './views/chatView.js?v=20261221k';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221k';
-import { renderReviewView } from './views/reviewView.js?v=20261221k';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221k';
+} from './services/speech.js?v=20261221l';
+import { renderTrailView } from './views/trailView.js?v=20261221l';
+import { renderChatView } from './views/chatView.js?v=20261221l';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221l';
+import { renderReviewView } from './views/reviewView.js?v=20261221l';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221l';
 
 let activeTab = 'trail';
 let currentUser = null;
@@ -571,12 +571,12 @@ function openOnboardingModal() {
             <button class="onboard-choice ${pickedLang === 'en' ? 'active' : ''}" data-ob-lang="en" type="button">
               <span class="ob-emoji">🇺🇸</span>
               <strong>Inglês</strong>
-              <span class="muted">65 lições · A1 ao Nativo+</span>
+              <span class="muted">${getTotalCourseStats('en').lessonsCount} lições · ${getTotalCourseStats('en').exercisesCount} exercícios</span>
             </button>
             <button class="onboard-choice ${pickedLang === 'es' ? 'active' : ''}" data-ob-lang="es" type="button">
               <span class="ob-emoji">🇪🇸</span>
               <strong>Espanhol</strong>
-              <span class="muted">50 lições · A1 ao Nativo+</span>
+              <span class="muted">${getTotalCourseStats('es').lessonsCount} lições · ${getTotalCourseStats('es').exercisesCount} exercícios</span>
             </button>
           </div>
           <div class="modal-actions">

@@ -1,7 +1,10 @@
-import { EXTRA_LESSONS_ES } from './curriculumEsExtra.js?v=20261221k';
+import { EXTRA_LESSONS_ES } from './curriculumEsExtra.js?v=20261221l';
+import { EXPAND_ES_1 } from './curriculumExpandEs1.js?v=20261221l';
+import { EXPAND_ES_2 } from './curriculumExpandEs2.js?v=20261221l';
+import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261221l';
 
 /**
- * Currículo completo de Espanhol (5 níveis, 10 capítulos, 50 lições, 250 exercícios)
+ * Currículo completo de Espanhol (5 níveis, 20 capítulos, 100 lições, 1.000 exercícios)
  * focado nos erros típicos de brasileiros (Portunhol, falsos cognatos, muy/mucho,
  * por/para, gustar, subjuntivo, verbos de mudança, gírias da Espanha e LATAM).
  */
@@ -81,6 +84,26 @@ export const CHAPTERS_ES = [
     lessonIds: ['es-beg-4', 'es-beg-3b', 'es-beg-4b', 'es-beg-5'],
   },
   {
+    id: 'es-beg-cap-3',
+    level: 'iniciante',
+    order: 3,
+    icon: '🏠',
+    title: 'Casa, Compras & Serviços A1–A2',
+    subtitle: 'Móveis, hay vs está, supermercado, roupas, transporte e checkpoint.',
+    badge: 'Dia a dia A2',
+    lessonIds: ['es-beg-6', 'es-beg-7', 'es-beg-8', 'es-beg-9', 'es-beg-cp3'],
+  },
+  {
+    id: 'es-beg-cap-4',
+    level: 'iniciante',
+    order: 4,
+    icon: '☀️',
+    title: 'Clima, Lazer & Conversa A2',
+    subtitle: 'Clima, esportes, farmácia, descrições de pessoas e prova final A2.',
+    badge: 'Rumo ao B1',
+    lessonIds: ['es-beg-10', 'es-beg-11', 'es-beg-12', 'es-beg-13', 'es-beg-cp4'],
+  },
+  {
     id: 'es-int-cap-1',
     level: 'intermediario',
     order: 1,
@@ -99,6 +122,26 @@ export const CHAPTERS_ES = [
     subtitle: 'Verbo gustar/encantar, rotina, e-mails, comparativos e reuniões.',
     badge: 'Independência B2',
     lessonIds: ['es-int-3b', 'es-int-4', 'es-int-4b', 'es-int-4c', 'es-int-5'],
+  },
+  {
+    id: 'es-int-cap-3',
+    level: 'intermediario',
+    order: 3,
+    icon: '📝',
+    title: 'Narrativas, Pronomes & Vida Real B1–B2',
+    subtitle: 'Lo/la/le/se, perfecto vs indefinido, futuro simples e reclamações.',
+    badge: 'Narrativa B1–B2',
+    lessonIds: ['es-int-6', 'es-int-7', 'es-int-8', 'es-int-9', 'es-int-cp3'],
+  },
+  {
+    id: 'es-int-cap-4',
+    level: 'intermediario',
+    order: 4,
+    icon: '🧑‍💻',
+    title: 'Opinião, Carreira & Tech B2',
+    subtitle: 'Acordo/desacordo, condicional, entrevistas, remoto e prova final B2.',
+    badge: 'Rumo ao C1',
+    lessonIds: ['es-int-10', 'es-int-11', 'es-int-12', 'es-int-13', 'es-int-cp4'],
   },
   {
     id: 'es-adv-cap-1',
@@ -121,6 +164,26 @@ export const CHAPTERS_ES = [
     lessonIds: ['es-adv-4', 'es-adv-4b', 'es-adv-4c', 'es-adv-5'],
   },
   {
+    id: 'es-adv-cap-3',
+    level: 'avancado',
+    order: 3,
+    icon: '⚖️',
+    title: 'Subjuntivo Avançado & Contraste C1',
+    subtitle: 'Imperfecto de subjuntivo, conectores, falsos cognatos e preposições.',
+    badge: 'Precisão C1',
+    lessonIds: ['es-adv-6', 'es-adv-7', 'es-adv-8', 'es-adv-9', 'es-adv-cp3'],
+  },
+  {
+    id: 'es-adv-cap-4',
+    level: 'avancado',
+    order: 4,
+    icon: '📈',
+    title: 'Liderança, Finanças & Projetos C1',
+    subtitle: 'Escopo, gráficos, feedback, economia hispânica e prova final C1.',
+    badge: 'Rumo à Fluência',
+    lessonIds: ['es-adv-10', 'es-adv-11', 'es-adv-12', 'es-adv-13', 'es-adv-cp4'],
+  },
+  {
     id: 'es-flu-cap-1',
     level: 'fluente',
     order: 1,
@@ -141,6 +204,26 @@ export const CHAPTERS_ES = [
     lessonIds: ['es-flu-3b', 'es-flu-4', 'es-flu-4b', 'es-flu-4c', 'es-flu-5'],
   },
   {
+    id: 'es-flu-cap-3',
+    level: 'fluente',
+    order: 3,
+    icon: '✒️',
+    title: 'Estilo, Precisão & Discurso C2',
+    subtitle: 'Pluscuamperfecto de subjuntivo, marcadores cultos, relatórios e ética.',
+    badge: 'Estilo C2',
+    lessonIds: ['es-flu-6', 'es-flu-7', 'es-flu-8', 'es-flu-9', 'es-flu-cp3'],
+  },
+  {
+    id: 'es-flu-cap-4',
+    level: 'fluente',
+    order: 4,
+    icon: '🎭',
+    title: 'Cultura, Literatura & Persuasão C2',
+    subtitle: 'Ser/estar avançado, ironia, crítica cultural, oratória e prova final C2.',
+    badge: 'Fluência Plena',
+    lessonIds: ['es-flu-10', 'es-flu-11', 'es-flu-12', 'es-flu-13', 'es-flu-cp4'],
+  },
+  {
     id: 'es-nat-cap-1',
     level: 'nativo',
     order: 1,
@@ -159,6 +242,26 @@ export const CHAPTERS_ES = [
     subtitle: 'Tomar el pelo, ser pan comido, ditados e improviso nativo.',
     badge: 'Nativo+',
     lessonIds: ['es-nat-4', 'es-nat-4b', 'es-nat-4c', 'es-nat-5'],
+  },
+  {
+    id: 'es-nat-cap-3',
+    level: 'nativo',
+    order: 3,
+    icon: '🌎',
+    title: 'Sotaques & Gírias Regionais Reais',
+    subtitle: 'Espanha, México, Argentina/Uruguai, Colômbia, Chile e Peru.',
+    badge: 'Mundo Hispânico',
+    lessonIds: ['es-nat-6', 'es-nat-7', 'es-nat-8', 'es-nat-9', 'es-nat-cp3'],
+  },
+  {
+    id: 'es-nat-cap-4',
+    level: 'nativo',
+    order: 4,
+    icon: '🏆',
+    title: 'Expressões Idiomáticas & Fala Rápida',
+    subtitle: 'Corpo humano, refranes, muletillas, internet e prova final Nativo+.',
+    badge: 'Maestria Total',
+    lessonIds: ['es-nat-10', 'es-nat-11', 'es-nat-12', 'es-nat-13', 'es-nat-cp4'],
   },
 ];
 
@@ -2163,20 +2266,31 @@ for (const ch of CHAPTERS_ES) {
   }
 }
 
-export const LESSONS_ES = [...BASE_LESSONS_ES, ...EXTRA_LESSONS_ES]
-  .map((lesson) => {
-    const meta = esOrderMap.get(lesson.id);
-    return {
-      ...lesson,
-      chapterId: meta?.chapterId || lesson.chapterId,
-      order: meta?.order ?? lesson.order,
-    };
-  })
-  .sort((a, b) => {
-    const lvlOrd = { iniciante: 1, intermediario: 2, avancado: 3, fluente: 4, nativo: 5 };
-    const diff = (lvlOrd[a.level] || 99) - (lvlOrd[b.level] || 99);
-    return diff !== 0 ? diff : a.order - b.order;
-  });
+const ES_LEGACY_CHECKPOINT_IDS = new Set(['es-beg-5', 'es-int-5', 'es-adv-5', 'es-flu-5', 'es-nat-5']);
+const ES_FINAL_EXAM_IDS = new Set(['es-beg-cp4', 'es-int-cp4', 'es-adv-cp4', 'es-flu-cp4', 'es-nat-cp4']);
+
+export const LESSONS_ES = expandLessonsToBusuuScale(
+  [...BASE_LESSONS_ES, ...EXTRA_LESSONS_ES, ...EXPAND_ES_1, ...EXPAND_ES_2]
+    .map((lesson) => {
+      const meta = esOrderMap.get(lesson.id);
+      return {
+        ...lesson,
+        chapterId: meta?.chapterId || lesson.chapterId,
+        order: meta?.order ?? lesson.order,
+        isCheckpoint: Boolean(
+          lesson.isCheckpoint || ES_LEGACY_CHECKPOINT_IDS.has(lesson.id) || ES_FINAL_EXAM_IDS.has(lesson.id)
+        ),
+        isFinalExam: ES_FINAL_EXAM_IDS.has(lesson.id),
+      };
+    })
+    .sort((a, b) => {
+      const lvlOrd = { iniciante: 1, intermediario: 2, avancado: 3, fluente: 4, nativo: 5 };
+      const diff = (lvlOrd[a.level] || 99) - (lvlOrd[b.level] || 99);
+      return diff !== 0 ? diff : a.order - b.order;
+    }),
+  'es',
+  10
+);
 
 export const PLACEMENT_QUESTIONS_ES = [
   {
