@@ -32,7 +32,7 @@ import {
   buildLiveCoachInstruction,
 } from '../services/geminiLiveClient.js?v=20261221o';
 
-let chatMode = 'live'; // 'live' | 'text'
+let chatMode = 'text'; // 'text' (grátis, sem chave) | 'live' (Gemini 4 Live, chave própria opcional)
 let activeScenarioId = 'cafe';
 let openTranslations = new Set();
 let isSending = false;
@@ -473,15 +473,15 @@ export function renderChatView(root, { showToast }) {
   const modeSwitchHtml = `
     <div class="chat-top-bar">
       <div>
-        <h1>Estúdio Ao Vivo &amp; Conversação (${lang === 'es' ? '🇪🇸 Espanhol' : '🇺🇸 Inglês'})</h1>
-        <p class="muted">Pratique ${langName} em chamada simultânea via <strong>${escapeHtml(GEMINI_LIVE_MODEL)}</strong> ou no chat por cenários com correção detalhada.</p>
+        <h1>Conversação &amp; Voz (${lang === 'es' ? '🇪🇸 Espanhol' : '🇺🇸 Inglês'})</h1>
+        <p class="muted">Converse por voz ou texto em cenários reais com correção imediata — 100% grátis e sem chave. Ou use o modo <strong>${escapeHtml(GEMINI_LIVE_MODEL)}</strong> opcional com sua própria chave.</p>
       </div>
       <div class="chat-mode-switch" role="tablist" aria-label="Modo de conversação">
-        <button class="chat-mode-btn ${chatMode === 'live' ? 'active' : ''}" data-chat-mode="live" role="tab" aria-selected="${chatMode === 'live'}" type="button">
-          🎙️ Chamada Ao Vivo
-        </button>
         <button class="chat-mode-btn ${chatMode === 'text' ? 'active' : ''}" data-chat-mode="text" role="tab" aria-selected="${chatMode === 'text'}" type="button">
-          💬 Chat &amp; Cenários
+          💬 Chat &amp; Voz (Grátis)
+        </button>
+        <button class="chat-mode-btn ${chatMode === 'live' ? 'active' : ''}" data-chat-mode="live" role="tab" aria-selected="${chatMode === 'live'}" type="button">
+          ⚡ Live (Chave própria)
         </button>
       </div>
     </div>
@@ -510,7 +510,7 @@ export function renderChatView(root, { showToast }) {
           <div class="live-orb-stage" id="live-orb-stage" data-state="${liveState}">
             <div class="live-orb-ring ring-3" aria-hidden="true"></div>
             <div class="live-orb-ring ring-2" aria-hidden="true"></div>
-            <div class="live-orb" id="live-orb" aria-hidden="true">
+            <div class="live-orb" id="live-orb" role="button" tabindex="0" aria-label="Iniciar chamada ao vivo" style="cursor:pointer;">
               <span class="live-orb-emoji">${tutor.emoji}</span>
             </div>
           </div>
@@ -680,6 +680,28 @@ export function renderChatView(root, { showToast }) {
       showToast('Chave salva neste navegador! Conectando ao vivo...', 'ok');
       renderChatView(root, { showToast });
       startLiveCall(root, showToast);
+    });
+
+    const handleOrbAction = () => {
+      if (isActive) return;
+      if (hasKey) {
+        startLiveCall(root, showToast);
+      } else {
+        const keyInput = root.querySelector('#live-inline-key');
+        if (keyInput) {
+          keyInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          keyInput.focus();
+        }
+        showToast('Cole sua chave Google Gemini abaixo para ativar a chamada ao vivo.', 'warn');
+      }
+    };
+    const orbEl = root.querySelector('#live-orb');
+    orbEl?.addEventListener('click', handleOrbAction);
+    orbEl?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handleOrbAction();
+      }
     });
 
     root.querySelector('#live-btn-start')?.addEventListener('click', () => startLiveCall(root, showToast));
