@@ -39,7 +39,7 @@ import {
   speakText,
 } from './services/speech.js?v=20261221o';
 import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221o';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221o';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221r';
 import { renderPronunciationView } from './views/pronunciationView.js?v=20261221o';
 import { renderReviewView } from './views/reviewView.js?v=20261221o';
 import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221o';

@@ -140,11 +140,17 @@ function renderLiveStatusDom() {
   const intBtn = document.getElementById('live-btn-interrupt');
   const startBtn = document.getElementById('live-btn-start');
   const stopBtn = document.getElementById('live-btn-stop');
+  const configCard = document.getElementById('live-config-card');
+  const transcriptCard = document.getElementById('live-transcript-card');
+  const nudgeForm = document.getElementById('live-nudge-form');
   const nudgeInput = document.getElementById('live-nudge-input');
   const nudgeBtn = document.getElementById('live-nudge-btn');
 
   const copy = liveStatusCopy(liveState);
-  const isActive = Boolean(liveSession) && ['connecting', 'listening', 'speaking', 'muted'].includes(liveState);
+  const isLiveConnected = Boolean(liveSession) && ['listening', 'speaking', 'muted'].includes(liveState);
+  const isConnecting = Boolean(liveSession) && liveState === 'connecting';
+  const isActive = isLiveConnected || isConnecting;
+  const hasKey = Boolean(getState().geminiConfig?.apiKey);
 
   if (stage) stage.dataset.state = liveState;
   if (titleEl) titleEl.textContent = copy.title;
@@ -153,21 +159,31 @@ function renderLiveStatusDom() {
     errEl.hidden = !liveErrorMsg;
     errEl.textContent = liveErrorMsg;
   }
-  if (timerEl) timerEl.textContent = formatCallDuration(liveStartedAt);
+  if (timerEl) {
+    timerEl.hidden = !isActive;
+    timerEl.textContent = formatCallDuration(liveStartedAt);
+  }
   if (muteBtn) {
-    muteBtn.hidden = !isActive;
-    muteBtn.disabled = liveState === 'connecting';
+    muteBtn.hidden = !isLiveConnected;
+    muteBtn.disabled = !isLiveConnected;
     muteBtn.textContent = liveMuted ? '🎙️ Ativar Mic' : '🔇 Mutar';
     muteBtn.classList.toggle('is-muted', liveMuted);
   }
   if (intBtn) {
-    intBtn.hidden = !isActive;
-    intBtn.disabled = liveState !== 'speaking';
+    const canInterrupt = isLiveConnected && liveState === 'speaking';
+    intBtn.hidden = !canInterrupt;
+    intBtn.disabled = !canInterrupt;
   }
-  if (stopBtn) stopBtn.hidden = !isActive;
-  if (startBtn) startBtn.hidden = isActive;
-  if (nudgeInput) nudgeInput.disabled = !isActive || liveState === 'connecting';
-  if (nudgeBtn) nudgeBtn.disabled = !isActive || liveState === 'connecting';
+  if (stopBtn) {
+    stopBtn.hidden = !isActive;
+    stopBtn.textContent = isConnecting ? '⏹️ Cancelar' : '⏹️ Encerrar';
+  }
+  if (startBtn) startBtn.hidden = isActive || !hasKey;
+  if (configCard) configCard.hidden = isActive;
+  if (transcriptCard) transcriptCard.hidden = !isActive && liveTranscript.length === 0;
+  if (nudgeForm) nudgeForm.hidden = !isLiveConnected;
+  if (nudgeInput) nudgeInput.disabled = !isLiveConnected;
+  if (nudgeBtn) nudgeBtn.disabled = !isLiveConnected;
 
   document.querySelectorAll('[data-live-lock]').forEach((el) => {
     el.disabled = isActive;
@@ -473,7 +489,11 @@ export function renderChatView(root, { showToast }) {
 
   if (chatMode === 'live') {
     const statusCopy = liveStatusCopy(liveState);
-    const isActive = Boolean(liveSession) && ['connecting', 'listening', 'speaking', 'muted'].includes(liveState);
+    const isLiveConnected = Boolean(liveSession) && ['listening', 'speaking', 'muted'].includes(liveState);
+    const isConnecting = Boolean(liveSession) && liveState === 'connecting';
+    const isActive = isLiveConnected || isConnecting;
+    const canInterrupt = isLiveConnected && liveState === 'speaking';
+    const showTranscriptCard = isActive || liveTranscript.length > 0;
     const pickedVoice = state.geminiVoice || 'Sulafat';
 
     root.innerHTML = `
@@ -484,7 +504,7 @@ export function renderChatView(root, { showToast }) {
           <div class="live-stage-badges">
             <span class="tag tag-green">⚡ ${escapeHtml(GEMINI_LIVE_MODEL)} · Simultâneo</span>
             <span class="tag tag-blue">✅ Correção real · zero erros inventados</span>
-            <span class="live-timer-pill" id="live-timer">${formatCallDuration(liveStartedAt)}</span>
+            <span class="live-timer-pill" id="live-timer" ${isActive ? '' : 'hidden'}>${formatCallDuration(liveStartedAt)}</span>
           </div>
 
           <div class="live-orb-stage" id="live-orb-stage" data-state="${liveState}">
@@ -503,17 +523,17 @@ export function renderChatView(root, { showToast }) {
           <div id="live-error-box" class="form-feedback err" ${liveErrorMsg ? '' : 'hidden'}>${escapeHtml(liveErrorMsg)}</div>
 
           <div class="live-controls">
-            <button class="btn btn-primary live-cta-btn" id="live-btn-start" type="button" ${isActive ? 'hidden' : ''}>
+            <button class="btn btn-primary live-cta-btn" id="live-btn-start" type="button" ${isActive || !hasKey ? 'hidden' : ''}>
               🎙️ Iniciar Conversa Ao Vivo
             </button>
-            <button class="btn btn-secondary ${liveMuted ? 'is-muted' : ''}" id="live-btn-mute" type="button" ${isActive ? '' : 'hidden'}>
+            <button class="btn btn-secondary ${liveMuted ? 'is-muted' : ''}" id="live-btn-mute" type="button" ${isLiveConnected ? '' : 'hidden'}>
               ${liveMuted ? '🎙️ Ativar Mic' : '🔇 Mutar'}
             </button>
-            <button class="btn btn-secondary" id="live-btn-interrupt" type="button" ${isActive ? '' : 'hidden'} ${liveState !== 'speaking' ? 'disabled' : ''}>
+            <button class="btn btn-secondary" id="live-btn-interrupt" type="button" ${canInterrupt ? '' : 'hidden'}>
               ✋ Interromper IA
             </button>
             <button class="btn btn-oddi" id="live-btn-stop" type="button" ${isActive ? '' : 'hidden'}>
-              ⏹️ Encerrar
+              ${isConnecting ? '⏹️ Cancelar' : '⏹️ Encerrar'}
             </button>
           </div>
 
@@ -541,7 +561,7 @@ export function renderChatView(root, { showToast }) {
         </section>
 
         <aside class="live-side-panel">
-          <div class="card live-config-card">
+          <div class="card live-config-card" id="live-config-card" ${isActive ? 'hidden' : ''}>
             <strong style="font-size:0.9rem;">Configuração da Chamada</strong>
             <div class="live-config-grid">
               <label class="live-field">
@@ -602,15 +622,15 @@ export function renderChatView(root, { showToast }) {
             }
           </div>
 
-          <div class="card live-transcript-card">
+          <div class="card live-transcript-card" id="live-transcript-card" ${showTranscriptCard ? '' : 'hidden'}>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
               <strong style="font-size:0.9rem;">Legenda ao vivo</strong>
               <span class="muted" style="font-size:0.74rem;">Clique em qualquer palavra para ouvir</span>
             </div>
             <div class="live-transcript-box" id="live-transcript-box"></div>
-            <form class="live-nudge-form" id="live-nudge-form">
-              <input id="live-nudge-input" class="text-input" type="text" placeholder="Enviar pergunta ou frase por texto durante a chamada..." ${isActive && liveState !== 'connecting' ? '' : 'disabled'} />
-              <button class="btn btn-secondary btn-sm" id="live-nudge-btn" type="submit" ${isActive && liveState !== 'connecting' ? '' : 'disabled'}>Enviar</button>
+            <form class="live-nudge-form" id="live-nudge-form" ${isLiveConnected ? '' : 'hidden'}>
+              <input id="live-nudge-input" class="text-input" type="text" placeholder="Enviar pergunta ou frase por texto durante a chamada..." ${isLiveConnected ? '' : 'disabled'} />
+              <button class="btn btn-secondary btn-sm" id="live-nudge-btn" type="submit" ${isLiveConnected ? '' : 'disabled'}>Enviar</button>
             </form>
           </div>
         </aside>
