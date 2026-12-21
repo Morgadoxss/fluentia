@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261221i" />
+  <link rel="stylesheet" href="./styles.css?v=20261221j" />
 </head>
 <body>
   <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
@@ -271,12 +271,23 @@
 
         <label class="field-label" for="voice-engine-select">Modo de voz</label>
         <select id="voice-engine-select" class="text-input">
-          <option value="browser">⚡ Instantânea — Voz do navegador (0ms · Inglês e Espanhol)</option>
-          <option value="gemini">✨ Voz Natural de Estúdio — Gemini 3.8 (Inglês e Espanhol · requer chave)</option>
-          <option value="kokoro">💻 Voz Offline — Kokoro-82M (só Inglês · roda na CPU, mais lenta)</option>
+          <option value="studio">⚡ Estúdio Instantânea (0ms · Grátis · Inglês e Espanhol)</option>
+          <option value="gemini">✨ Gemini 3.8 ao vivo (6 vozes: Charon, Sulafat, Kore... · requer chave)</option>
+          <option value="browser">🔊 Voz do navegador (0ms · vozes instaladas no sistema)</option>
+          <option value="kokoro">💻 Voz Offline — Kokoro-82M (5 vozes · só Inglês · CPU)</option>
         </select>
 
-        <div id="voice-group-browser" class="voice-group">
+        <div id="voice-group-studio" class="voice-group">
+          <label class="field-label">Voz neural pré-gravada (0ms em todas as lições)</label>
+          <div class="voice-row">
+            <div class="text-input" style="display:flex;align-items:center;font-size:0.86rem;color:var(--text-muted);">
+              🇺🇸 Lessac Neural · 🇪🇸 DaveFX Neural
+            </div>
+            <button class="btn btn-secondary btn-sm" data-quick-voice-test type="button">▶ Testar</button>
+          </div>
+        </div>
+
+        <div id="voice-group-browser" class="voice-group" hidden>
           <label class="field-label" for="browser-voice-select">Escolher voz do navegador</label>
           <div class="voice-row">
             <select id="browser-voice-select" class="text-input"></select>
@@ -343,6 +354,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261221i"></script>
+  <script type="module" src="./js/app.js?v=20261221j"></script>
 </body>
 </html>

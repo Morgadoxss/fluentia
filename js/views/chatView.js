@@ -3,23 +3,23 @@
  * sugestão nativa, microfone e tradução sob demanda).
  */
 
-import { getScenarios } from '../data/scenarios.js?v=20261221i';
+import { getScenarios } from '../data/scenarios.js?v=20261221j';
 import { TUTORS, getTutor } from '../data/tutors.js';
-import { getLevelMeta } from '../data/curriculum.js?v=20261221i';
+import { getLevelMeta } from '../data/curriculum.js?v=20261221j';
 import {
   getState,
   updateSettings,
   appendChatTurn,
   clearScenarioChat,
   logMistake,
-} from '../services/storage.js?v=20261221i';
+} from '../services/storage.js?v=20261221j';
 import {
   escapeHtml,
   speakText,
   startListening,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221i';
-import { aiChatTurn } from '../services/supabaseClient.js?v=20261221i';
+} from '../services/speech.js?v=20261221j';
+import { aiChatTurn } from '../services/supabaseClient.js?v=20261221j';
 
 let activeScenarioId = 'cafe';
 let openTranslations = new Set();

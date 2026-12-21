@@ -16,7 +16,7 @@ import {
   buildChapterPracticeLesson,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261221i';
+} from '../data/curriculum.js?v=20261221j';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
 import {
   getState,
@@ -27,7 +27,7 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221i';
+} from '../services/storage.js?v=20261221j';
 import {
   escapeHtml,
   isSameAnswer,
@@ -42,8 +42,8 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221i';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221i';
+} from '../services/speech.js?v=20261221j';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221j';
 
 let activePlayer = null;
 
