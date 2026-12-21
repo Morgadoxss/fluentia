@@ -14,9 +14,10 @@ import {
   getChapterLessons,
   getTotalCourseStats,
   buildChapterPracticeLesson,
+  buildLevelInfinitePractice,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261221k';
+} from '../data/curriculum.js?v=20261221l';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
 import {
   getState,
@@ -27,7 +28,7 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221k';
+} from '../services/storage.js?v=20261221l';
 import {
   escapeHtml,
   isSameAnswer,
@@ -42,9 +43,9 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221k';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221k';
-import { playSfx } from '../services/sfx.js?v=20261221k';
+} from '../services/speech.js?v=20261221l';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221l';
+import { playSfx } from '../services/sfx.js?v=20261221l';
 
 let activePlayer = null;
 let playerKeyHandler = null;
@@ -257,6 +258,7 @@ export function renderTrailView(root, { showToast, navigate }) {
       <div style="text-align:right;">
         <div style="font-family:var(--font-display);font-size:1.9rem;font-weight:800;color:${levelMeta.color};">${lvlProg.percent}%</div>
         <div class="muted" style="font-size:0.8rem;">${lvlProg.done} de ${lvlProg.total} lições completas</div>
+        <button class="btn btn-secondary btn-sm" id="btn-infinite-level" style="margin-top:10px;" type="button">♾️ Treino Infinito do Nível</button>
       </div>
     </section>
 
@@ -388,6 +390,20 @@ export function renderTrailView(root, { showToast, navigate }) {
     btn.addEventListener('click', () => {
       updateSettings({ activeLevel: btn.dataset.levelId });
       renderTrailView(root, { showToast, navigate });
+    });
+  });
+
+  root.querySelector('#btn-infinite-level')?.addEventListener('click', () => {
+    const st = getState();
+    const infiniteLesson = buildLevelInfinitePractice(
+      state.activeLevel,
+      st.mistakesLog,
+      st.activeLanguage || 'en'
+    );
+    if (!infiniteLesson || infiniteLesson.exercises.length === 0) return;
+    openLessonPlayer(infiniteLesson, {
+      showToast,
+      onFinish: () => renderTrailView(root, { showToast, navigate }),
     });
   });
 

@@ -1,19 +1,22 @@
 /**
- * Currículo estruturado com os 5 níveis completos, 12 capítulos estilo Busuu,
- * 65 lições intensivas (incluindo 12 Checkpoints/Provas) e 335 exercícios.
+ * Currículo estruturado com os 5 níveis completos, 22 capítulos estilo Busuu,
+ * 125 lições intensivas (incluindo 22 Checkpoints/Provas) e 1.250 exercícios.
  * TODO exercício inclui tradução em PT-BR revelada APÓS responder, IPA,
  * explicação didática e vocabulário para o banco de revisão.
  */
 
-import { EXTRA_LESSONS } from './curriculumExpanded.js';
-import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js';
-import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js';
+import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261221l';
+import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261221l';
+import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261221l';
+import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261221l';
+import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261221l';
+import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261221l';
 import {
   LEVELS_ES,
   CHAPTERS_ES,
   LESSONS_ES,
   PLACEMENT_QUESTIONS_ES,
-} from './curriculumEs.js?v=20261221k';
+} from './curriculumEs.js?v=20261221l';
 
 export const LANGUAGES = [
   {
@@ -1316,6 +1319,24 @@ export const CHAPTERS = [
     subtitle: 'Was/were/did, futuro, aeroporto, trabalho, conectores e prova para o B1.',
     lessonIds: ['beg-7', 'beg-8', 'beg-9', 'beg-15', 'beg-16', 'beg-10'],
   },
+  {
+    id: 'iniciante-cap-4',
+    level: 'iniciante',
+    order: 4,
+    icon: '🏠',
+    title: 'Casa, Serviços & Vida Prática',
+    subtitle: 'Aluguel, banco, supermercado, entregas, farmácia e checkpoint.',
+    lessonIds: ['beg-17', 'beg-18', 'beg-19', 'beg-20', 'beg-21', 'beg-cp4'],
+  },
+  {
+    id: 'iniciante-cap-5',
+    level: 'iniciante',
+    order: 5,
+    icon: '🌟',
+    title: 'Histórias, Planos & Conversação A2',
+    subtitle: 'Fim de semana, convites, comparações, academia, cultura e prova final A2.',
+    lessonIds: ['beg-22', 'beg-23', 'beg-24', 'beg-25', 'beg-26', 'beg-cp5'],
+  },
   // INTERMEDIÁRIO (3 capítulos · 15 lições · 3 checkpoints)
   {
     id: 'intermediario-cap-1',
@@ -1344,6 +1365,24 @@ export const CHAPTERS = [
     subtitle: 'Phrasal verbs, método STAR, voz passiva, conectores B2 e prova final.',
     lessonIds: ['int-3', 'int-6', 'int-12', 'int-13', 'int-7'],
   },
+  {
+    id: 'intermediario-cap-4',
+    level: 'intermediario',
+    order: 4,
+    icon: '💬',
+    title: 'Vida Real, Opiniões & Narrativas B1–B2',
+    subtitle: 'Concordar/discordar, past continuous, condicionais, suporte e gerúndio.',
+    lessonIds: ['int-14', 'int-15', 'int-16', 'int-17', 'int-18', 'int-cp4'],
+  },
+  {
+    id: 'intermediario-cap-5',
+    level: 'intermediario',
+    order: 5,
+    icon: '🧑‍💻',
+    title: 'Carreira Global, Tech & Colaboração B2',
+    subtitle: 'Daily standups, reported speech, modais passados, demos, networking e prova B2.',
+    lessonIds: ['int-19', 'int-20', 'int-21', 'int-22', 'int-23', 'int-cp5'],
+  },
   // AVANÇADO (2 capítulos · 12 lições · 2 checkpoints)
   {
     id: 'avancado-cap-1',
@@ -1362,6 +1401,24 @@ export const CHAPTERS = [
     title: 'Liderança, Negociação & Tech',
     subtitle: 'Negociação, dados, diplomacia, storytelling e entrevistas técnicas.',
     lessonIds: ['adv-3', 'adv-4', 'adv-9', 'adv-10', 'adv-11', 'adv-5'],
+  },
+  {
+    id: 'avancado-cap-3',
+    level: 'avancado',
+    order: 3,
+    icon: '📊',
+    title: 'Precisão Executiva & Argumentação C1',
+    subtitle: 'Participle clauses, concessão, feedback difícil, finanças e hedging.',
+    lessonIds: ['adv-12', 'adv-13', 'adv-14', 'adv-15', 'adv-16', 'adv-cp3'],
+  },
+  {
+    id: 'avancado-cap-4',
+    level: 'avancado',
+    order: 4,
+    icon: '🏗️',
+    title: 'Arquitetura, Produto & Liderança C1',
+    subtitle: 'Trade-offs, post-mortems, pitch executivo, system design, RFCs e prova C1.',
+    lessonIds: ['adv-17', 'adv-18', 'adv-19', 'adv-20', 'adv-21', 'adv-cp4'],
   },
   // FLUENTE (2 capítulos · 10 lições · 2 checkpoints)
   {
@@ -1382,6 +1439,24 @@ export const CHAPTERS = [
     subtitle: 'Precisão lexical, persuasão, ironia/subtexto e debates complexos.',
     lessonIds: ['flu-2', 'flu-3', 'flu-8', 'flu-9', 'flu-5'],
   },
+  {
+    id: 'fluente-cap-3',
+    level: 'fluente',
+    order: 3,
+    icon: '✒️',
+    title: 'Estilo, Nuance & Escrita de Alto Nível C2',
+    subtitle: 'Fronting, nominalização, verbos precisos, metáforas e painéis.',
+    lessonIds: ['flu-10', 'flu-11', 'flu-12', 'flu-13', 'flu-14', 'flu-cp3'],
+  },
+  {
+    id: 'fluente-cap-4',
+    level: 'fluente',
+    order: 4,
+    icon: '🧠',
+    title: 'Pensamento Crítico, Ética & Cultura C2',
+    subtitle: 'Falácias, ética em IA, humor UK/US, ensaios, improviso e prova C2.',
+    lessonIds: ['flu-15', 'flu-16', 'flu-17', 'flu-18', 'flu-19', 'flu-cp4'],
+  },
   // NATIVO (2 capítulos · 10 lições · 2 checkpoints)
   {
     id: 'nativo-cap-1',
@@ -1401,9 +1476,28 @@ export const CHAPTERS = [
     subtitle: 'Idioms, small talk, US vs UK vs AU e storytelling nativo.',
     lessonIds: ['nat-2', 'nat-4', 'nat-8', 'nat-9', 'nat-5'],
   },
+  {
+    id: 'nativo-cap-3',
+    level: 'nativo',
+    order: 3,
+    icon: '🎧',
+    title: 'Vida Cotidiana, Gírias Atuais & Internet',
+    subtitle: 'YouTube/podcasts, phrasal verbs de rua, reações, connected speech II e sarcasmo.',
+    lessonIds: ['nat-10', 'nat-11', 'nat-12', 'nat-13', 'nat-14', 'nat-cp3'],
+  },
+  {
+    id: 'nativo-cap-4',
+    level: 'nativo',
+    order: 4,
+    icon: '🏆',
+    title: 'Cultura, Storytelling & Domínio Total',
+    subtitle: 'Esportes na vida real, gírias regionais, piadas, corporate speak e prova Nativo+.',
+    lessonIds: ['nat-15', 'nat-16', 'nat-17', 'nat-18', 'nat-19', 'nat-cp4'],
+  },
 ];
 
-const FINAL_EXAM_IDS = new Set(['beg-10', 'int-7', 'adv-5', 'flu-5', 'nat-5']);
+const LEGACY_CHECKPOINT_IDS = new Set(['beg-10', 'int-7', 'adv-5', 'flu-5', 'nat-5']);
+const FINAL_EXAM_IDS = new Set(['beg-cp5', 'int-cp5', 'adv-cp4', 'flu-cp4', 'nat-cp4']);
 
 const lessonChapterMap = new Map();
 const lessonSeqOrderMap = new Map();
@@ -1416,19 +1510,25 @@ for (const ch of CHAPTERS) {
   }
 }
 
-export const LESSONS = [...BASE_LESSONS, ...EXTRA_LESSONS, ...CHAPTER_LESSONS_A, ...CHAPTER_LESSONS_B]
-  .map((lesson) => ({
-    ...lesson,
-    chapterId: lessonChapterMap.get(lesson.id) || null,
-    order: lessonSeqOrderMap.get(lesson.id) ?? lesson.order,
-    isCheckpoint: Boolean(lesson.isCheckpoint || FINAL_EXAM_IDS.has(lesson.id)),
-    isFinalExam: FINAL_EXAM_IDS.has(lesson.id),
-  }))
-  .sort((a, b) => {
-    const orderMap = { iniciante: 1, intermediario: 2, avancado: 3, fluente: 4, nativo: 5 };
-    const diff = (orderMap[a.level] || 99) - (orderMap[b.level] || 99);
-    return diff !== 0 ? diff : a.order - b.order;
-  });
+export const LESSONS = expandLessonsToBusuuScale(
+  [...BASE_LESSONS, ...EXTRA_LESSONS, ...CHAPTER_LESSONS_A, ...CHAPTER_LESSONS_B, ...EXPAND_EN_1, ...EXPAND_EN_2]
+    .map((lesson) => ({
+      ...lesson,
+      chapterId: lessonChapterMap.get(lesson.id) || null,
+      order: lessonSeqOrderMap.get(lesson.id) ?? lesson.order,
+      isCheckpoint: Boolean(
+        lesson.isCheckpoint || LEGACY_CHECKPOINT_IDS.has(lesson.id) || FINAL_EXAM_IDS.has(lesson.id)
+      ),
+      isFinalExam: FINAL_EXAM_IDS.has(lesson.id),
+    }))
+    .sort((a, b) => {
+      const orderMap = { iniciante: 1, intermediario: 2, avancado: 3, fluente: 4, nativo: 5 };
+      const diff = (orderMap[a.level] || 99) - (orderMap[b.level] || 99);
+      return diff !== 0 ? diff : a.order - b.order;
+    }),
+  'en',
+  10
+);
 
 export function getStudyPlan(minutes) {
   return STUDY_PLANS.find((p) => p.minutes === Number(minutes)) || STUDY_PLANS[2];
@@ -1586,6 +1686,96 @@ export function buildChapterPracticeLesson(chapterId, mistakesLog = [], lang = '
       rule: 'Prática rápida sorteada com exercícios variados, escuta/fala e revisão de erros deste capítulo.',
       examples: [],
       brTrap: 'Foque em responder antes de olhar a tradução!',
+    },
+    exercises: picked,
+  };
+}
+
+/**
+ * Gera dinamicamente uma sessão de Treino Infinito (8 exercícios) para o nível ativo,
+ * combinando erros abertos, exercícios variados de todas as lições do nível e remixes de escuta/fala.
+ */
+export function buildLevelInfinitePractice(levelId, mistakesLog = [], lang = 'en') {
+  const levelMeta = getLevelMeta(levelId, lang);
+  const lvlLessons = getLessonsByLevel(levelId, lang);
+  if (!lvlLessons.length) return null;
+
+  const pool = [];
+  for (const l of lvlLessons) {
+    for (const ex of l.exercises) {
+      pool.push({ ...ex });
+    }
+  }
+
+  const picked = [];
+  const usedIds = new Set();
+
+  // 1) Até 2 erros abertos salvos no caderno de erros
+  const openMistakes = (Array.isArray(mistakesLog) ? mistakesLog : []).filter((m) => !m.resolved && m.fix);
+  for (const m of shuffleArray(openMistakes).slice(0, 2)) {
+    const cleanFix = String(m.fix).trim();
+    picked.push({
+      id: `inf-mistake-${Date.now()}-${picked.length}`,
+      type: 'error-hunt',
+      promptPt: 'Revisão adaptativa do seu caderno de erros! Corrija a frase abaixo:',
+      wrongSentence: m.wrong || cleanFix,
+      answerEn: cleanFix,
+      ipa: '',
+      translationPt: m.translationPt || cleanFix,
+      explanationPt: m.explanationPt || 'Revise esta correção salva automaticamente no seu caderno de erros.',
+      vocab: [],
+    });
+  }
+
+  // 2) Até 4 exercícios distintos sorteados do nível inteiro
+  const targetPoolCount = Math.min(picked.length + 4, 6);
+  for (const ex of shuffleArray(pool)) {
+    if (picked.length >= targetPoolCount) break;
+    if (usedIds.has(ex.id)) continue;
+    usedIds.add(ex.id);
+    picked.push({ ...ex, id: `inf-${ex.id}-${Date.now()}-${picked.length}` });
+  }
+
+  // 3) Completar até 8 com remixes dinâmicos de escuta/fala usando frases reais do nível
+  const remixCandidates = shuffleArray(pool.filter((ex) => ex.answerEn && ex.answerEn.length >= 12));
+  let toggleSpeak = Math.random() > 0.5;
+  for (const src of remixCandidates) {
+    if (picked.length >= 8) break;
+    const remixType = toggleSpeak ? 'speaking' : 'listening';
+    toggleSpeak = !toggleSpeak;
+    picked.push({
+      id: `inf-remix-${src.id}-${picked.length}-${Date.now()}`,
+      type: remixType,
+      promptPt:
+        remixType === 'speaking'
+          ? 'Treino Infinito (Fala) — pronuncie em voz alta com ritmo natural:'
+          : 'Treino Infinito (Escuta) — ouça e transcreva exatamente a frase:',
+      ...(remixType === 'speaking' ? { targetPhrase: src.answerEn } : { audioText: src.answerEn }),
+      answerEn: src.answerEn,
+      ipa: src.ipa || '',
+      translationPt: src.translationPt || '',
+      explanationPt: src.explanationPt || 'Reforço dinâmico do nível para fixação ativa.',
+      vocab: src.vocab || [],
+    });
+  }
+
+  return {
+    id: `infinite-${lang}-${levelId}-${Date.now()}`,
+    level: levelId,
+    chapterId: null,
+    order: 999,
+    icon: '♾️',
+    title: `Treino Infinito — ${levelMeta.name} (${levelMeta.cefr})`,
+    xp: 55,
+    durationMin: 6,
+    isPractice: true,
+    isInfinite: true,
+    isCheckpoint: false,
+    grammarGuide: {
+      title: `Sessão adaptativa: ${levelMeta.name} (${levelMeta.cefr})`,
+      rule: 'Cada clique gera 8 novos exercícios misturando seus erros abertos, desafios variados do nível e remixes de escuta e fala.',
+      examples: [],
+      brTrap: 'Responda com calma antes de olhar a tradução e repita em voz alta!',
     },
     exercises: picked,
   };

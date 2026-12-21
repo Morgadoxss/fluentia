@@ -4,7 +4,7 @@
  * - /audio/*.mp3: cache-first (áudio neural 0ms mesmo offline!)
  */
 
-const CACHE_NAME = 'fluentia-cache-v20261221k';
+const CACHE_NAME = 'fluentia-cache-v20261221l';
 const AUDIO_CACHE = 'fluentia-audio-v1';
 
 self.addEventListener('install', (event) => {
