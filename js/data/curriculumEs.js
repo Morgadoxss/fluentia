@@ -1,7 +1,7 @@
-import { EXTRA_LESSONS_ES } from './curriculumEsExtra.js?v=20261221l';
-import { EXPAND_ES_1 } from './curriculumExpandEs1.js?v=20261221l';
-import { EXPAND_ES_2 } from './curriculumExpandEs2.js?v=20261221l';
-import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261221l';
+import { EXTRA_LESSONS_ES } from './curriculumEsExtra.js?v=20261221m';
+import { EXPAND_ES_1 } from './curriculumExpandEs1.js?v=20261221m';
+import { EXPAND_ES_2 } from './curriculumExpandEs2.js?v=20261221m';
+import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261221m';
 
 /**
  * Currículo completo de Espanhol (5 níveis, 20 capítulos, 100 lições, 1.000 exercícios)
@@ -2295,15 +2295,33 @@ export const LESSONS_ES = expandLessonsToBusuuScale(
 export const PLACEMENT_QUESTIONS_ES = [
   {
     level: 'iniciante',
-    promptPt: 'Iniciante — Como dizer corretamente "O café está muito bom"?',
+    promptPt: 'Iniciante (1/12) — Como dizer corretamente "O café está muito bom"?',
     options: ['El café está mucho bueno.', 'El café está muy bueno.', 'La café es muy buena.', 'Tengo muy café bueno.'],
     correctIndex: 1,
     answerEn: 'El café está muy bueno.',
     translationPt: 'O café está muito bom.',
   },
   {
+    level: 'iniciante',
+    isListening: true,
+    audioText: 'El plato está exquisito.',
+    promptPt: 'Iniciante (Escuta · 2/12) — Ouça o áudio e escolha o que significa:',
+    options: ['O prato está frio.', 'O prato está delicioso / primoroso.', 'O prato está caro.', 'Falta um garfo.'],
+    correctIndex: 1,
+    answerEn: 'El plato está exquisito.',
+    translationPt: 'O prato está delicioso / primoroso.',
+  },
+  {
+    level: 'iniciante',
+    promptPt: 'Iniciante (3/12) — Qual frase evita o falso cognato "embarazada"?',
+    options: ['Estoy embarazada porque erré.', 'Estoy avergonzada por el error.', 'Tengo embarazada hoy.', 'Soy embarazada en clase.'],
+    correctIndex: 1,
+    answerEn: 'Estoy avergonzada por el error.',
+    translationPt: 'Estou envergonhada pelo erro.',
+  },
+  {
     level: 'intermediario',
-    promptPt: 'Intermediário — Escolha a frase sem Portunhol:',
+    promptPt: 'Intermediário (4/12) — Escolha a frase sem Portunhol:',
     options: [
       'Yo gusto mucho de las canciones.',
       'Me gustan mucho las canciones.',
@@ -2315,24 +2333,68 @@ export const PLACEMENT_QUESTIONS_ES = [
     translationPt: 'Eu gosto muito das músicas.',
   },
   {
+    level: 'intermediario',
+    isListening: true,
+    audioText: 'A Ana le gustaron los libros.',
+    promptPt: 'Intermediário (Escuta · 5/12) — Ouça o áudio e escolha o que quer dizer:',
+    options: ['A Ana comprou os livros.', 'A Ana gostou dos livros.', 'A Ana perdeu os livros.', 'A Ana escreveu os livros.'],
+    correctIndex: 1,
+    answerEn: 'A Ana le gustaron los libros.',
+    translationPt: 'A Ana gostou dos livros.',
+  },
+  {
+    level: 'intermediario',
+    promptPt: 'Intermediário (6/12) — Complete: "Te envié el recibo ___ correo."',
+    options: ['para', 'por', 'en', 'con'],
+    correctIndex: 1,
+    answerEn: 'Te envié el recibo por correo.',
+    translationPt: 'Te enviei o recibo por e-mail.',
+  },
+  {
     level: 'avancado',
-    promptPt: 'Avançado — Complete: "Espero que ___ mucho éxito en tu nuevo puesto."',
+    promptPt: 'Avançado (7/12) — Complete: "Espero que ___ mucho éxito en tu nuevo puesto."',
     options: ['tienes', 'tengas', 'tendrás', 'tenías'],
     correctIndex: 1,
     answerEn: 'Espero que tengas mucho éxito en tu nuevo puesto.',
     translationPt: 'Espero que você tenha muito sucesso no seu novo cargo.',
   },
   {
+    level: 'avancado',
+    isListening: true,
+    audioText: 'A pesar de la presión, mantuvo la calma.',
+    promptPt: 'Avançado (Escuta · 8/12) — Ouça o áudio e escolha o que significa:',
+    options: ['Por causa da pressão, ele desistiu.', 'Apesar da pressão, ele manteve a calma.', 'Sem pressão, ele dormiu cedo.', 'Antes da reunião, ele saiu.'],
+    correctIndex: 1,
+    answerEn: 'A pesar de la presión, mantuvo la calma.',
+    translationPt: 'Apesar da pressão, manteve a calma.',
+  },
+  {
+    level: 'avancado',
+    promptPt: 'Avançado (9/12) — Complete a condicional irreal: "Si ___ más tiempo, viajaría más."',
+    options: ['tengo', 'tendré', 'tuviera', 'teniendo'],
+    correctIndex: 2,
+    answerEn: 'Si tuviera más tiempo, viajaría más.',
+    translationPt: 'Se eu tivesse mais tempo, viajaria mais.',
+  },
+  {
     level: 'fluente',
-    promptPt: 'Fluente — Qual frase usa o verbo de mudança correto para "ele ficou nervoso"?',
+    promptPt: 'Fluente (10/12) — Qual frase usa o verbo de mudança correto para "ele ficou nervoso"?',
     options: ['Se volvió ingeniero de golpe.', 'Se puso nervioso antes de hablar.', 'Se hizo frío ayer.', 'Se quedó mucho bueno.'],
     correctIndex: 1,
     answerEn: 'Se puso nervioso antes de hablar.',
     translationPt: 'Ele ficou nervoso antes de falar.',
   },
   {
+    level: 'fluente',
+    promptPt: 'Fluente (11/12) — O que significa "estar listo" em espanhol?',
+    options: ['Ser inteligente', 'Estar pronto', 'Estar cansado', 'Estar atrasado'],
+    correctIndex: 1,
+    answerEn: 'Estoy listo para empezar.',
+    translationPt: 'Estou pronto para começar.',
+  },
+  {
     level: 'nativo',
-    promptPt: 'Nativo — Se alguém diz "¡No me tomes el pelo, eso es pan comido!", significa:',
+    promptPt: 'Nativo (12/12) — Se alguém diz "¡No me tomes el pelo, eso es pan comido!", significa:',
     options: [
       'Não corte meu cabelo, quero comer pão.',
       'Não me zoa, isso é mamão com açúcar!',

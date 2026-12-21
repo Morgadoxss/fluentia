@@ -1914,3 +1914,236 @@ button, input, select, textarea { font-family: inherit; }
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================
+   Comunidade, Ligas, Duplas, Pílulas 1 min, Fórum, Offline,
+   Loja de XP, Coach Fonético e Dicionário Interativo
+   ========================================================= */
+.offline-banner {
+  background: rgba(245, 158, 11, 0.16);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+  text-align: center;
+  padding: 7px 14px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+[data-theme='light'] .offline-banner { color: #92400e; background: #fef3c7; }
+
+.boost-pill {
+  background: linear-gradient(135deg, #f59e0b, #ef4444) !important;
+  color: #ffffff !important;
+  border: none !important;
+  animation: pulse-boost 1.8s ease-in-out infinite;
+}
+@keyframes pulse-boost {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+.daily-pill-launch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  border-left: 4px solid #f59e0b;
+}
+
+.league-tiers {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.league-tier-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 2px solid transparent;
+  opacity: 0.55;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.league-tier-pill.active {
+  opacity: 1;
+  border-color: var(--tier-color, var(--primary));
+  background: color-mix(in srgb, var(--tier-color, var(--primary)) 14%, var(--surface-2));
+  transform: translateY(-2px);
+}
+.league-hero-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.league-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.league-row {
+  display: grid;
+  grid-template-columns: 44px 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.league-row.is-me {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--surface-2));
+}
+.league-row.zone-promo { border-left: 4px solid #10b981; }
+.league-row.zone-drop { border-left: 4px solid #ef4444; }
+.league-rank { font-weight: 800; font-size: 0.98rem; text-align: center; }
+.league-user { display: flex; flex-direction: column; min-width: 0; }
+.league-xp { font-family: var(--font-display); font-weight: 800; color: var(--primary); white-space: nowrap; }
+
+.buddy-code-box {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-align: center;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 2px dashed var(--primary);
+  color: var(--primary);
+}
+.buddy-pair-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.pills-layout {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.pills-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pill-item-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.pill-item-card:hover { border-color: var(--primary); }
+.pill-item-card.active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+}
+.pill-item-icon { font-size: 1.45rem; }
+.pill-dialogue {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.pill-line {
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.pill-line:hover, .pill-line.playing {
+  border-color: var(--accent-blue);
+  background: color-mix(in srgb, var(--accent-blue) 14%, var(--surface-2));
+}
+.pill-line-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.pill-line-en { font-weight: 700; font-size: 0.96rem; }
+.pill-line-pt { font-size: 0.84rem; color: var(--text-muted); margin-top: 3px; }
+.pill-quiz { border-top: 1px solid var(--border); padding-top: 16px; }
+.pill-quiz-q { margin-bottom: 14px; }
+
+.forum-post { padding: 16px 18px; }
+.forum-replies {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.forum-reply {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 0.86rem;
+}
+
+.scenario-item-wrap {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+.scenario-item-wrap .scenario-item { flex: 1; }
+.sc-del-btn { align-self: center; padding: 6px; }
+
+.phonetic-coach-box {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent-blue) 10%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--accent-blue) 35%, var(--border));
+}
+.coach-tips-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.86rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.shop-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+@media (max-width: 860px) {
+  .pills-layout { grid-template-columns: 1fr; }
+  .league-tiers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .league-row { grid-template-columns: 36px 1fr auto; }
+  .league-zone-chip { display: none; }
+}
+@media (max-width: 640px) {
+  .nav-item { padding: 6px 4px; font-size: 0.64rem; }
+  .nav-icon { font-size: 1.05rem; }
+}

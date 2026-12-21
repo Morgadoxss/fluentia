@@ -6,7 +6,7 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { analyzeEnglish, generateConversationTurn } from './localAiEngine.js?v=20261221l';
+import { analyzeEnglish, generateConversationTurn } from './localAiEngine.js?v=20261221m';
 
 export const SUPABASE_URL = 'https://igyzounaknumtjqaxhjj.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qgJFyQ2JhUTzqp_tbLfuEQ_L8IlF6ax';
@@ -535,5 +535,147 @@ export async function aiTestGeminiKey(apiKey, model) {
   return {
     ok: false,
     error: `Erro temporário ao testar no Google Gemini (HTTP ${result.status}).`,
+  };
+}
+
+export function buildLocalPronunciationTips(phrase, wordResults = [], lang = 'en') {
+  const tips = [];
+  const lower = String(phrase || '').toLowerCase();
+  const weak = (wordResults || []).filter((w) => w.status && w.status !== 'ok').map((w) => w.word);
+
+  if (lang === 'es') {
+    if (/rr/.test(lower) || /^r/m.test(lower)) tips.push('RR vibrante: apoie a ponta da língua atrás dos dentes superiores e sopre curto para vibrar — nunca puxe para o R gutural do português.');
+    if (/[jg][ei]|j[aou]/.test(lower)) tips.push('Som de J / G forte: faça o som raspado na garganta (como um "H" forte), ex.: "gente", "trabajo".');
+    if (/ñ/.test(lower)) tips.push('Som de Ñ: igual ao "NH" do português ("mañana" ≈ manhana).');
+    if (/ll/.test(lower)) tips.push('LL / Y: soa como "i" suave ou "dj/sh" dependendo do país — nunca como "lh".');
+    if (/[bv]/.test(lower)) tips.push('B e V têm praticamente o mesmo som suave em espanhol — não morda o lábio inferior no V.');
+  } else {
+    if (/th/.test(lower)) tips.push('Som de TH: coloque a ponta da língua levemente entre os dentes superiores e inferiores e solte o ar ("think" sem virar "tink" ou "sink").');
+    if (/ed\b/.test(lower)) tips.push('Terminação -ED: geralmente muda para /t/, /d/ ou /ɪd/ — evite pronunciar uma sílaba extra em todo verbo passado.');
+    if (/\b(s[ptcklmnw])/.test(lower)) tips.push('S inicial seguido de consoante: comece no "ssss..." sem enfiar um "i" antes ("speak", nunca "i-speak").');
+    if (/r/.test(lower)) tips.push('R americano: enrole levemente a ponta da língua para trás sem encostar no céu da boca.');
+    if (/l\b/.test(lower)) tips.push('Dark L no final da palavra: encoste a língua atrás dos dentes superiores em vez de transformar em "u".');
+  }
+
+  if (weak.length > 0) {
+    tips.unshift(`Palavras para repetir mais devagar (0.75x): ${weak.slice(0, 4).join(', ')}.`);
+  }
+  if (tips.length === 0) {
+    tips.push('Ótima fluidez! Agora tente aumentar para velocidade normal (1x) conectando uma palavra na outra sem pausar demais.');
+  }
+  return tips;
+}
+
+export async function aiPronunciationCoach({ phrase, spoken, score, wordResults, lang = 'en' }, geminiConfig) {
+  const localTips = buildLocalPronunciationTips(phrase, wordResults, lang);
+  if (geminiConfig?.apiKey && navigator.onLine) {
+    try {
+      const schema = {
+        type: 'object',
+        properties: {
+          summary: { type: 'string' },
+          tips: { type: 'array', items: { type: 'string' } },
+          drillWord: { type: 'string' },
+        },
+        required: ['summary', 'tips'],
+      };
+      const sys = `Você é um fonoaudiólogo e coach de pronúncia de ${lang === 'es' ? 'espanhol' : 'inglês'} especializado em alunos brasileiros. Seja direto, prático e encorajador. Responda apenas JSON.`;
+      const prompt = `Frase alvo: "${phrase}"\nO que o aluno disse: "${spoken}"\nNota: ${score}/100\nDê um resumo curto e até 3 dicas articulatórias reais (língua, lábios, ritmo) para melhorar.`;
+      const { parsed } = await callGeminiDirect({
+        apiKey: geminiConfig.apiKey,
+        model: geminiConfig.model,
+        systemInstruction: sys,
+        prompt,
+        schema,
+      });
+      if (parsed?.tips?.length) {
+        return { ok: true, engine: 'gemini', summary: parsed.summary || '', tips: parsed.tips, drillWord: parsed.drillWord || '' };
+      }
+    } catch {
+      // cai para feedback local instantâneo
+    }
+  }
+  const summary =
+    score >= 85
+      ? 'Excelente articulação! Seu ritmo já está muito próximo do natural.'
+      : score >= 60
+        ? 'Boa base! Foque nos pontos abaixo e repita em voz alta 2 vezes.'
+        : 'Vamos destravar isso passo a passo: ouça em 0.75x e copie o ritmo devagar.';
+  return { ok: true, engine: 'local', summary, tips: localTips, drillWord: '' };
+}
+
+export async function aiGenerateCustomScenario({ topic, aiRole, goal, level = 'intermediario', lang = 'en' }, geminiConfig) {
+  const cleanTopic = String(topic || '').trim();
+  const cleanRole = String(aiRole || '').trim();
+  const cleanGoal = String(goal || '').trim();
+  if (cleanTopic.length < 3) {
+    throw new Error('Descreva um tema com pelo menos 3 letras.');
+  }
+
+  if (geminiConfig?.apiKey && navigator.onLine) {
+    try {
+      const schema = {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          icon: { type: 'string' },
+          settingPt: { type: 'string' },
+          aiRolePt: { type: 'string' },
+          openingEn: { type: 'string' },
+          openingPt: { type: 'string' },
+          starterSuggestions: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['title', 'icon', 'settingPt', 'aiRolePt', 'openingEn', 'openingPt', 'starterSuggestions'],
+      };
+      const targetName = lang === 'es' ? 'espanhol' : 'inglês';
+      const sys = `Crie um cenário realista de roleplay em ${targetName} para um aluno brasileiro (nível ${level}). Retorne apenas JSON.`;
+      const prompt = `Tema: ${cleanTopic}\nPapel da IA: ${cleanRole || 'interlocutor nativo'}\nObjetivo do aluno: ${cleanGoal || 'praticar com naturalidade'}\nopeningEn deve estar em ${targetName} e ter 1-2 frases naturais; starterSuggestions com 3 respostas curtas em ${targetName}.`;
+      const { parsed } = await callGeminiDirect({
+        apiKey: geminiConfig.apiKey,
+        model: geminiConfig.model,
+        systemInstruction: sys,
+        prompt,
+        schema,
+      });
+      if (parsed?.openingEn) {
+        return {
+          id: `custom-${lang}-${Date.now()}`,
+          lang,
+          level,
+          isCustom: true,
+          ...parsed,
+        };
+      }
+    } catch {
+      // fallback local determinístico
+    }
+  }
+
+  const isEs = lang === 'es';
+  const roleLabel = cleanRole || (isEs ? 'especialista nativo' : 'native speaker');
+  return {
+    id: `custom-${lang}-${Date.now()}`,
+    lang,
+    level,
+    isCustom: true,
+    icon: '✨',
+    title: cleanTopic.slice(0, 42),
+    settingPt: cleanGoal || `Prática livre sobre "${cleanTopic}"`,
+    aiRolePt: roleLabel,
+    openingEn: isEs
+      ? `¡Hola! Hoy vamos a practicar "${cleanTopic}". ¿Cómo te gustaría empezar?`
+      : `Hey! Today we are practicing "${cleanTopic}". How would you like to kick things off?`,
+    openingPt: `Oi! Hoje vamos praticar "${cleanTopic}". Como você gostaria de começar?`,
+    starterSuggestions: isEs
+      ? [
+          `Hola, me gustaría empezar explicando mi situación.`,
+          `¿Me puedes dar un ejemplo real primero?`,
+          `Gracias, tengo una duda sobre este tema.`,
+        ]
+      : [
+          `Hi, I would like to start by explaining my situation.`,
+          `Could you give me a quick real-life example first?`,
+          `Thanks, I have a question about this topic.`,
+        ],
   };
 }

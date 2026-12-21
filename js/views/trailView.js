@@ -17,7 +17,7 @@ import {
   buildLevelInfinitePractice,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261221l';
+} from '../data/curriculum.js?v=20261221m';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
 import {
   getState,
@@ -28,7 +28,7 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221l';
+} from '../services/storage.js?v=20261221m';
 import {
   escapeHtml,
   isSameAnswer,
@@ -43,9 +43,10 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221l';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221l';
-import { playSfx } from '../services/sfx.js?v=20261221l';
+} from '../services/speech.js?v=20261221m';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221m';
+import { playSfx } from '../services/sfx.js?v=20261221m';
+import { getDailyPill } from '../data/audioPills.js?v=20261221m';
 
 let activePlayer = null;
 let playerKeyHandler = null;
@@ -262,6 +263,27 @@ export function renderTrailView(root, { showToast, navigate }) {
       </div>
     </section>
 
+    ${(() => {
+      const dailyPill = getDailyPill(lang);
+      const pillDone = Boolean(state.completedPills?.[dailyPill.id]);
+      return `
+        <section class="card daily-pill-launch">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span style="font-size:1.8rem;">${dailyPill.icon}</span>
+            <div>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <span class="tag tag-gold">🎧 Pílula do Dia · 1 min</span>
+                ${pillDone ? '<span class="tag tag-green">✅ Concluída</span>' : '<span class="tag tag-blue">+25 XP</span>'}
+              </div>
+              <strong style="display:block;margin-top:2px;">${escapeHtml(dailyPill.title)}</strong>
+              <span class="muted" style="font-size:0.82rem;">${escapeHtml(dailyPill.tipPt)}</span>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" id="trail-open-daily-pill" type="button">${pillDone ? 'Ouvir novamente' : 'Ouvir agora (1 min) →'}</button>
+        </section>
+      `;
+    })()}
+
     <div class="chapters-stack">
       ${(() => {
         const firstIncompleteCh = chapters.find((c) => {
@@ -433,6 +455,7 @@ export function renderTrailView(root, { showToast, navigate }) {
   });
 
   root.querySelector('#trail-go-chat')?.addEventListener('click', () => navigate('chat'));
+  root.querySelector('#trail-open-daily-pill')?.addEventListener('click', () => navigate('social', { subtab: 'pills' }));
   root.querySelector('#trail-open-placement')?.addEventListener('click', () => {
     document.dispatchEvent(new CustomEvent('fluentia:open-placement'));
   });

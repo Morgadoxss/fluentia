@@ -5,18 +5,18 @@
  * explicação didática e vocabulário para o banco de revisão.
  */
 
-import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261221l';
-import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261221l';
-import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261221l';
-import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261221l';
-import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261221l';
-import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261221l';
+import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261221m';
+import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261221m';
+import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261221m';
+import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261221m';
+import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261221m';
+import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261221m';
 import {
   LEVELS_ES,
   CHAPTERS_ES,
   LESSONS_ES,
   PLACEMENT_QUESTIONS_ES,
-} from './curriculumEs.js?v=20261221l';
+} from './curriculumEs.js?v=20261221m';
 
 export const LANGUAGES = [
   {
@@ -1784,23 +1784,59 @@ export function buildLevelInfinitePractice(levelId, mistakesLog = [], lang = 'en
 export const PLACEMENT_QUESTIONS = [
   {
     level: 'iniciante',
-    promptPt: 'Nível Iniciante — Qual frase está correta?',
+    promptPt: 'Iniciante (1/12) — Qual frase diz corretamente "Eu tenho 22 anos"?',
     options: ['I have 22 years.', 'I am 22 years old.', 'I has 22 years.', 'I is 22 old.'],
     correctIndex: 1,
     answerEn: 'I am 22 years old.',
     translationPt: 'Eu tenho 22 anos.',
   },
   {
+    level: 'iniciante',
+    isListening: true,
+    audioText: 'Where are you from?',
+    promptPt: 'Iniciante (Escuta · 2/12) — Ouça o áudio e escolha o que significa:',
+    options: ['Onde você trabalha?', 'De onde você é?', 'Quantos anos você tem?', 'Que horas são?'],
+    correctIndex: 1,
+    answerEn: 'Where are you from?',
+    translationPt: 'De onde você é?',
+  },
+  {
+    level: 'iniciante',
+    promptPt: 'Iniciante (3/12) — Como pedir café com educação?',
+    options: ['Give me coffee now.', 'Can I have a coffee, please?', 'I am take a coffee.', 'Want coffee please.'],
+    correctIndex: 1,
+    answerEn: 'Can I have a coffee, please?',
+    translationPt: 'Posso pedir um café, por favor?',
+  },
+  {
     level: 'intermediario',
-    promptPt: 'Nível Intermediário — Complete: "I didn’t ___ to the office yesterday."',
+    promptPt: 'Intermediário (4/12) — Complete: "I didn’t ___ to the office yesterday."',
     options: ['went', 'gone', 'go', 'going'],
     correctIndex: 2,
     answerEn: "I didn't go to the office yesterday.",
     translationPt: 'Eu não fui para o escritório ontem.',
   },
   {
+    level: 'intermediario',
+    isListening: true,
+    audioText: 'Breakfast is included in the rate.',
+    promptPt: 'Intermediário (Escuta · 5/12) — Ouça o áudio e escolha o que quer dizer:',
+    options: ['O café da manhã é pago à parte.', 'O café da manhã está incluído na diária.', 'O checkout termina ao meio-dia.', 'O Wi-Fi está incluído no quarto.'],
+    correctIndex: 1,
+    answerEn: 'Breakfast is included in the rate.',
+    translationPt: 'O café da manhã está incluído na diária.',
+  },
+  {
+    level: 'intermediario',
+    promptPt: 'Intermediário (6/12) — Qual frase usa Present Perfect corretamente?',
+    options: ['I have worked here since three years.', 'I have worked here for three years.', 'I work here since 2023.', 'I am worked here for three years.'],
+    correctIndex: 1,
+    answerEn: 'I have worked here for three years.',
+    translationPt: 'Eu trabalho aqui há três anos.',
+  },
+  {
     level: 'avancado',
-    promptPt: 'Nível Avançado — Qual frase NÃO tem falso cognato?',
+    promptPt: 'Avançado (7/12) — Qual frase NÃO tem falso cognato?',
     options: [
       'Actually I live in Lisbon and pretend to move.',
       'Currently I live in Lisbon and intend to move.',
@@ -1812,8 +1848,26 @@ export const PLACEMENT_QUESTIONS = [
     translationPt: 'Atualmente moro em Lisboa e pretendo me mudar.',
   },
   {
+    level: 'avancado',
+    isListening: true,
+    audioText: 'Assuming zero churn is a bold assumption.',
+    promptPt: 'Avançado (Escuta · 8/12) — Ouça o áudio e escolha o que significa:',
+    options: ['Manter cancelamento zero é garantido.', 'Assumir cancelamento zero é uma suposição arriscada.', 'O orçamento foi aprovado hoje.', 'Reduzir custos exige tempo.'],
+    correctIndex: 1,
+    answerEn: 'Assuming zero churn is a bold assumption.',
+    translationPt: 'Assumir zero cancelamento é uma suposição ousada/arriscada.',
+  },
+  {
+    level: 'avancado',
+    promptPt: 'Avançado (9/12) — Escolha a frase correta com "despite":',
+    options: ['Despite of the rain, we shipped.', 'Despite the rain, we shipped on time.', 'Despite it rained, we shipped.', 'In despite the rain, we shipped.'],
+    correctIndex: 1,
+    answerEn: 'Despite the rain, we shipped on time.',
+    translationPt: 'Apesar da chuva, entregamos no prazo.',
+  },
+  {
     level: 'fluente',
-    promptPt: 'Nível Fluente — Escolha a inversão gramaticalmente correta:',
+    promptPt: 'Fluente (10/12) — Escolha a inversão gramaticalmente correta:',
     options: [
       'Not only he arrived late, but he forgot the deck.',
       'Not only did he arrive late, but he also forgot the deck.',
@@ -1825,8 +1879,16 @@ export const PLACEMENT_QUESTIONS = [
     translationPt: 'Ele não só chegou atrasado, como também esqueceu a apresentação.',
   },
   {
+    level: 'fluente',
+    promptPt: 'Fluente (11/12) — Qual alternativa expressa arrependimento sobre o passado?',
+    options: ['I wish I spoke up.', 'I wish I had spoken up.', 'I hope I speak up.', 'If I speak up tomorrow.'],
+    correctIndex: 1,
+    answerEn: 'I wish I had spoken up.',
+    translationPt: 'Quem dera eu tivesse falado o que pensava.',
+  },
+  {
     level: 'nativo',
-    promptPt: 'Nível Nativo — Se alguém diz "Long story short, we pulled it off!", significa:',
+    promptPt: 'Nativo (12/12) — Se alguém diz "Long story short, we pulled it off!", significa:',
     options: [
       'A história demorou demais e desistimos.',
       'Resumindo, conseguimos dar conta mesmo sendo difícil!',
@@ -1838,6 +1900,59 @@ export const PLACEMENT_QUESTIONS = [
     translationPt: 'Resumindo a história, conseguimos realizar (mesmo difícil)!',
   },
 ];
+
+export function classifyMistakeCategory(m) {
+  const txt = `${m?.wrong || ''} ${m?.fix || ''} ${m?.explanationPt || ''}`.toLowerCase();
+  if (/preposi|\bin\b|\bon\b|\bat\b|\bpor\b|\bpara\b|depend|afraid|focus/.test(txt)) return 'Preposições';
+  if (/cognat|actually|pretend|embaraz|propina|largo|vaso|exit|éxito|suceso/.test(txt)) return 'Falsos Cognatos';
+  if (/passad|past|did|went|perfect|subjunt|futuro|indefinid|imperfect|tense|verbo|ser\/estar/.test(txt)) return 'Verbos & Tempos';
+  if (/pron|sotaque|idade|have \d|years old|gustar|muy|mucho|auxiliar|concord/.test(txt)) return 'Estrutura & Vícios';
+  return 'Vocabulário & Expressão';
+}
+
+export function buildWeaknessDrillLesson(mistakesLog = [], lang = 'en') {
+  const open = (Array.isArray(mistakesLog) ? mistakesLog : []).filter(
+    (m) => (m.lang || 'en') === lang && !m.resolved && m.fix
+  );
+  if (open.length === 0) {
+    return buildLevelInfinitePractice('iniciante', [], lang);
+  }
+  const picked = [];
+  for (const m of open.slice(0, 6)) {
+    const cleanFix = String(m.fix).trim();
+    picked.push({
+      id: `weak-${m.id || picked.length}-${Date.now()}`,
+      type: 'error-hunt',
+      promptPt: `Treino cirúrgico (${classifyMistakeCategory(m)}) — corrija esta frase:`,
+      wrongSentence: m.wrong || cleanFix,
+      answerEn: cleanFix,
+      ipa: '',
+      translationPt: m.translationPt || cleanFix,
+      explanationPt: m.explanationPt || 'Reforce este ponto para eliminar o erro definitivamente.',
+      vocab: [],
+    });
+  }
+  return {
+    id: `weakness-drill-${lang}-${Date.now()}`,
+    level: 'iniciante',
+    chapterId: null,
+    order: 998,
+    icon: '🎯',
+    title: 'Treino Cirúrgico — Pontos Fracos',
+    xp: 60,
+    durationMin: 5,
+    isPractice: true,
+    isWeaknessDrill: true,
+    isCheckpoint: false,
+    grammarGuide: {
+      title: 'Foco nos seus erros mais frequentes',
+      rule: 'Esta sessão reúne diretamente as frases que você errou na Trilha ou no Chat IA para fixação imediata.',
+      examples: [],
+      brTrap: 'Digite a frase correta inteira sem espiar — a prática ativa elimina o vício!',
+    },
+    exercises: picked,
+  };
+}
 
 export function getLevelMeta(levelId, lang = 'en') {
   const list = getLevels(lang);
