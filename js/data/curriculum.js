@@ -5,18 +5,18 @@
  * explicação didática e vocabulário para o banco de revisão.
  */
 
-import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261221m';
-import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261221m';
-import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261221m';
-import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261221m';
-import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261221m';
-import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261221m';
+import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261221n';
+import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261221n';
+import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261221n';
+import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261221n';
+import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261221n';
+import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261221n';
 import {
   LEVELS_ES,
   CHAPTERS_ES,
   LESSONS_ES,
   PLACEMENT_QUESTIONS_ES,
-} from './curriculumEs.js?v=20261221m';
+} from './curriculumEs.js?v=20261221n';
 
 export const LANGUAGES = [
   {

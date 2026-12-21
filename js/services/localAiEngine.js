@@ -1,4 +1,4 @@
-import { analyzeSpanish, generateSpanishConversationTurn } from './localAiSpanish.js?v=20261221m';
+import { analyzeSpanish, generateSpanishConversationTurn } from './localAiSpanish.js?v=20261221n';
 
 /**
  * Motor local inteligente de correção de inglês (foco PT-BR -> EN)

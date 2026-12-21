@@ -17,7 +17,7 @@ import {
   buildLevelInfinitePractice,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261221m';
+} from '../data/curriculum.js?v=20261221n';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
 import {
   getState,
@@ -28,7 +28,7 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221m';
+} from '../services/storage.js?v=20261221n';
 import {
   escapeHtml,
   isSameAnswer,
@@ -43,10 +43,10 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221m';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221m';
-import { playSfx } from '../services/sfx.js?v=20261221m';
-import { getDailyPill } from '../data/audioPills.js?v=20261221m';
+} from '../services/speech.js?v=20261221n';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221n';
+import { playSfx } from '../services/sfx.js?v=20261221n';
+import { getDailyPill } from '../data/audioPills.js?v=20261221n';
 
 let activePlayer = null;
 let playerKeyHandler = null;
@@ -163,56 +163,71 @@ export function renderTrailView(root, { showToast, navigate }) {
   const estDays = remainingMinutes > 0 ? Math.max(1, Math.ceil((remainingMinutes * 1.45) / activePlan.minutes)) : 0;
   const nextLesson = lessons.find((l) => !state.completedLessons[l.id]) || lessons[0];
 
+  const dailyPill = getDailyPill(lang);
+  const pillDone = Boolean(state.completedPills?.[dailyPill.id]);
+
   root.innerHTML = `
     <div class="page-header">
       <div>
-        <h1>Trilha de ${langFlag} ${langName} — 5 Níveis</h1>
-        <p>Estrutura estilo Busuu + Duolingo: <strong>${courseStats.chaptersCount} capítulos, ${courseStats.lessonsCount} lições (${courseStats.checkpointsCount} checkpoints) e ${courseStats.exercisesCount} exercícios</strong> com correção de <strong>${escapeHtml(tutor.emoji)} ${escapeHtml(tutor.name)}</strong> e <strong>tradução revelada após responder</strong>.</p>
+        <h1>Trilha de ${langFlag} ${langName}</h1>
+        <p>${courseStats.chaptersCount} capítulos · ${courseStats.lessonsCount} lições · ${courseStats.exercisesCount} exercícios · tutor <strong>${escapeHtml(tutor.emoji)} ${escapeHtml(tutor.name)}</strong></p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn btn-secondary btn-sm" id="trail-open-placement" type="button">🧭 Teste de Nivelamento</button>
-        <button class="btn btn-blue btn-sm" id="trail-go-chat" type="button">💬 Conversar com IA</button>
+        <button class="btn btn-secondary btn-sm" id="trail-open-placement" type="button">🧭 Nivelamento</button>
+        <button class="btn btn-blue btn-sm" id="trail-go-chat" type="button">💬 Conversar</button>
       </div>
     </div>
 
-    <section class="study-plan-card" aria-label="Escolha seu tempo diário de estudo">
-      <div class="plan-head">
-        <div>
-          <strong style="font-size:1rem;">⏱️ Quanto tempo você quer estudar por dia?</strong>
-          <div class="muted" style="font-size:0.82rem;">Ajusta automaticamente sua meta de XP e a previsão para concluir o módulo.</div>
+    <section class="trail-command-card" aria-label="Próxima aula, meta diária e pílula do dia">
+      <div class="command-main">
+        <div class="command-kicker">
+          <span class="tag tag-green">⭐ Próxima aula · ${escapeHtml(levelMeta.name)}</span>
+          <span class="tag tag-blue">${activePlan.dailyXp} XP/dia · ${escapeHtml(activePlan.tag)}</span>
         </div>
-        <span class="tag tag-blue">Meta atual: ${activePlan.dailyXp} XP/dia · ${activePlan.tag}</span>
-      </div>
-      <div class="plan-pills" role="group" aria-label="Duração diária">
-        ${STUDY_PLANS.map(
-          (plan) => `
-          <button
-            class="plan-pill ${activePlan.minutes === plan.minutes ? 'active' : ''}"
-            data-plan-min="${plan.minutes}"
-            data-plan-xp="${plan.dailyXp}"
-            type="button"
-          >
-            <span>${plan.label}</span>
-            <small>${plan.tag}</small>
-          </button>`
-        ).join('')}
-      </div>
-      <div class="plan-summary">
-        <div>
-          <strong>Divisão ideal (${activePlan.label}/dia):</strong> ${escapeHtml(activePlan.split)}
-          <div class="muted" style="font-size:0.8rem;margin-top:2px;">
-            ${
-              estDays > 0
-                ? `No ritmo de <strong>${activePlan.label}/dia</strong>, você fecha <strong>${escapeHtml(levelMeta.name)}</strong> em cerca de <strong>${estDays} dia(s)</strong> (com revisão e fala!).`
-                : `Você já concluiu 100% de <strong>${escapeHtml(levelMeta.name)}</strong>! Avance para o próximo nível.`
-            }
+        <h2>${nextLesson ? escapeHtml(nextLesson.title) : escapeHtml(levelMeta.name)}</h2>
+        <p class="muted command-sub">
+          ${
+            estDays > 0
+              ? `No ritmo de <strong>${activePlan.label}/dia</strong>, você fecha <strong>${escapeHtml(levelMeta.name)}</strong> em ~<strong>${estDays} dia(s)</strong>.`
+              : `Você concluiu 100% de <strong>${escapeHtml(levelMeta.name)}</strong>! Avance para o próximo nível.`
+          }
+        </p>
+        <div class="command-actions">
+          ${
+            nextLesson
+              ? `<button class="btn btn-primary" id="plan-start-next" type="button">▶ ${state.completedLessons[nextLesson.id] ? 'Praticar agora' : 'Continuar agora'}</button>`
+              : ''
+          }
+          <div class="pace-inline" role="group" aria-label="Meta diária">
+            <span class="pace-label">⏱️ Meta:</span>
+            ${STUDY_PLANS.map(
+              (plan) => `
+              <button
+                class="pace-pill ${activePlan.minutes === plan.minutes ? 'active' : ''}"
+                data-plan-min="${plan.minutes}"
+                data-plan-xp="${plan.dailyXp}"
+                type="button"
+              >${plan.minutes}m</button>`
+            ).join('')}
           </div>
         </div>
-        ${
-          nextLesson
-            ? `<button class="btn btn-primary btn-sm" id="plan-start-next" type="button">▶ ${state.completedLessons[nextLesson.id] ? 'Praticar' : 'Próxima aula'}: ${escapeHtml(nextLesson.title)}</button>`
-            : ''
-        }
+      </div>
+
+      <div class="command-pill-box">
+        <div class="command-pill-head">
+          <span class="command-pill-icon">${dailyPill.icon}</span>
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px;">
+              <span class="tag tag-gold">🎧 Pílula do Dia · 1 min</span>
+              ${pillDone ? '<span class="tag tag-green">✅ Feita</span>' : '<span class="tag tag-blue">+25 XP</span>'}
+            </div>
+            <strong>${escapeHtml(dailyPill.title)}</strong>
+          </div>
+        </div>
+        <p class="muted command-pill-tip">${escapeHtml(dailyPill.tipPt)}</p>
+        <button class="btn btn-secondary btn-sm" id="trail-open-daily-pill" type="button" style="width:100%;margin-top:auto;">
+          ${pillDone ? 'Ouvir novamente' : 'Ouvir 1 min →'}
+        </button>
       </div>
     </section>
 
@@ -257,32 +272,11 @@ export function renderTrailView(root, { showToast, navigate }) {
         </div>
       </div>
       <div style="text-align:right;">
-        <div style="font-family:var(--font-display);font-size:1.9rem;font-weight:800;color:${levelMeta.color};">${lvlProg.percent}%</div>
+        <div style="font-family:var(--font-display);font-size:2.15rem;font-weight:800;color:${levelMeta.color};font-variant-numeric:tabular-nums;">${lvlProg.percent}%</div>
         <div class="muted" style="font-size:0.8rem;">${lvlProg.done} de ${lvlProg.total} lições completas</div>
         <button class="btn btn-secondary btn-sm" id="btn-infinite-level" style="margin-top:10px;" type="button">♾️ Treino Infinito do Nível</button>
       </div>
     </section>
-
-    ${(() => {
-      const dailyPill = getDailyPill(lang);
-      const pillDone = Boolean(state.completedPills?.[dailyPill.id]);
-      return `
-        <section class="card daily-pill-launch">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <span style="font-size:1.8rem;">${dailyPill.icon}</span>
-            <div>
-              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                <span class="tag tag-gold">🎧 Pílula do Dia · 1 min</span>
-                ${pillDone ? '<span class="tag tag-green">✅ Concluída</span>' : '<span class="tag tag-blue">+25 XP</span>'}
-              </div>
-              <strong style="display:block;margin-top:2px;">${escapeHtml(dailyPill.title)}</strong>
-              <span class="muted" style="font-size:0.82rem;">${escapeHtml(dailyPill.tipPt)}</span>
-            </div>
-          </div>
-          <button class="btn btn-primary btn-sm" id="trail-open-daily-pill" type="button">${pillDone ? 'Ouvir novamente' : 'Ouvir agora (1 min) →'}</button>
-        </section>
-      `;
-    })()}
 
     <div class="chapters-stack">
       ${(() => {
