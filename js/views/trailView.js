@@ -16,7 +16,7 @@ import {
   buildChapterPracticeLesson,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261221g';
+} from '../data/curriculum.js?v=20261221h';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
 import {
   getState,
@@ -27,7 +27,7 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221g';
+} from '../services/storage.js?v=20261221h';
 import {
   escapeHtml,
   isSameAnswer,
@@ -36,13 +36,14 @@ import {
   speakEnglish,
   speakText,
   prefetchSpeech,
+  subscribeSpeechBusy,
   stopSpeaking,
   startListening,
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221g';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221g';
+} from '../services/speech.js?v=20261221h';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221h';
 
 let activePlayer = null;
 
@@ -538,10 +539,28 @@ export function openLessonPlayer(lessonOrId, { showToast, onFinish }) {
 
   const modal = document.getElementById('lesson-modal');
   modal.hidden = false;
+  if (activePlayer.unsubBusy) activePlayer.unsubBusy();
+  activePlayer.unsubBusy = subscribeSpeechBusy((busy) => {
+    const pill = document.getElementById('pl-autospeak-toggle');
+    if (!pill) return;
+    pill.classList.toggle('is-loading', busy);
+    const autoOn = getState().autoSpeak !== false;
+    if (busy) {
+      pill.textContent = '⏳ Áudio...';
+    } else if (activePlayer?.phase === 'grammar') {
+      pill.textContent = autoOn ? '🔊 Auto: ON' : '🔇 Auto: OFF';
+    } else {
+      pill.textContent = autoOn ? '🔊 Auto' : '🔇 Mudo';
+    }
+  });
   renderPlayer();
 }
 
 function closeLessonPlayer() {
+  if (activePlayer?.unsubBusy) {
+    try { activePlayer.unsubBusy(); } catch { /* ignore */ }
+    activePlayer.unsubBusy = null;
+  }
   cleanupActiveAudio(false);
   const finish = activePlayer?.onFinish;
   activePlayer = null;
@@ -690,8 +709,20 @@ function renderPlayer() {
       renderPlayer();
     });
 
+    const curAccent = getState().accent;
     if (g.examples?.length) {
-      triggerAutoSpeakOnce(`grammar-${lesson.id}`, g.examples[0].en, 0.95);
+      if (autoOn) {
+        triggerAutoSpeakOnce(`grammar-${lesson.id}`, g.examples[0].en, 0.95);
+      }
+      const startIdx = autoOn ? 1 : 0;
+      g.examples.slice(startIdx).forEach((eg) => {
+        if (eg?.en) prefetchSpeech(eg.en, { accent: curAccent, rate: 0.96 });
+      });
+    }
+    const firstEx = lesson.exercises?.[0];
+    if (firstEx) {
+      const firstAudio = firstEx.audioText || firstEx.targetPhrase || firstEx.answerEn;
+      if (firstAudio) prefetchSpeech(firstAudio, { accent: curAccent, rate: 0.96 });
     }
     return;
   }
@@ -1181,16 +1212,25 @@ function renderPlayer() {
     });
   });
 
-  // Auto-fala inteligente + pré-carregamento do próximo exercício (0ms no próximo clique!)
+  // Auto-fala inteligente + pré-carregamento (resposta, opções e próximo exercício = 0ms!)
+  const curAccent = getState().accent;
   if (activePlayer.checked && ex.answerEn) {
     triggerAutoSpeakOnce(`ex-done-${lesson.id}-${index}`, ex.answerEn, 0.96);
   } else if (ex.type === 'listening' || ex.type === 'speaking') {
     triggerAutoSpeakOnce(`ex-start-${lesson.id}-${index}`, ex.audioText || ex.targetPhrase, 0.96);
   }
+  if (!activePlayer.checked && ex.answerEn) {
+    prefetchSpeech(ex.answerEn, { accent: curAccent, rate: 0.96 });
+  }
+  if (!activePlayer.checked && ex.type === 'multiple-choice' && isTargetLanguageOptions(ex) && Array.isArray(ex.options)) {
+    ex.options.slice(0, 4).forEach((opt) => {
+      if (opt && opt !== ex.answerEn) prefetchSpeech(opt, { accent: curAccent, rate: 0.96 });
+    });
+  }
   const nextEx = lesson.exercises[index + 1];
   if (nextEx) {
     const nextAudio = nextEx.audioText || nextEx.targetPhrase || nextEx.answerEn;
-    if (nextAudio) prefetchSpeech(nextAudio, { accent: getState().accent, rate: 0.96 });
+    if (nextAudio) prefetchSpeech(nextAudio, { accent: curAccent, rate: 0.96 });
   }
 
   body.querySelectorAll('[data-save-vocab]').forEach((btn) => {

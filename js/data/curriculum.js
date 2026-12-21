@@ -13,7 +13,7 @@ import {
   CHAPTERS_ES,
   LESSONS_ES,
   PLACEMENT_QUESTIONS_ES,
-} from './curriculumEs.js?v=20261221g';
+} from './curriculumEs.js?v=20261221h';
 
 export const LANGUAGES = [
   {

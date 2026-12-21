@@ -209,6 +209,7 @@ const voiceStatusListeners = new Set();
 
 let sharedAudioCtx = null;
 let activeSourceNode = null;
+const activeStreamNodes = new Set();
 let activeAudioEl = null;
 let activeUtterance = null;
 let browserSpeakTimer = null;
@@ -216,8 +217,29 @@ let lastSynthCancelAt = 0;
 let activeAbort = null;
 let speechSeqId = 0;
 let cachedVoices = [];
-const ttsAudioCache = new Map(); // cacheKey -> { buffer: ArrayBuffer, mimeType: string, model: string }
-const ttsInflight = new Map(); // cacheKey -> Promise<{ buffer, mimeType, model } | null>
+let speechBusy = false;
+const speechBusyListeners = new Set();
+const ttsAudioCache = new Map(); // cacheKey -> { kind: 'pcm'|'wav', ... }
+const ttsInflight = new Map(); // cacheKey -> Promise<{ ok, entry?, error? }>
+
+function emitSpeechBusy(busy) {
+  const next = Boolean(busy);
+  if (speechBusy === next) return;
+  speechBusy = next;
+  for (const fn of speechBusyListeners) {
+    try {
+      fn(next);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function subscribeSpeechBusy(fn) {
+  speechBusyListeners.add(fn);
+  fn(speechBusy);
+  return () => speechBusyListeners.delete(fn);
+}
 
 export function unlockAudio() {
   if (typeof window === 'undefined') return null;
@@ -291,7 +313,7 @@ function ensureKokoroWorker() {
     throw new Error('Seu navegador não suporta Web Workers para voz local.');
   }
 
-  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221g', import.meta.url), {
+  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221h', import.meta.url), {
     type: 'module',
   });
 
@@ -563,14 +585,28 @@ export function getActiveVoiceSummary(accent = 'en-US') {
   return `⚡ Instantânea (voz padrão do sistema para ${isEs ? 'Espanhol' : 'Inglês'}).`;
 }
 
-function base64ToArrayBuffer(base64) {
+function decodeBase64Bytes(base64) {
   const binStr = atob(base64);
   const len = binStr.length;
   const bytes = new Uint8Array(len);
   for (let i = 0; i < len; i += 1) {
     bytes[i] = binStr.charCodeAt(i);
   }
-  return bytes.buffer;
+  return bytes;
+}
+
+function base64ToArrayBuffer(base64) {
+  return decodeBase64Bytes(base64).buffer;
+}
+
+function pcm16ToFloat32(bytes) {
+  const sampleCount = Math.floor(bytes.byteLength / 2);
+  const out = new Float32Array(sampleCount);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, sampleCount * 2);
+  for (let i = 0; i < sampleCount; i += 1) {
+    out[i] = view.getInt16(i * 2, true) / 32768;
+  }
+  return out;
 }
 
 function extractAudioFromInteraction(data) {
@@ -615,6 +651,16 @@ export function stopSpeaking() {
     }
     activeAbort = null;
   }
+  for (const node of activeStreamNodes) {
+    try {
+      node.onended = null;
+      node.stop();
+      node.disconnect();
+    } catch {
+      // ignore
+    }
+  }
+  activeStreamNodes.clear();
   if (activeSourceNode) {
     try {
       activeSourceNode.onended = null;
@@ -635,6 +681,7 @@ export function stopSpeaking() {
     activeAudioEl = null;
   }
   activeUtterance = null;
+  emitSpeechBusy(false);
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
       window.speechSynthesis.cancel();
@@ -824,7 +871,38 @@ function geminiCacheKey(clean, accent, rate) {
   return `${GEMINI_TTS_PRIMARY_MODEL}|${voice}|${accent}|${slowFlag}|${clean}`;
 }
 
-async function fetchGeminiAudioEntry(clean, accent, rate, signal) {
+async function playCachedPcm(samples, sampleRate, { playbackRate = 1.0, seq, onStart, onEnd, onFail }) {
+  if (seq !== speechSeqId) return;
+  const ctx = unlockAudio();
+  if (!ctx || !samples?.length) {
+    onFail?.();
+    return;
+  }
+  try {
+    if (ctx.state === 'suspended') {
+      await ctx.resume().catch(() => {});
+    }
+    if (seq !== speechSeqId) return;
+    const buffer = ctx.createBuffer(1, samples.length, sampleRate || 24000);
+    buffer.getChannelData(0).set(samples);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = playbackRate;
+    source.connect(ctx.destination);
+    activeSourceNode = source;
+    emitSpeechBusy(false);
+    onStart?.();
+    source.onended = () => {
+      if (activeSourceNode === source) activeSourceNode = null;
+      if (seq === speechSeqId) onEnd?.();
+    };
+    source.start(0);
+  } catch {
+    onFail?.();
+  }
+}
+
+async function fetchGeminiAudioEntry(clean, accent, rate, externalSignal) {
   const voice = speechConfig.geminiVoice || 'Sulafat';
   const slowFlag = rate < 0.85 ? 'slow' : 'normal';
   const cacheKey = geminiCacheKey(clean, accent, rate);
@@ -832,7 +910,7 @@ async function fetchGeminiAudioEntry(clean, accent, rate, signal) {
   const cached = ttsAudioCache.get(cacheKey);
   if (cached) return { ok: true, entry: cached, fromCache: true };
 
-  if (ttsInflight.has(cacheKey) && !signal) {
+  if (ttsInflight.has(cacheKey)) {
     return ttsInflight.get(cacheKey);
   }
 
@@ -843,9 +921,171 @@ async function fetchGeminiAudioEntry(clean, accent, rate, signal) {
     let lastErrorMsg = '';
     for (let i = 0; i < modelsToTry.length; i += 1) {
       const ttsModel = modelsToTry[i];
+      const bgController = new AbortController();
+      const timeoutId = setTimeout(() => bgController.abort(), 8000);
+      const onExtAbort = () => bgController.abort();
+      if (externalSignal) {
+        if (externalSignal.aborted) {
+          clearTimeout(timeoutId);
+          return { ok: false, error: 'Cancelado' };
+        }
+        externalSignal.addEventListener('abort', onExtAbort, { once: true });
+      }
+      try {
+        const res = await fetch(GEMINI_TTS_ENDPOINT, {
+          method: 'POST',
+          signal: bgController.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': speechConfig.apiKey,
+          },
+          body: JSON.stringify({
+            model: ttsModel,
+            input: [
+              {
+                type: 'user_input',
+                content: [
+                  {
+                    type: 'text',
+                    text: clean,
+                    annotations: [{ type: 'speech_metadata', style }],
+                  },
+                ],
+              },
+            ],
+            response_format: { type: 'audio' },
+            generation_config: {
+              speech_config: [{ voice }],
+            },
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const audioBlock = extractAudioFromInteraction(data);
+          if (!audioBlock?.data) {
+            lastErrorMsg = 'Resposta de áudio vazia';
+            continue;
+          }
+          const entry = {
+            kind: 'wav',
+            buffer: base64ToArrayBuffer(audioBlock.data),
+            mimeType: audioBlock.mimeType || 'audio/wav',
+            model: ttsModel,
+          };
+          rememberTtsBuffer(cacheKey, entry);
+          return { ok: true, entry, fromCache: false };
+        }
+        const errBody = await res.json().catch(() => ({}));
+        const detail = String(errBody?.error?.message || '').slice(0, 120);
+        lastErrorMsg = `HTTP ${res.status}${detail ? ` — ${detail}` : ''}`;
+        if (res.status !== 503 && res.status !== 429) {
+          break;
+        }
+      } catch (err) {
+        lastErrorMsg = err?.name === 'AbortError' ? 'Tempo esgotado' : (err?.message || 'Erro de rede');
+        break;
+      } finally {
+        clearTimeout(timeoutId);
+        if (externalSignal) externalSignal.removeEventListener('abort', onExtAbort);
+      }
+    }
+    return { ok: false, error: lastErrorMsg || 'Erro no Gemini TTS' };
+  })();
+
+  ttsInflight.set(cacheKey, runner);
+  runner.finally(() => ttsInflight.delete(cacheKey));
+  return runner;
+}
+
+export function prefetchSpeech(text, { accent = 'en-US', rate = 1.0 } = {}) {
+  const clean = String(text || '').trim();
+  if (!clean || !isGeminiVoiceActive()) return;
+  const cacheKey = geminiCacheKey(clean, accent, rate);
+  if (ttsAudioCache.has(cacheKey) || ttsInflight.has(cacheKey)) return;
+  fetchGeminiAudioEntry(clean, accent, rate, undefined).catch(() => {});
+}
+
+async function playGeminiEntry(entry, clean, { accent, rate, playbackRate, voice, seq, onStart, onEnd, onStatus }) {
+  onStatus?.({ engine: 'gemini', model: entry.model, voice, error: '' });
+  const fallback = () =>
+    speakWithBrowser(clean, {
+      accent,
+      rate,
+      seq,
+      onStart,
+      onEnd,
+      onStatus,
+      fallbackError: 'Falha ao reproduzir áudio em cache',
+    });
+  if (entry.kind === 'pcm' && entry.samples) {
+    await playCachedPcm(entry.samples, entry.sampleRate || 24000, {
+      playbackRate,
+      seq,
+      onStart,
+      onEnd,
+      onFail: fallback,
+    });
+    return;
+  }
+  emitSpeechBusy(false);
+  await playAudioBufferData(entry.buffer, entry.mimeType, {
+    playbackRate,
+    seq,
+    onStart,
+    onEnd,
+    onFail: fallback,
+  });
+}
+
+async function streamGeminiTts(clean, { accent, rate, playbackRate, voice, cacheKey, seq, onStart, onEnd, onStatus }) {
+  const ctx = unlockAudio();
+  const slowFlag = rate < 0.85 ? 'slow' : 'normal';
+  const style = buildGeminiStyle(accent, slowFlag);
+  const modelsToTry = [GEMINI_TTS_PRIMARY_MODEL, GEMINI_TTS_FALLBACK_MODEL];
+  const startedAt = Date.now();
+  const FIRST_AUDIO_TIMEOUT_MS = 3500;
+
+  let firstChunkPlayed = false;
+  let lastErrorMsg = '';
+  const controller = new AbortController();
+  activeAbort = controller;
+  let timedOut = false;
+  const timeoutTimer = setTimeout(() => {
+    if (!firstChunkPlayed && seq === speechSeqId) {
+      timedOut = true;
+      try {
+        controller.abort();
+      } catch {
+        // ignore
+      }
+    }
+  }, FIRST_AUDIO_TIMEOUT_MS);
+
+  const fallbackNow = (reason) => {
+    clearTimeout(timeoutTimer);
+    if (activeAbort === controller) activeAbort = null;
+    emitSpeechBusy(false);
+    if (seq !== speechSeqId) return;
+    speakWithBrowser(clean, {
+      accent,
+      rate,
+      seq,
+      onStart,
+      onEnd,
+      onStatus,
+      fallbackError: reason,
+    });
+  };
+
+  try {
+    for (let i = 0; i < modelsToTry.length; i += 1) {
+      const ttsModel = modelsToTry[i];
+      if (seq !== speechSeqId || timedOut) break;
+      if (i > 0 && Date.now() - startedAt > 2000) break;
+
       const res = await fetch(GEMINI_TTS_ENDPOINT, {
         method: 'POST',
-        signal,
+        signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
           'x-goog-api-key': speechConfig.apiKey,
@@ -868,9 +1108,29 @@ async function fetchGeminiAudioEntry(clean, accent, rate, signal) {
           generation_config: {
             speech_config: [{ voice }],
           },
+          stream: Boolean(ctx && typeof ReadableStream !== 'undefined'),
         }),
       });
-      if (res.ok) {
+
+      if (seq !== speechSeqId) {
+        clearTimeout(timeoutTimer);
+        if (activeAbort === controller) activeAbort = null;
+        return;
+      }
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        const detail = String(errBody?.error?.message || '').slice(0, 120);
+        lastErrorMsg = `HTTP ${res.status}${detail ? ` — ${detail}` : ''}`;
+        if (res.status !== 503 && res.status !== 429) break;
+        continue;
+      }
+
+      const contentType = String(res.headers.get('content-type') || '').toLowerCase();
+      if (!ctx || !res.body || !contentType.includes('text/event-stream')) {
+        // Resposta unary JSON
+        clearTimeout(timeoutTimer);
+        if (activeAbort === controller) activeAbort = null;
         const data = await res.json();
         const audioBlock = extractAudioFromInteraction(data);
         if (!audioBlock?.data) {
@@ -878,36 +1138,152 @@ async function fetchGeminiAudioEntry(clean, accent, rate, signal) {
           continue;
         }
         const entry = {
+          kind: 'wav',
           buffer: base64ToArrayBuffer(audioBlock.data),
           mimeType: audioBlock.mimeType || 'audio/wav',
           model: ttsModel,
         };
         rememberTtsBuffer(cacheKey, entry);
-        return { ok: true, entry, fromCache: false };
+        await playGeminiEntry(entry, clean, { accent, rate, playbackRate, voice, seq, onStart, onEnd, onStatus });
+        return;
       }
-      const errBody = await res.json().catch(() => ({}));
-      const detail = String(errBody?.error?.message || '').slice(0, 120);
-      lastErrorMsg = `HTTP ${res.status}${detail ? ` — ${detail}` : ''}`;
-      if (res.status !== 503 && res.status !== 429) {
-        break;
+
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {});
       }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let sseBuffer = '';
+      let remainderByte = null;
+      let nextPlayTime = 0;
+      let lastNode = null;
+      const allFloatChunks = [];
+      let totalSamples = 0;
+      let streamDone = false;
+
+      const schedulePcmBase64 = (b64) => {
+        if (seq !== speechSeqId) return;
+        const rawBytes = decodeBase64Bytes(b64);
+        let bytes = rawBytes;
+        if (remainderByte !== null) {
+          bytes = new Uint8Array(rawBytes.length + 1);
+          bytes[0] = remainderByte;
+          bytes.set(rawBytes, 1);
+          remainderByte = null;
+        }
+        if (bytes.length % 2 === 1) {
+          remainderByte = bytes[bytes.length - 1];
+          bytes = bytes.subarray(0, bytes.length - 1);
+        }
+        if (bytes.length < 2) return;
+        const samples = pcm16ToFloat32(bytes);
+        if (!samples.length) return;
+
+        allFloatChunks.push(samples);
+        totalSamples += samples.length;
+
+        const audioBuf = ctx.createBuffer(1, samples.length, 24000);
+        audioBuf.getChannelData(0).set(samples);
+        const src = ctx.createBufferSource();
+        src.buffer = audioBuf;
+        src.playbackRate.value = playbackRate;
+        src.connect(ctx.destination);
+        activeStreamNodes.add(src);
+        lastNode = src;
+
+        const now = ctx.currentTime;
+        if (!firstChunkPlayed) {
+          firstChunkPlayed = true;
+          clearTimeout(timeoutTimer);
+          emitSpeechBusy(false);
+          onStatus?.({ engine: 'gemini', model: ttsModel, voice, error: '' });
+          onStart?.();
+          nextPlayTime = now + 0.025;
+        } else {
+          nextPlayTime = Math.max(now + 0.015, nextPlayTime);
+        }
+
+        src.onended = () => {
+          activeStreamNodes.delete(src);
+          if (streamDone && activeStreamNodes.size === 0 && seq === speechSeqId) {
+            onEnd?.();
+          }
+        };
+        src.start(nextPlayTime);
+        nextPlayTime += audioBuf.duration / playbackRate;
+      };
+
+      const processLine = (line) => {
+        if (!line.startsWith('data:')) return;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') return;
+        let ev = null;
+        try {
+          ev = JSON.parse(payload);
+        } catch {
+          return;
+        }
+        const evType = ev?.event_type || ev?.type || '';
+        if (evType === 'step.delta' && ev?.delta?.type === 'audio' && ev?.delta?.data) {
+          schedulePcmBase64(ev.delta.data);
+        }
+      };
+
+      while (seq === speechSeqId) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        sseBuffer += decoder.decode(value, { stream: true });
+        let nlIdx = sseBuffer.indexOf('\n');
+        while (nlIdx !== -1) {
+          const line = sseBuffer.slice(0, nlIdx).trim();
+          sseBuffer = sseBuffer.slice(nlIdx + 1);
+          processLine(line);
+          nlIdx = sseBuffer.indexOf('\n');
+        }
+      }
+      if (sseBuffer.trim()) processLine(sseBuffer.trim());
+      streamDone = true;
+      clearTimeout(timeoutTimer);
+      if (activeAbort === controller) activeAbort = null;
+
+      if (firstChunkPlayed) {
+        if (totalSamples > 0) {
+          const merged = new Float32Array(totalSamples);
+          let offset = 0;
+          for (const ch of allFloatChunks) {
+            merged.set(ch, offset);
+            offset += ch.length;
+          }
+          rememberTtsBuffer(cacheKey, {
+            kind: 'pcm',
+            samples: merged,
+            sampleRate: 24000,
+            model: ttsModel,
+          });
+        }
+        if (activeStreamNodes.size === 0 && seq === speechSeqId) {
+          onEnd?.();
+        }
+        return;
+      }
+      lastErrorMsg = 'Stream sem áudio';
     }
-    return { ok: false, error: lastErrorMsg || 'Erro no Gemini TTS' };
-  })();
 
-  if (!signal) {
-    ttsInflight.set(cacheKey, runner);
-    runner.finally(() => ttsInflight.delete(cacheKey));
+    fallbackNow(timedOut ? 'Gemini demorou (>3.5s) — usando voz instantânea' : (lastErrorMsg || 'Gemini TTS indisponível'));
+  } catch (err) {
+    if (timedOut) {
+      fallbackNow('Gemini demorou (>3.5s) — usando voz instantânea');
+      return;
+    }
+    if (err?.name === 'AbortError' || seq !== speechSeqId) {
+      clearTimeout(timeoutTimer);
+      if (activeAbort === controller) activeAbort = null;
+      emitSpeechBusy(false);
+      return;
+    }
+    fallbackNow(err?.message || 'Erro de rede ao conectar no Gemini TTS');
   }
-  return runner;
-}
-
-export function prefetchSpeech(text, { accent = 'en-US', rate = 1.0 } = {}) {
-  const clean = String(text || '').trim();
-  if (!clean || !isGeminiVoiceActive()) return;
-  const cacheKey = geminiCacheKey(clean, accent, rate);
-  if (ttsAudioCache.has(cacheKey) || ttsInflight.has(cacheKey)) return;
-  fetchGeminiAudioEntry(clean, accent, rate, undefined).catch(() => {});
 }
 
 async function speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd, onStatus }) {
@@ -918,75 +1294,39 @@ async function speakWithGeminiTts(clean, { accent, rate, seq, onStart, onEnd, on
 
   const cached = ttsAudioCache.get(cacheKey);
   if (cached) {
-    onStatus?.({ engine: 'gemini', model: cached.model, voice, error: '' });
-    playAudioBufferData(cached.buffer, cached.mimeType, {
-      playbackRate,
-      seq,
-      onStart,
-      onEnd,
-      onFail: () =>
-        speakWithBrowser(clean, {
-          accent,
-          rate,
-          seq,
-          onStart,
-          onEnd,
-          onStatus,
-          fallbackError: 'Falha ao reproduzir áudio em cache',
-        }),
-    });
+    await playGeminiEntry(cached, clean, { accent, rate, playbackRate, voice, seq, onStart, onEnd, onStatus });
     return;
   }
 
-  const controller = new AbortController();
-  activeAbort = controller;
+  emitSpeechBusy(true);
 
-  try {
-    const result = await fetchGeminiAudioEntry(clean, accent, rate, controller.signal);
-    if (activeAbort === controller) activeAbort = null;
+  if (ttsInflight.has(cacheKey)) {
+    const inflight = ttsInflight.get(cacheKey);
+    const raceResult = await Promise.race([
+      inflight,
+      new Promise((resolve) => setTimeout(() => resolve({ timedOut: true }), 3000)),
+    ]);
     if (seq !== speechSeqId) return;
-    if (result.ok && result.entry) {
-      onStatus?.({ engine: 'gemini', model: result.entry.model, voice, error: '' });
-      playAudioBufferData(result.entry.buffer, result.entry.mimeType, {
-        playbackRate,
+    if (raceResult?.ok && raceResult?.entry) {
+      await playGeminiEntry(raceResult.entry, clean, { accent, rate, playbackRate, voice, seq, onStart, onEnd, onStatus });
+      return;
+    }
+    if (raceResult?.timedOut) {
+      emitSpeechBusy(false);
+      speakWithBrowser(clean, {
+        accent,
+        rate,
         seq,
         onStart,
         onEnd,
-        onFail: () =>
-          speakWithBrowser(clean, {
-            accent,
-            rate,
-            seq,
-            onStart,
-            onEnd,
-            onStatus,
-            fallbackError: 'Navegador bloqueou reprodução do áudio',
-          }),
+        onStatus,
+        fallbackError: 'Pré-carregamento demorou (>3s) — usando voz instantânea',
       });
       return;
     }
-    speakWithBrowser(clean, {
-      accent,
-      rate,
-      seq,
-      onStart,
-      onEnd,
-      onStatus,
-      fallbackError: result.error || 'Gemini TTS indisponível',
-    });
-  } catch (err) {
-    if (activeAbort === controller) activeAbort = null;
-    if (err?.name === 'AbortError' || seq !== speechSeqId) return;
-    speakWithBrowser(clean, {
-      accent,
-      rate,
-      seq,
-      onStart,
-      onEnd,
-      onStatus,
-      fallbackError: err?.message || 'Erro de rede ao conectar no Gemini TTS',
-    });
   }
+
+  await streamGeminiTts(clean, { accent, rate, playbackRate, voice, cacheKey, seq, onStart, onEnd, onStatus });
 }
 
 function speakWithKokoro(clean, { accent, rate, seq, waitForNeural = false, onStart, onEnd, onStatus }) {

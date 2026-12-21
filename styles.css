@@ -706,6 +706,15 @@ button, input, select, textarea { font-family: inherit; }
   color: var(--primary-dark);
 }
 [data-theme='dark'] .autospeak-pill.on { color: #34d399; }
+.autospeak-pill.is-loading {
+  border-color: var(--accent-blue);
+  color: var(--accent-blue);
+  animation: pulseAudioLoad 1s ease-in-out infinite;
+}
+@keyframes pulseAudioLoad {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
 
 .btn-rec-active {
   background: #b91c1c !important;
