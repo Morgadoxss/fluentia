@@ -4,7 +4,7 @@
  * e cai suavemente para modo local / peers da semana quando offline ou visitante.
  */
 
-import { getSupabase, getBackendMode } from './supabaseClient.js?v=20261222l';
+import { getSupabase, getBackendMode } from './supabaseClient.js?v=20261222m';
 
 export const LEAGUES = [
   { id: 'bronze', order: 1, icon: '🥉', name: 'Bronze', minPromoXp: 150, rewardXp: 120, color: '#cd7f32' },

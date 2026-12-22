@@ -9,14 +9,14 @@ import {
   getLessons,
   getAllVocabItems,
   getLessonsByLevel,
-} from '../data/curriculum.js?v=20261222l';
-import { fixMojibakeText, fixMojibakeDeep, sanitizeChatHistory } from '../utils/textFix.js?v=20261222l';
-import { saveCloudProgress } from './supabaseClient.js?v=20261222l';
-import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261222l';
-import { scheduleReview, getReviewQueue } from './learningEngine.js?v=20261222l';
+} from '../data/curriculum.js?v=20261222m';
+import { fixMojibakeText, fixMojibakeDeep, sanitizeChatHistory } from '../utils/textFix.js?v=20261222m';
+import { saveCloudProgress } from './supabaseClient.js?v=20261222m';
+import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261222m';
+import { scheduleReview, getReviewQueue } from './learningEngine.js?v=20261222m';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
-const THEME_KEY = 'fluentia_theme_v3';
+const THEME_KEY = 'fluentia_theme_v4_preview';
 const GEMINI_SESSION_KEY = 'fluentia_gemini_session';
 const GEMINI_LOCAL_KEY = 'fluentia_gemini_local_v1';
 
