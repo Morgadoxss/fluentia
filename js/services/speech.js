@@ -1,4 +1,5 @@
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222b';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222c';
+import { loadPackAudio } from '../data/audioPacks/index.js?v=20261222c';
 
 /**
  * Utilitários de sanitização, áudio TTS (Estúdio Estático 0ms + Gemini 3.8 Streaming + Navegador + Kokoro Worker),
@@ -281,6 +282,7 @@ const ttsInflight = new Map(); // cacheKey -> Promise<{ ok, entry?, error? }>
 const rateLimitedTtsModels = new Map(); // model -> timestamp until cooldown expires
 const staticAudioCache = new Map(); // url -> { decoded: AudioBuffer|null, raw: ArrayBuffer|null }
 const staticAudioInflight = new Map(); // url -> Promise<{ decoded, raw }|null>
+const staticMissCache = new Set(); // urls sem MP3 no servidor (usar pacote embutido)
 
 function pickTtsModelsToTry() {
   const all = [GEMINI_TTS_PRIMARY_MODEL, GEMINI_TTS_FALLBACK_MODEL];
@@ -320,9 +322,22 @@ async function loadStaticAudioEntry(url) {
   }
   const p = (async () => {
     try {
-      const res = await fetch(url, { cache: 'force-cache' });
-      if (!res.ok) return null;
-      const raw = await res.arrayBuffer();
+      // Preferência: MP3 estático no servidor → pacote embutido da lição
+      // (bytes idênticos, só a voz selecionada) → demais motores.
+      let raw = null;
+      if (!staticMissCache.has(url)) {
+        try {
+          const res = await fetch(url, { cache: 'force-cache' });
+          if (res.ok) raw = await res.arrayBuffer();
+          else staticMissCache.add(url);
+        } catch {
+          staticMissCache.add(url);
+        }
+      }
+      if (!raw || raw.byteLength < 200) {
+        const m = String(url).match(/\/audio\/([^/]+)\/([^/?]+)/);
+        raw = m ? await loadPackAudio(m[1], m[2]).catch(() => null) : null;
+      }
       if (!raw || raw.byteLength < 200) return null;
       let decoded = null;
       if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') {
@@ -515,7 +530,7 @@ function ensureKokoroWorker() {
     throw new Error('Seu navegador não suporta Web Workers para voz local.');
   }
 
-  const worker = new Worker(new URL('./kokoroWorker.js?v=20261222b', import.meta.url), {
+  const worker = new Worker(new URL('./kokoroWorker.js?v=20261222c', import.meta.url), {
     type: 'module',
   });
 
@@ -1726,12 +1741,25 @@ export function speakText(text, { accent = 'en-US', rate = 1.0, waitForNeural = 
           if (seq !== speechSeqId) return;
           if (isGeminiVoiceActive()) {
             speakWithGeminiTts(clean, { accent, rate, seq, waitForNeural, onStart, onEnd, onStatus });
+          } else if (prefix === 'en' && kokoroState === 'ready') {
+            // Sem MP3 nem pacote: voz neural no aparelho antes da voz do sistema.
+            speakWithKokoro(clean, { accent, rate, seq, waitForNeural, onStart, onEnd, onStatus });
           } else {
+            if (prefix === 'en' && kokoroState === 'idle') loadKokoroModel().catch(() => {});
             speakWithBrowser(clean, { accent, rate, seq, onStart, onEnd, onStatus });
           }
         },
       });
       return true;
+    }
+    // Sem áudio estático (frase nova do tutor, palavra clicada fora do manifesto):
+    // prefere a voz neural Kokoro no aparelho a cair na voz robótica do sistema.
+    if (prefix === 'en' && !isGeminiVoiceActive()) {
+      if (kokoroState === 'ready') {
+        speakWithKokoro(clean, { accent, rate, seq, waitForNeural, onStart, onEnd, onStatus });
+        return true;
+      }
+      if (kokoroState === 'idle') loadKokoroModel().catch(() => {});
     }
   }
 

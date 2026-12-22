@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node server.mjs",
     "dev": "node server.mjs",
-    "test": "node --test tests/regression.test.mjs tests/learningEngine.test.mjs",
+    "test": "node --test tests/regression.test.mjs tests/learningEngine.test.mjs tests/phase2.test.mjs tests/audioPacks.test.mjs",
     "audit:vocab": "node scripts/audit-vocab.mjs"
   },
   "dependencies": {

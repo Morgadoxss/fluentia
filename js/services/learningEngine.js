@@ -37,6 +37,8 @@ function chapterNumber(lesson) {
  */
 export function bandForLesson(lesson) {
   if (!lesson) return null;
+  // Lições novas (Fase 2+) declaram a faixa explicitamente.
+  if (lesson.bandId && CEFR_BANDS.some((b) => b.id === lesson.bandId)) return lesson.bandId;
   const cap = chapterNumber(lesson);
   switch (lesson.level) {
     case 'iniciante':
