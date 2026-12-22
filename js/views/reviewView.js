@@ -10,10 +10,11 @@ import {
   getAllVocabItems,
   classifyMistakeCategory,
   buildWeaknessDrillLesson,
-} from '../data/curriculum.js?v=20261222a';
-import { getState, getOpenMistakes, reviewCard, resolveMistake, addVocabToDeck } from '../services/storage.js?v=20261222a';
-import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261222a';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261222a';
+} from '../data/curriculum.js?v=20261222b';
+import { getState, getOpenMistakes, reviewCard, resolveMistake, addVocabToDeck, getReviewQueueForLang } from '../services/storage.js?v=20261222b';
+import { scheduleReview, cardDueAt } from '../services/learningEngine.js?v=20261222b';
+import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261222b';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222b';
 
 let activeSubtab = 'flashcards';
 let cardIndex = 0;
@@ -36,12 +37,23 @@ export function renderReviewView(root, { showToast }) {
   const langLabel = lang === 'es' ? 'Espanhol' : 'Inglês';
   const langTag = langBadge(lang);
   const deck = (state.reviewDeck || []).filter((c) => (c.lang || 'en') === lang);
+  const reviewQueue = getReviewQueueForLang(lang, state);
+  // Fila espaçada: vencidos primeiro (mais atrasados antes), depois os próximos.
+  const orderedDeck = [...reviewQueue.due, ...reviewQueue.upcoming];
+  const formatDue = (ts) => {
+    if (!ts) return 'agora';
+    const diffDays = Math.round((ts - Date.now()) / 86400000);
+    if (diffDays <= 0) return 'hoje';
+    if (diffDays === 1) return 'amanhã';
+    return `em ${diffDays} dias`;
+  };
   const langMistakes = (state.mistakesLog || []).filter((m) => (m.lang || 'en') === lang);
   const openMistakes = getOpenMistakes(lang, state);
   const resolvedMistakes = langMistakes.filter((m) => m.resolved);
 
-  const safeIdx = deck.length ? cardIndex % deck.length : 0;
-  const currentCard = deck[safeIdx];
+  const safeIdx = orderedDeck.length ? cardIndex % orderedDeck.length : 0;
+  const currentCard = orderedDeck[safeIdx];
+  const currentDue = currentCard ? cardDueAt(currentCard) <= Date.now() : false;
 
   root.innerHTML = `
     <section class="view-hero-banner" style="--hero-color:#10b981;">
@@ -49,6 +61,7 @@ export function renderReviewView(root, { showToast }) {
         <div class="hero-eyebrow">
           <span class="hero-level-pill" style="--lvl-color:#10b981;">${iconSvg('brain', 14)} Revisão &amp; Memória</span>
           <span class="trail-stat-chip">${deck.length} no deck</span>
+          <span class="trail-stat-chip" style="color:${reviewQueue.dueTodayCount ? '#fbbf24' : '#34d399'};">${reviewQueue.dueTodayCount} vencendo hoje</span>
           <span class="trail-stat-chip" style="color:${openMistakes.length ? '#fb7185' : '#34d399'};">${openMistakes.length} erro(s) abertos</span>
         </div>
         <h1 class="hero-title" style="font-size:1.55rem;">Revisão &amp; Dicionário · ${langTag} ${langLabel}</h1>
@@ -85,8 +98,11 @@ export function renderReviewView(root, { showToast }) {
     const lvl = getLevelMeta(currentCard.level, lang);
     container.innerHTML = `
       <div style="text-align:center;margin-bottom:10px;" class="muted">
-        Carta ${safeIdx + 1} de ${deck.length} · Caixa Leitner <strong>${currentCard.box}/5</strong> · ${lvl.icon} ${lvl.name}
+        Carta ${safeIdx + 1} de ${orderedDeck.length} · Caixa Leitner <strong>${currentCard.box}/5</strong> · ${lvl.icon} ${lvl.name}
+        · ${currentDue ? '<strong>vencida — revisar agora</strong>' : `próxima revisão ${formatDue(cardDueAt(currentCard))}`}
+        ${reviewQueue.due.length ? ` · ${reviewQueue.due.length} vencida(s) na fila` : ' · fila em dia'}
       </div>
+      <p class="muted" style="text-align:center;font-size:0.82rem;margin-bottom:10px;">Agenda espaçada: erro volta em 1 dia; acertos sobem para 3, 7, 14 e 30 dias.</p>
 
       <div class="flashcard-stage">
         <div class="flashcard ${flipped ? 'flipped' : ''}" id="fc-card" role="button" tabindex="0" aria-label="Virar flashcard">
@@ -113,9 +129,9 @@ export function renderReviewView(root, { showToast }) {
           !flipped
             ? `<button class="btn btn-primary" id="fc-flip-btn" type="button">Mostrar tradução</button>`
             : `
-              <button class="btn btn-oddi" data-rate="again" type="button">Difícil (0 XP)</button>
-              <button class="btn btn-blue" data-rate="good" type="button">Bom</button>
-              <button class="btn btn-primary" data-rate="easy" type="button">Fácil</button>
+              <button class="btn btn-oddi" data-rate="again" type="button">Difícil · volta em ${scheduleReview(currentCard, 'again').intervalDays} dia (0 XP)</button>
+              <button class="btn btn-blue" data-rate="good" type="button">Bom · volta em ${scheduleReview(currentCard, 'good').intervalDays} dias</button>
+              <button class="btn btn-primary" data-rate="easy" type="button">Fácil · volta em ${scheduleReview(currentCard, 'easy').intervalDays} dias</button>
             `
         }
       </div>
@@ -134,7 +150,7 @@ export function renderReviewView(root, { showToast }) {
     container.querySelectorAll('[data-rate]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const gained = reviewCard(currentCard.id, btn.dataset.rate);
-        cardIndex = (safeIdx + 1) % Math.max(1, deck.length);
+        cardIndex = 0;
         flipped = false;
         showToast(gained > 0 ? `+${gained} XP · Revisão registrada!` : 'Revisão registrada!', 'ok');
         renderReviewView(root, { showToast });
@@ -155,7 +171,7 @@ export function renderReviewView(root, { showToast }) {
       } else if (flipped && ['1', '2', '3'].includes(e.key)) {
         const rateMap = { '1': 'again', '2': 'good', '3': 'easy' };
         const gained = reviewCard(currentCard.id, rateMap[e.key]);
-        cardIndex = (safeIdx + 1) % Math.max(1, deck.length);
+        cardIndex = 0;
         flipped = false;
         showToast(gained > 0 ? `+${gained} XP · Revisão registrada!` : 'Revisão registrada!', 'ok');
         renderReviewView(root, { showToast });

@@ -5,18 +5,27 @@
  * explicação didática e vocabulário para o banco de revisão.
  */
 
-import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261222a';
-import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261222a';
-import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261222a';
-import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261222a';
-import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261222a';
-import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261222a';
+import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261222b';
+import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261222b';
+import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261222b';
+import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261222b';
+import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261222b';
+import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261222b';
 import {
   LEVELS_ES,
   CHAPTERS_ES,
   LESSONS_ES,
   PLACEMENT_QUESTIONS_ES,
-} from './curriculumEs.js?v=20261222a';
+} from './curriculumEs.js?v=20261222b';
+import {
+  CEFR_BANDS,
+  bandForLesson,
+  bandMeta,
+  auditVocabulary,
+  buildExitExamExercises,
+} from '../services/learningEngine.js?v=20261222b';
+
+export { CEFR_BANDS, bandForLesson, bandMeta };
 
 export const LANGUAGES = [
   {
@@ -46,9 +55,9 @@ export { LEVELS_ES, CHAPTERS_ES, LESSONS_ES, PLACEMENT_QUESTIONS_ES };
 export const STUDY_PLANS = [
   { minutes: 5, label: '5 min', tag: 'Expresso', dailyXp: 30, desc: 'Manter a ofensiva viva todo dia.', split: '3 min Trilha · 2 min Revisão' },
   { minutes: 10, label: '10 min', tag: 'Leve', dailyXp: 55, desc: 'Evolução constante sem pesar na rotina.', split: '5 min Trilha · 3 min IA/Oddi · 2 min Revisão' },
-  { minutes: 15, label: '15 min', tag: 'Recomendado', dailyXp: 80, desc: 'Ritmo ideal para sair falando em 30 dias.', split: '6 min Trilha · 4 min IA/Oddi · 3 min ELSA · 2 min Anki' },
-  { minutes: 20, label: '20 min', tag: 'Forte', dailyXp: 110, desc: 'Avanço rápido para trabalho e viagens.', split: '8 min Trilha · 6 min IA/Oddi · 4 min ELSA · 2 min Anki' },
-  { minutes: 30, label: '30 min', tag: 'Intensivo', dailyXp: 160, desc: 'Imersão acelerada de nível profissional.', split: '12 min Trilha · 8 min IA/Oddi · 6 min ELSA · 4 min Anki' },
+  { minutes: 15, label: '15 min', tag: 'Recomendado', dailyXp: 80, desc: 'Bom ritmo para construir a base e começar a se virar em situações simples.', split: '6 min Trilha · 4 min IA/Oddi · 3 min ELSA · 2 min Anki' },
+  { minutes: 20, label: '20 min', tag: 'Forte', dailyXp: 110, desc: 'Avanço consistente para viagem e trabalho, falando um pouco todo dia.', split: '8 min Trilha · 6 min IA/Oddi · 4 min ELSA · 2 min Anki' },
+  { minutes: 30, label: '30 min', tag: 'Intensivo', dailyXp: 160, desc: 'Ritmo forte de imersão diária. Fluência funcional (B2) pede constância por muitos meses, não dias.', split: '12 min Trilha · 8 min IA/Oddi · 6 min ELSA · 4 min Anki' },
 ];
 
 export const LEVELS = [
@@ -1781,6 +1790,234 @@ export function buildLevelInfinitePractice(levelId, mistakesLog = [], lang = 'en
   };
 }
 
+export function getLessonsByBand(bandId, lang = 'en') {
+  return getLessons(lang).filter((lesson) => bandForLesson(lesson) === bandId);
+}
+
+export function getBandProgress(bandId, lang = 'en', completedLessons = {}) {
+  const lessons = getLessonsByBand(bandId, lang);
+  const done = lessons.filter((l) => Boolean(completedLessons[l.id])).length;
+  return {
+    bandId,
+    done,
+    total: lessons.length,
+    percent: lessons.length ? Math.round((done / lessons.length) * 100) : 0,
+    allLessonsDone: lessons.length > 0 && done === lessons.length,
+  };
+}
+
+export function auditCourseVocabulary(lang = 'en') {
+  return auditVocabulary(getLessons(lang));
+}
+
+/**
+ * Prova de saída da faixa: cumulativa, nota mínima de 70% para considerar
+ * a faixa concluída. Não trava acesso — exploração livre continua aberta.
+ */
+export function buildBandExitExamLesson(bandId, lang = 'en', attempt = 1) {
+  const meta = bandMeta(bandId);
+  if (!meta) return null;
+  const lessons = getLessonsByBand(bandId, lang);
+  const exercises = buildExitExamExercises(lessons, { bandId, attempt, count: 12 });
+  if (!exercises.length) return null;
+  return {
+    id: `exit-exam-${lang}-${bandId.toLowerCase()}-${attempt}-${Date.now()}`,
+    level: meta.levelId,
+    bandId,
+    chapterId: null,
+    order: 997,
+    icon: '🎓',
+    title: `Prova de saída ${bandId} — ${meta.label}`,
+    xp: 60,
+    durationMin: 10,
+    isPractice: true,
+    isExitExam: true,
+    isCheckpoint: false,
+    grammarGuide: {
+      title: `Prova de saída ${bandId}`,
+      rule: 'Questões cumulativas de toda a faixa, misturando escuta, gramática, vocabulário e montar frases. Nota mínima: 70% para considerar a faixa concluída. No fim você recebe o relatório do que faltou e as lições de reforço.',
+      examples: [],
+      brTrap: 'Sem consulta à tradução antes de responder: a prova mede o que você já domina de verdade.',
+    },
+    exercises,
+  };
+}
+
+function pickRotating(items, seedText) {
+  if (!items.length) return null;
+  let seed = 0;
+  for (const ch of String(seedText)) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  return items[seed % items.length];
+}
+
+
+function shuffledQuestion(questionPt, correct, distractors) {
+  const options = shuffleArray([correct, ...distractors]);
+  return { questionPt, options, correctIndex: options.indexOf(correct) };
+}
+
+/**
+ * Treino completo de habilidades (Fase 1): diálogo ouvido antes de ler,
+ * leitura com perguntas, ditado, escrita livre e fala espontânea, gerados
+ * a partir do conteúdo real do nível — sem remover nem renumerar lições.
+ * Conteúdo futuro pode usar os mesmos tipos direto nas lições.
+ */
+export function buildCompleteSkillPractice(levelId, lang = 'en') {
+  const levelMeta = getLevelMeta(levelId, lang);
+  const lessons = getLessonsByLevel(levelId, lang).filter(
+    (l) => !l.isCheckpoint && (l.grammarGuide?.examples || []).length >= 2
+  );
+  if (!lessons.length) return null;
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const base = pickRotating(lessons, `${lang}-${levelId}-${todayKey}`);
+  const otherLessons = lessons.filter((l) => l.id !== base.id);
+  const examples = (base.grammarGuide.examples || []).filter((e) => e.en && e.pt);
+  const vocabPool = [];
+  const seenTerms = new Set();
+  for (const ex of base.exercises || []) {
+    for (const v of ex.vocab || []) {
+      const key = String(v.term || '').toLowerCase();
+      if (key && !seenTerms.has(key)) {
+        seenTerms.add(key);
+        vocabPool.push(v);
+      }
+    }
+  }
+  const keywords = vocabPool.slice(0, 3).map((v) => v.term);
+  const minWords = levelId === 'iniciante' ? 12 : levelId === 'intermediario' ? 25 : 40;
+  const langName = lang === 'es' ? 'espanhol' : 'inglês';
+  const stamp = Date.now();
+  const exercises = [];
+
+  // 1) Diálogo: ouvir antes de ler o texto.
+  const dialogueLines = examples.slice(0, 4).map((e, i) => ({
+    speaker: i % 2 === 0 ? 'A' : 'B',
+    text: e.en,
+    translationPt: e.pt,
+  }));
+  const dialogueDistractors = otherLessons
+    .flatMap((l) => (l.grammarGuide?.examples || []).map((e) => e.pt))
+    .filter((pt) => pt && pt !== dialogueLines[1]?.translationPt)
+    .slice(0, 2);
+  if (dialogueLines.length >= 2 && dialogueDistractors.length >= 2) {
+    exercises.push({
+      id: `skill-dialogue-${stamp}`,
+      type: 'dialogue',
+      promptPt: 'Ouça o diálogo inteiro antes de ler o texto. Depois responda:',
+      lines: dialogueLines,
+      questions: [
+        shuffledQuestion('O que a segunda fala do diálogo significa?', dialogueLines[1].translationPt, dialogueDistractors),
+      ],
+      answerEn: dialogueLines.map((l) => l.text).join(' '),
+      ipa: '',
+      translationPt: dialogueLines.map((l) => l.translationPt).join(' '),
+      explanationPt: `Diálogo montado com frases reais da lição "${base.title}". Ouvir antes de ler treina o ouvido sem depender do texto.`,
+      vocab: vocabPool.slice(0, 2),
+    });
+  }
+
+  // 2) Leitura com perguntas de compreensão.
+  const passageSentences = [
+    ...examples.map((e) => e.en),
+    ...vocabPool.map((v) => v.example).filter(Boolean),
+  ].slice(0, 5);
+  const readingDistractors = otherLessons
+    .flatMap((l) => (l.grammarGuide?.examples || []).map((e) => e.en))
+    .filter((s) => s && !passageSentences.includes(s))
+    .slice(0, 2);
+  if (passageSentences.length >= 3 && readingDistractors.length >= 2 && vocabPool.length) {
+    exercises.push({
+      id: `skill-reading-${stamp}`,
+      type: 'reading',
+      promptPt: 'Leia o texto com calma e responda às perguntas de compreensão:',
+      passage: passageSentences.join(' '),
+      questions: [
+        shuffledQuestion('Qual destas frases aparece no texto?', passageSentences[0], readingDistractors),
+        shuffledQuestion(
+          `No contexto do curso, o que significa "${vocabPool[0].term}"?`,
+          vocabPool[0].pt,
+          vocabPool.slice(1, 3).map((v) => v.pt)
+        ),
+      ].filter((q) => q.options.length >= 2),
+      answerEn: passageSentences[0],
+      ipa: '',
+      translationPt: examples[0]?.pt || '',
+      explanationPt: 'Leitura de verdade: entender o conjunto, não traduzir palavra por palavra.',
+      vocab: vocabPool.slice(0, 3),
+    });
+  }
+
+  // 3) Ditado: ouvir e escrever exatamente.
+  const dictationSentence = examples[examples.length - 1];
+  if (dictationSentence) {
+    exercises.push({
+      id: `skill-dictation-${stamp}`,
+      type: 'dictation',
+      promptPt: `Ditado: ouça e escreva exatamente o que você ouviu em ${langName}.`,
+      audioText: dictationSentence.en,
+      answerEn: dictationSentence.en,
+      ipa: '',
+      translationPt: dictationSentence.pt,
+      explanationPt: 'Ditado treina escuta e escrita juntas: cada palavra conta.',
+      vocab: [],
+    });
+  }
+
+  // 4) Escrita livre curta com correção.
+  exercises.push({
+    id: `skill-writing-${stamp}`,
+    type: 'free-writing',
+    promptPt: `Escreva um texto curto em ${langName} sobre o tema "${base.title}". Use pelo menos ${minWords} palavras${keywords.length ? ` e tente usar: ${keywords.join(', ')}` : ''}.`,
+    minWords,
+    keywords,
+    answerEn: examples[0]?.en || '',
+    ipa: '',
+    translationPt: examples[0]?.pt || '',
+    explanationPt: 'Escrita livre: produzir frases suas, não só escolher a certa. A correção aponta os ajustes sem inventar nota.',
+    vocab: vocabPool.slice(0, 3),
+  });
+
+  // 5) Fala espontânea: responder a uma pergunta aberta.
+  exercises.push({
+    id: `skill-open-speaking-${stamp}`,
+    type: 'open-speaking',
+    promptPt: `Responda falando em ${langName}, com suas próprias palavras (pelo menos ${minWords} palavras). Se não puder usar o microfone, digite — conta como escrita, sem XP de pronúncia.`,
+    questionEn:
+      lang === 'es'
+        ? `Cuéntame algo de tu vida relacionado con este tema: ${base.title}.`
+        : `Tell me something from your real life connected to this topic: ${base.title}.`,
+    questionPt: `Conte algo da sua vida real ligado ao tema "${base.title}".`,
+    minWords,
+    keywords,
+    answerEn: examples[1]?.en || examples[0]?.en || '',
+    ipa: '',
+    translationPt: examples[1]?.pt || examples[0]?.pt || '',
+    explanationPt: 'Fala espontânea: responder sem roteiro é o que separa repetir frase de conversar de verdade.',
+    vocab: vocabPool.slice(0, 2),
+  });
+
+  return {
+    id: `skill-practice-${lang}-${levelId}-${stamp}`,
+    level: levelId,
+    chapterId: base.chapterId || null,
+    order: 996,
+    icon: '🧭',
+    title: `Treino completo — ${levelMeta.name} (${levelMeta.cefr})`,
+    xp: 50,
+    durationMin: 8,
+    isPractice: true,
+    isSkillPractice: true,
+    isCheckpoint: false,
+    grammarGuide: {
+      title: 'Diálogo, leitura, ditado, escrita e fala espontânea',
+      rule: 'Cinco habilidades no mesmo treino, com conteúdo real do seu nível. Ouça antes de ler, escreva e fale com suas palavras.',
+      examples: [],
+      brTrap: 'Não traduza palavra por palavra: entenda a ideia e produza a sua frase.',
+    },
+    exercises,
+  };
+}
+
 export const PLACEMENT_QUESTIONS = [
   {
     level: 'iniciante',
@@ -1982,6 +2219,8 @@ export function getAllVocabItems(lang = 'en') {
             pt: v.pt,
             example: v.example,
             level: lesson.level,
+            band: bandForLesson(lesson),
+            lessonId: lesson.id,
             lessonTitle: lesson.title,
             lang,
           });

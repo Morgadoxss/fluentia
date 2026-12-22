@@ -9,10 +9,11 @@ import {
   getLessons,
   getAllVocabItems,
   getLessonsByLevel,
-} from '../data/curriculum.js?v=20261222a';
-import { fixMojibakeText, fixMojibakeDeep, sanitizeChatHistory } from '../utils/textFix.js?v=20261222a';
-import { saveCloudProgress } from './supabaseClient.js?v=20261222a';
-import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261222a';
+} from '../data/curriculum.js?v=20261222b';
+import { fixMojibakeText, fixMojibakeDeep, sanitizeChatHistory } from '../utils/textFix.js?v=20261222b';
+import { saveCloudProgress } from './supabaseClient.js?v=20261222b';
+import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261222b';
+import { scheduleReview, getReviewQueue } from './learningEngine.js?v=20261222b';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v2';
@@ -112,7 +113,10 @@ function buildInitialReviewDeck(lang = 'en') {
       ...v,
       lang,
       box: 1,
+      srsStep: 0,
+      intervalDays: 1,
       nextReview: Date.now(),
+      dueAt: Date.now(),
       mastered: false,
       reviews: 0,
     }));
@@ -214,6 +218,7 @@ export function createDefaultState() {
     chatTurnsCount: 0,
     reviewedCardsCount: 0,
     placementResult: null,
+    exitExamResults: {},
     geminiConfig: {
       apiKey: '',
       model: 'gemini-4-hydrogen',
@@ -239,6 +244,7 @@ function mergeWithDefaults(parsed) {
     pronunciationScores: { ...(parsed?.pronunciationScores || {}) },
     chatHistory: sanitizeChatHistory(parsed?.chatHistory || {}),
     explorationCompletions: { ...(parsed?.explorationCompletions || {}) },
+    exitExamResults: { ...(parsed?.exitExamResults || {}) },
   };
   if (merged.activeLanguage === 'es' && !String(merged.accent || '').startsWith('es')) {
     merged.accent = merged.accentByLang.es || 'es-ES';
@@ -248,6 +254,12 @@ function mergeWithDefaults(parsed) {
   if (!Array.isArray(merged.reviewDeck) || merged.reviewDeck.length === 0) {
     merged.reviewDeck = buildInitialReviewDeck(merged.activeLanguage);
   }
+  merged.reviewDeck = merged.reviewDeck.map((card) => ({
+    ...card,
+    srsStep: Number.isFinite(Number(card.srsStep)) ? Number(card.srsStep) : Math.max(0, (Number(card.box) || 1) - 1),
+    dueAt: Number(card.dueAt ?? card.nextReview) || Date.now(),
+    nextReview: Number(card.nextReview ?? card.dueAt) || Date.now(),
+  }));
   if (!Array.isArray(merged.mistakesLog)) {
     merged.mistakesLog = [];
   }
@@ -413,7 +425,18 @@ export function initUserSession(user, serverState = null, { migrateGuest = false
           chatTurnsCount: Math.max(Number(account.chatTurnsCount) || 0, Number(guestState.chatTurnsCount) || 0),
           reviewedCardsCount: Math.max(Number(account.reviewedCardsCount) || 0, Number(guestState.reviewedCardsCount) || 0),
           mistakesLog: [...(account.mistakesLog || []), ...(guestState.mistakesLog || [])],
-          reviewDeck: (account.reviewDeck?.length ? account.reviewDeck : guestState.reviewDeck) || [],
+          reviewDeck: (() => {
+            const mergedDeck = [];
+            const seenCards = new Set();
+            for (const card of [...(account.reviewDeck || []), ...(guestState.reviewDeck || [])]) {
+              const key = card.id || `${card.lang || 'en'}:${String(card.term || '').toLowerCase()}`;
+              if (seenCards.has(key)) continue;
+              seenCards.add(key);
+              mergedDeck.push(card);
+            }
+            return mergedDeck;
+          })(),
+          exitExamResults: { ...(guestState.exitExamResults || {}), ...(account.exitExamResults || {}) },
         };
       }
       migratedFromGuest = Boolean(chosen);
@@ -984,8 +1007,12 @@ export function addVocabToDeck(item) {
         level: item.level || state.activeLevel,
         lessonTitle: item.lessonTitle || 'Salvo manualmente',
         lang: itemLang,
+        band: item.band || null,
         box: 1,
+        srsStep: 0,
+        intervalDays: 1,
         nextReview: Date.now(),
+        dueAt: Date.now(),
         mastered: false,
         reviews: 0,
       },
@@ -1001,18 +1028,15 @@ export function reviewCard(cardId, quality) {
   // quality: 'again' | 'good' | 'easy'
   const target = state.reviewDeck.find((c) => c.id === cardId);
   if (!target) return 0;
-  const wasDue = (target.nextReview || 0) <= Date.now();
+  const wasDue = (target.dueAt ?? target.nextReview ?? 0) <= Date.now();
   const deck = state.reviewDeck.map((c) => {
     if (c.id !== cardId) return c;
-    const nextBox =
-      quality === 'again' ? 1 : quality === 'good' ? Math.min(5, c.box + 1) : Math.min(5, c.box + 2);
-    const delayHours = nextBox === 1 ? 0 : nextBox === 2 ? 12 : nextBox === 3 ? 48 : nextBox === 4 ? 120 : 240;
+    // Agenda espaçada 1/3/7/14/30 dias conforme acerto/erro.
+    const scheduled = scheduleReview(c, quality, Date.now());
     return {
       ...c,
-      box: nextBox,
+      ...scheduled,
       reviews: (c.reviews || 0) + 1,
-      mastered: nextBox >= 4,
-      nextReview: Date.now() + delayHours * 3600 * 1000,
     };
   });
   bumpDailyStat('reviews', 1);
@@ -1029,6 +1053,40 @@ export function reviewCard(cardId, quality) {
   persist();
   emit();
   return 0;
+}
+
+export function getReviewQueueForLang(lang = state.activeLanguage || 'en', s = state, now = Date.now()) {
+  return getReviewQueue(s.reviewDeck || [], { lang, now });
+}
+
+export function recordExitExamResult(bandId, report, { lang = state.activeLanguage || 'en' } = {}) {
+  if (!bandId || !report) return null;
+  const key = `${lang}:${bandId}`;
+  const prev = state.exitExamResults?.[key] || null;
+  const entry = {
+    bandId,
+    lang,
+    attempts: (prev?.attempts || 0) + 1,
+    lastPercent: report.percent,
+    bestPercent: Math.max(prev?.bestPercent || 0, report.percent || 0),
+    passed: Boolean(prev?.passed || report.passed),
+    passPercent: report.passPercent || 70,
+    weakSkills: report.weakSkills || [],
+    reinforcement: report.reinforcement || [],
+    lastAttemptAt: Date.now(),
+    passedAt: report.passed ? Date.now() : prev?.passedAt || null,
+  };
+  state = {
+    ...state,
+    exitExamResults: { ...(state.exitExamResults || {}), [key]: entry },
+  };
+  persist();
+  emit();
+  return entry;
+}
+
+export function getExitExamResult(bandId, lang = state.activeLanguage || 'en', s = state) {
+  return s.exitExamResults?.[`${lang}:${bandId}`] || null;
 }
 
 export function logMistake({ wrong, fix, explanationPt, translationPt = '', source = 'Lição', lang = null }) {

@@ -6,8 +6,8 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { analyzeEnglish } from './localAiEngine.js?v=20261222a';
-import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222a';
+import { analyzeEnglish } from './localAiEngine.js?v=20261222b';
+import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222b';
 
 export const SUPABASE_URL = 'https://igyzounaknumtjqaxhjj.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qgJFyQ2JhUTzqp_tbLfuEQ_L8IlF6ax';
@@ -520,6 +520,52 @@ export async function aiCheckText(payload, geminiConfig) {
     });
     return await res.json();
   }
+  // Modo estático com chave configurada: correção por IA de verdade.
+  if (geminiConfig?.apiKey) {
+    try {
+      const schema = {
+        type: 'object',
+        properties: {
+          corrected: { type: 'string' },
+          hasErrors: { type: 'boolean' },
+          tutorComment: { type: 'string' },
+          issues: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                wrong: { type: 'string' },
+                fix: { type: 'string' },
+                explanationPt: { type: 'string' },
+                category: { type: 'string' },
+              },
+              required: ['wrong', 'fix', 'explanationPt', 'category'],
+            },
+          },
+        },
+        required: ['corrected', 'hasErrors', 'tutorComment', 'issues'],
+      };
+      const langName = payload.lang === 'es' ? 'espanhol' : 'inglês';
+      const { parsed } = await callGeminiDirect({
+        apiKey: geminiConfig.apiKey,
+        model: geminiConfig.model,
+        systemInstruction: `Você corrige textos curtos em ${langName} escritos por brasileiros. Nunca invente erros: se o texto estiver correto e natural, retorne hasErrors: false e issues: []. Não atribua nota numérica. Explique cada ajuste em português do Brasil. Responda apenas JSON.`,
+        prompt: `Texto do aluno: "${payload.text}"${payload.targetSentence ? `\nFrase-alvo do exercício: "${payload.targetSentence}"` : ''}`,
+        schema,
+      });
+      return { ok: true, ...parsed, original: payload.text, score: null, engine: 'gemini' };
+    } catch {
+      // IA indisponível: cai para o motor local, rotulado como local.
+      return {
+        ok: true,
+        ...analyzeEnglish(payload.text, payload),
+        engine: 'local',
+        aiUnavailable: true,
+        note: 'A IA não respondeu agora; esta correção é do motor local do aparelho, sem nota.',
+      };
+    }
+  }
+  // Sem chave: motor local honesto, sem nota inventada.
   return { ok: true, ...analyzeEnglish(payload.text, payload), engine: 'local' };
 }
 
