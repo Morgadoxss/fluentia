@@ -318,7 +318,7 @@ function sleepMs(ms) {
 
 async function postInteractionWithResilience(apiKey, requestedModel, bodyBuilder) {
   const primaryModel = requestedModel || 'gemini-4-hydrogen';
-  const attempts = [primaryModel, primaryModel];
+  const attempts = [primaryModel];
   if (primaryModel !== GEMINI_FALLBACK_MODEL) {
     attempts.push(GEMINI_FALLBACK_MODEL);
   }
@@ -328,7 +328,7 @@ async function postInteractionWithResilience(apiKey, requestedModel, bodyBuilder
 
   for (let i = 0; i < attempts.length; i += 1) {
     const model = attempts[i];
-    if (i === 1) await sleepMs(1200);
+    if (i === 1) await sleepMs(400);
     const res = await fetch(GEMINI_INTERACTIONS_URL, {
       method: 'POST',
       headers: {

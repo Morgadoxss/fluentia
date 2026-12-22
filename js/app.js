@@ -25,7 +25,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221t';
+} from './services/supabaseClient.js?v=20261221u';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -37,9 +37,9 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221t';
+} from './services/speech.js?v=20261221u';
 import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221s';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221t';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221u';
 import { renderPronunciationView } from './views/pronunciationView.js?v=20261221o';
 import { renderReviewView } from './views/reviewView.js?v=20261221o';
 import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221o';
@@ -435,8 +435,14 @@ function wireGlobalEvents() {
 
   ['gemini-key-input', 'voice-engine-select', 'studio-voice-select', 'kokoro-voice-select', 'gemini-voice-select', 'browser-voice-select'].forEach((id) => {
     document.getElementById(id)?.addEventListener('change', () => {
-      refreshVoiceNoteFromModal();
-      if (id !== 'gemini-key-input') {
+      if (id === 'gemini-key-input') {
+        const typedKey = document.getElementById('gemini-key-input')?.value.trim() || '';
+        const model = document.getElementById('gemini-model-select')?.value || 'gemini-4-hydrogen';
+        const rememberInBrowser = Boolean(document.getElementById('gemini-remember-input')?.checked);
+        if (typedKey !== (getState().geminiConfig?.apiKey || '')) {
+          updateGeminiConfig({ apiKey: typedKey, model, rememberInBrowser });
+        }
+      } else {
         updateSettings({
           voiceEngine: document.getElementById('voice-engine-select')?.value || 'studio',
           studioVoice: document.getElementById('studio-voice-select')?.value === 'male' ? 'male' : 'female',
@@ -445,17 +451,23 @@ function wireGlobalEvents() {
           browserVoiceName: document.getElementById('browser-voice-select')?.value || '',
         });
       }
+      refreshVoiceNoteFromModal();
     });
   });
   document.getElementById('gemini-key-input')?.addEventListener('input', refreshVoiceNoteFromModal);
 
   const runQuickVoiceTest = () => {
-    refreshVoiceNoteFromModal();
     const st = getState();
+    const typedKey = document.getElementById('gemini-key-input')?.value.trim() || '';
+    const model = document.getElementById('gemini-model-select')?.value || 'gemini-4-hydrogen';
+    const rememberInBrowser = Boolean(document.getElementById('gemini-remember-input')?.checked);
+    if (typedKey && typedKey !== (st.geminiConfig?.apiKey || '')) {
+      updateGeminiConfig({ apiKey: typedKey, model, rememberInBrowser });
+    }
+    refreshVoiceNoteFromModal();
     const isEs = (st.activeLanguage || 'en') === 'es';
     const accent = st.accent || (isEs ? 'es-ES' : 'en-US');
     const engineChoice = document.getElementById('voice-engine-select')?.value || 'browser';
-    const typedKey = document.getElementById('gemini-key-input')?.value.trim() || '';
     const vfb = document.getElementById('voice-test-feedback');
     const samplePhrase = isEs ? '¡Hola! ¿Listo para practicar?' : 'Hi! Ready to practice?';
 
