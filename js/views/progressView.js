@@ -8,7 +8,7 @@ import {
   getLevels,
   getLevelMeta,
   getPlacementQuestions,
-} from '../data/curriculum.js?v=20261222c';
+} from '../data/curriculum.js?v=20261222d';
 import {
   getState,
   updateSettings,
@@ -22,16 +22,16 @@ import {
   setPlacementResult,
   exportProgressJson,
   resetAllProgress,
-} from '../services/storage.js?v=20261222c';
-import { escapeHtml, speakText } from '../services/speech.js?v=20261222c';
-import { REGIONS, getWeekPeriodLabel } from '../services/socialService.js?v=20261222c';
+} from '../services/storage.js?v=20261222d';
+import { escapeHtml, speakText } from '../services/speech.js?v=20261222d';
+import { REGIONS, getWeekPeriodLabel } from '../services/socialService.js?v=20261222d';
 import {
   isOnline,
   getOfflineCacheStats,
   downloadLevelAudioPack,
   clearOfflineAudioCache,
-} from '../services/offlineManager.js?v=20261222c';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261222c';
+} from '../services/offlineManager.js?v=20261222d';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222d';
 
 let offlineDownloading = false;
 let offlineProgress = null;
