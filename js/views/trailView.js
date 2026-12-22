@@ -22,7 +22,7 @@ import {
   CEFR_BANDS,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261222m';
+} from '../data/curriculum.js?v=20261222n';
 import {
   buildCorrectionDiff,
   evaluateChoiceQuestions,
@@ -30,9 +30,9 @@ import {
   scoreDictation,
   scoreExitExam,
   EXIT_EXAM_PASS_PERCENT,
-} from '../services/learningEngine.js?v=20261222m';
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222m';
-import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222m';
+} from '../services/learningEngine.js?v=20261222n';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222n';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222n';
 import {
   getState,
   setActiveLanguage,
@@ -52,11 +52,11 @@ import {
   recordExitExamResult,
   getExitExamResult,
   getReviewQueueForLang,
-} from '../services/storage.js?v=20261222m';
+} from '../services/storage.js?v=20261222n';
 import {
   downloadChapterAudioPack,
   getChapterOfflineState,
-} from '../services/offlineManager.js?v=20261222m';
+} from '../services/offlineManager.js?v=20261222n';
 import {
   escapeHtml,
   isSameAnswer,
@@ -71,11 +71,11 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261222m';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261222m';
-import { playSfx } from '../services/sfx.js?v=20261222m';
-import { getDailyPill } from '../data/audioPills.js?v=20261222m';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261222m';
+} from '../services/speech.js?v=20261222n';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261222n';
+import { playSfx } from '../services/sfx.js?v=20261222n';
+import { getDailyPill } from '../data/audioPills.js?v=20261222n';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222n';
 
 function normWordToken(w) {
   return String(w || '')
@@ -328,11 +328,14 @@ export function renderTrailView(root, { showToast, navigate }) {
 
         <div class="chapters-stack path-units-stack">
           ${(() => {
+            const nextChapter = chapters.find((c) =>
+              getChapterLessons(c.id, lang).some((l) => nextLesson && l.id === nextLesson.id)
+            );
             const firstIncompleteCh = chapters.find((c) => {
               const ls = getChapterLessons(c.id, lang);
               return ls.some((l) => !state.completedLessons[l.id]);
             });
-            const defaultOpenId = firstIncompleteCh?.id || chapters[chapters.length - 1]?.id || '';
+            const defaultOpenId = nextChapter?.id || firstIncompleteCh?.id || chapters[chapters.length - 1]?.id || '';
             return chapters
               .map((ch) => {
                 const chLessons = getChapterLessons(ch.id, lang);

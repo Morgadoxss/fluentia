@@ -5201,3 +5201,41 @@ html,body{background:linear-gradient(180deg,#e0f7f4,#f4fcfa 48%,#fff)}
   .unit-banner h3{font-size:1.35rem}
   .preview-continue{bottom:calc(78px + env(safe-area-inset-bottom));padding:16px!important}
 }
+
+/* ================= Correção tema/cabeçalho (v20261222n) =================
+   Causa raiz do print feio: o bloco da v20261222m redefiniu as
+   variáveis em :root DEPOIS do bloco dark (mesma especificidade),
+   então quem tinha tema escuro salvo ficou com fundo escuro e
+   texto/superfícies claras do tema claro misturados. Aqui as
+   variáveis são escopadas por tema com especificidade maior. */
+html[data-theme='light']{color-scheme:light;--bg:#f4fcfa;--surface:#ffffff;--surface-2:#e0f7f4;--surface-elev:#ffffff;--text:#0f2f2b;--text-muted:#4b6b66;--border:#d3efe9;--border-strong:#bfe9e2;--primary:#14b8a6;--primary-dark:#0f766e;--primary-soft:rgba(20,184,166,.13);--shadow:0 4px 0 #dcf3ee,0 10px 24px rgba(15,118,110,.07)}
+html[data-theme='dark']{color-scheme:dark;--bg:#07211d;--surface:#0b2e29;--surface-2:#0f3a34;--surface-elev:#123f39;--text:#ecfdf9;--text-muted:#a7d8cf;--border:rgba(45,212,191,.22);--border-strong:rgba(45,212,191,.38);--primary:#2dd4bf;--primary-dark:#5eead4;--primary-soft:rgba(45,212,191,.16);--shadow:0 8px 30px rgba(0,0,0,.38)}
+html[data-theme='light'] body{background:linear-gradient(180deg,#e0f7f4,#f4fcfa 48%,#ffffff);color:#0f2f2b}
+html[data-theme='dark'] body{background:linear-gradient(180deg,#0a2e29,#07211d 55%,#051714);color:#ecfdf9}
+/* Cabeçalho sólido: conteúdo nunca passa por baixo/cortado */
+.app-dock-header{position:sticky;top:0;z-index:40;background:linear-gradient(180deg,#e0f7f4,#eafaf6);border-bottom:1px solid #cdeee6;padding:10px 12px}
+html[data-theme='dark'] .app-dock-header{background:linear-gradient(180deg,#0a2e29,#07211d);border-bottom-color:var(--border)}
+.dock-inner{background:transparent;border:0;box-shadow:none;backdrop-filter:none;padding:0;gap:8px}
+.dock-top-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:nowrap}
+.dock-brand{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
+.brand-name{color:var(--text)}
+.dock-hud{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.dock-hud::-webkit-scrollbar{display:none}
+.dock-hud>*{flex:none}
+/* Títulos e cards sempre legíveis nos dois temas */
+.unit-banner h3,.trail-topbar h1{color:var(--text)}
+.unit-banner-kicker{color:var(--text-muted)!important}
+html[data-theme='light'] .roadmap-card,html[data-theme='light'] .roadmap-milestone-card{background:#fff;color:#0f2f2b;border-color:#d3efe9}
+html[data-theme='light'] .rm-title,html[data-theme='light'] .milestone-copy strong{color:#0f2f2b}
+html[data-theme='light'] .dante-line{background:#fff;color:#0f2f2b}
+html[data-theme='light'] .dock-nav{background:#fff}
+html[data-theme='light'] .nav-item{color:#7b8d80}
+html[data-theme='light'] .nav-item.active{color:#0f766e}
+@media (max-width:760px){
+  .dock-top-row{flex-direction:column;align-items:stretch;gap:8px}
+  .dock-brand{width:100%;justify-content:space-between}
+  .dock-brand .brand-text{margin-right:auto}
+  .dock-hud{justify-content:flex-start;width:100%}
+  .unit-banner{align-items:flex-start;flex-wrap:wrap;gap:8px}
+  .unit-banner-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+}
