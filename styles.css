@@ -5321,3 +5321,17 @@ html[data-theme='dark'] .exploration-banner{background:var(--surface-2);color:va
   .lesson-art-ring .lesson-art{width:62px;height:62px;font-size:30px}
   .roadmap-card,.roadmap-milestone-card{padding-left:106px}
 }
+
+/* Perfil (v20261222p): Progresso e Social dentro de um item só */
+.profile-head{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid #e4e4e7;border-radius:20px;padding:16px 18px;margin-bottom:12px;box-shadow:0 3px 0 #e4e4e7}
+html[data-theme='dark'] .profile-head{background:var(--surface);border-color:var(--border);box-shadow:none}
+.profile-avatar{width:56px;height:56px;flex:0 0 56px;border-radius:50%;display:grid;place-items:center;background:#27272a;color:#fff;font-size:1.35rem;font-weight:900;box-shadow:0 0 0 3px #fff,0 0 0 5px #d4d4d8}
+html[data-theme='dark'] .profile-avatar{background:#e4e4e7;color:#18181b;box-shadow:0 0 0 3px var(--surface),0 0 0 5px #52525b}
+.profile-eyebrow{display:block;font-size:.68rem;font-weight:900;letter-spacing:.14em;text-transform:uppercase;color:#a1a1aa}
+.profile-title{margin:1px 0 2px;font-size:1.35rem;line-height:1.15;color:var(--text)}
+.profile-subtitle{margin:0;font-size:.85rem;font-weight:700;color:#71717a}
+.profile-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#f4f4f5;border:1px solid #e4e4e7;border-radius:16px;padding:6px;margin-bottom:14px}
+html[data-theme='dark'] .profile-tabs{background:var(--surface-2);border-color:var(--border)}
+.profile-tab{display:flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:12px;background:transparent;color:#71717a;font:inherit;font-weight:900;font-size:.92rem;padding:11px 8px;cursor:pointer}
+.profile-tab.active{background:#fff;color:#18181b;box-shadow:0 3px 0 #d4d4d8}
+html[data-theme='dark'] .profile-tab.active{background:var(--surface-elev);color:var(--text);box-shadow:none}
