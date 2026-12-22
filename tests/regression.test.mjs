@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fixMojibakeText, sanitizeChatHistory } from '../js/utils/textFix.js';
+import { analyzeEnglish } from '../js/services/localAiEngine.js';
+
+test('histórico antigo: mojibake e selo errado são corrigidos sem apagar mensagens', () => {
+  const history = sanitizeChatHistory({
+    free: [
+      {
+        id: 'u1', role: 'user', text: 'I goed to school yesterday',
+        correction: {
+          original: 'I goed to school yesterday', hasErrors: false, score: 100, issues: [],
+          tutorComment: 'AÃ­ sim! A anÃ¡lise falhou, mas vocÃª mandou bem no nÃ­vel.',
+        },
+      },
+      { id: 'a1', role: 'ai', text: 'Ã“timo, atÃ© a prÃ³xima!' },
+    ],
+  });
+  assert.equal(history.free.length, 2);
+  assert.equal(history.free[0].correction.hasErrors, true);
+  assert.equal(history.free[0].correction.issues[0].fix, 'went');
+  assert.equal(history.free[0].correction.score, null);
+  assert.doesNotMatch(JSON.stringify(history), /Ã|â€/);
+  assert.equal(fixMojibakeText('vocÃª nÃ£o'), 'você não');
+});
+
+test('análise antiga sem confirmação nunca vira “sem erros”', () => {
+  const history = sanitizeChatHistory({
+    free: [{ role: 'user', text: 'I am fine', correction: { original: 'I am fine', hasErrors: false, score: 100, issues: [] } }],
+  });
+  assert.equal(history.free[0].correction.legacyUnverified, true);
+  assert.equal(history.free[0].correction.score, null);
+});
+
+test('motor local detecta goed e não inventa nota', () => {
+  const result = analyzeEnglish('I goed to school yesterday', { tutorId: 'oddi' });
+  assert.equal(result.hasErrors, true);
+  assert.match(result.corrected, /went/);
+  assert.equal(result.score, null);
+});
+
+test('frase correta não recebe correção inventada do motor local', () => {
+  const result = analyzeEnglish('I went to school yesterday.', { tutorId: 'oddi' });
+  assert.equal(result.hasErrors, false);
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.score, null);
+});
+
+test('fallback sem IA admite indisponibilidade e não promete nota', () => {
+  const source = readFileSync(new URL('../js/services/supabaseClient.js', import.meta.url), 'utf8');
+  assert.match(source, /Não consegui corrigir agora porque a IA está indisponível/);
+  assert.match(source, /unavailable: true/);
+});
+
+test('interface não expõe jargão do backend no ranking/fórum', () => {
+  const source = readFileSync(new URL('../js/views/communityView.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /Online \(Supabase\)/);
+  assert.match(source, /Ainda é só você por aqui/);
+});

@@ -3,9 +3,9 @@
  * sugestão nativa, microfone e tradução sob demanda).
  */
 
-import { getScenarios } from '../data/scenarios.js?v=20261221ae';
-import { TUTORS, getTutor } from '../data/tutors.js?v=20261221ae';
-import { getLevelMeta } from '../data/curriculum.js?v=20261221ae';
+import { getScenarios } from '../data/scenarios.js?v=20261222a';
+import { TUTORS, getTutor } from '../data/tutors.js?v=20261222a';
+import { getLevelMeta } from '../data/curriculum.js?v=20261222a';
 import {
   getState,
   updateSettings,
@@ -16,21 +16,23 @@ import {
   logMistake,
   saveCustomScenario,
   deleteCustomScenario,
-} from '../services/storage.js?v=20261221ae';
+  isExplorationLevel,
+  fixMojibakeText,
+} from '../services/storage.js?v=20261222a';
 import {
   escapeHtml,
   speakText,
   stopSpeaking,
   startListening,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221ae';
-import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261221ae';
+} from '../services/speech.js?v=20261222a';
+import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261222a';
 import {
   GeminiLiveSession,
   GEMINI_LIVE_VOICES,
   buildLiveCoachInstruction,
-} from '../services/geminiLiveClient.js?v=20261221ae';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261221ae';
+} from '../services/geminiLiveClient.js?v=20261222a';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222a';
 
 let chatMode = 'live'; // 'live' (voz ao vivo, 1 clique) | 'text' (Chat texto)
 let activeScenarioId = ''; // '' -> resolve automaticamente para Conversa Direta Livre ('free' / 'es-free')
@@ -106,7 +108,7 @@ export function stopLiveVoiceSession({ quiet = false } = {}) {
   if (shouldReward) {
     liveAwardedXp = true;
     try {
-      const gained = addXp(10, { speaking: 2, listening: 1 });
+      const gained = isExplorationLevel(getState().activeLevel) ? 0 : addXp(10, { speaking: 2, listening: 1 });
       if (!quiet && liveActiveToast) {
         liveActiveToast(`+${gained} XP pela prática de voz (${hadTurns} falas).`, 'ok');
       }
@@ -245,13 +247,13 @@ function renderLiveTranscriptDom() {
         return `
           <div class="live-msg ai">
             <span class="live-msg-who">Tutor</span>
-            <div class="live-msg-text">${escapeHtml(m.text)}</div>
+            <div class="live-msg-text">${escapeHtml(fixMojibakeText(m.text))}</div>
           </div>`;
       }
       return `
         <div class="live-msg user">
           <span class="live-msg-who">Você</span>
-          <div class="live-msg-text">${escapeHtml(m.text)}</div>
+          <div class="live-msg-text">${escapeHtml(fixMojibakeText(m.text))}</div>
         </div>`;
     })
     .join('');
@@ -696,7 +698,7 @@ export function renderChatView(root, { showToast }) {
                   ${isActive ? 'disabled' : ''}
                   type="button"
                 >
-                  <span>${t.emoji}</span>
+                  <span class="drawer-initial" aria-hidden="true">${escapeHtml(t.name.charAt(0))}</span>
                   <span>${escapeHtml(t.name)}</span>
                 </button>`
               ).join('')}
@@ -938,7 +940,7 @@ export function renderChatView(root, { showToast }) {
                   <div class="drawer-scenario-grid">
                     ${scenarios.map((sc) => `
                       <button class="drawer-sc-chip ${sc.id === scenario.id ? 'active' : ''}" data-scenario="${sc.id}" type="button">
-                        <span>${sc.icon}</span>
+                        <span class="drawer-initial" aria-hidden="true">${escapeHtml((sc.title || '?').charAt(0))}</span>
                         <span>${sc.id === 'free' || sc.id === 'es-free' ? 'Conversa Livre' : escapeHtml(sc.title)}</span>
                         ${sc.isCustom ? `<span data-del-scenario="${sc.id}" role="button" tabindex="0" title="Remover" style="margin-left:4px;opacity:0.75;">✕</span>` : ''}
                       </button>
@@ -963,9 +965,9 @@ export function renderChatView(root, { showToast }) {
                 if (isPtReply) {
                   return `
                     <div class="msg-wrap ai">
-                      <div class="msg-bubble">${escapeHtml(m.text)}</div>
+                      <div class="msg-bubble">${escapeHtml(fixMojibakeText(m.text))}</div>
                       <div class="msg-actions">
-                        <button class="btn-ghost-sm" data-say="${escapeHtml(m.text)}" data-say-lang="pt-BR" data-rate="1" type="button">🔊 Ouvir em PT</button>
+                        <button class="btn-ghost-sm" data-say="${escapeHtml(fixMojibakeText(m.text))}" data-say-lang="pt-BR" data-rate="1" type="button">🔊 Ouvir em PT</button>
                       </div>
                     </div>
                   `;
@@ -975,11 +977,11 @@ export function renderChatView(root, { showToast }) {
                   <div class="msg-wrap ai">
                     <div class="msg-bubble clickable-sentence">${renderClickableChatWords(m.text)}</div>
                     <div class="msg-actions">
-                      <button class="btn-ghost-sm" data-say="${escapeHtml(m.text)}" data-rate="1" type="button">🔊 Normal</button>
-                      <button class="btn-ghost-sm" data-say="${escapeHtml(m.text)}" data-rate="0.72" type="button">🐢 Devagar</button>
+                      <button class="btn-ghost-sm" data-say="${escapeHtml(fixMojibakeText(m.text))}" data-rate="1" type="button">🔊 Normal</button>
+                      <button class="btn-ghost-sm" data-say="${escapeHtml(fixMojibakeText(m.text))}" data-rate="0.72" type="button">🐢 Devagar</button>
                       ${m.translationPt ? `<button class="btn-ghost-sm" data-toggle-tr="${m.id}" type="button">${langBadge('PT')} ${showTr ? 'Ocultar tradução' : 'Ver tradução'}</button>` : ''}
                     </div>
-                    ${showTr && m.translationPt ? `<div class="msg-translation">${escapeHtml(m.translationPt)}</div>` : ''}
+                    ${showTr && m.translationPt ? `<div class="msg-translation">${escapeHtml(fixMojibakeText(m.translationPt))}</div>` : ''}
                   </div>
                 `;
               }
@@ -987,8 +989,8 @@ export function renderChatView(root, { showToast }) {
               const corr = m.correction;
               return `
                 <div class="msg-wrap user">
-                  <div class="msg-bubble">${escapeHtml(m.text)}</div>
-                  ${m.ptBridgeTip ? `<div class="pt-bridge-tip">💡 ${escapeHtml(m.ptBridgeTip)}</div>` : ''}
+                  <div class="msg-bubble">${escapeHtml(fixMojibakeText(m.text))}</div>
+                  ${m.ptBridgeTip ? `<div class="pt-bridge-tip">💡 ${escapeHtml(fixMojibakeText(m.ptBridgeTip))}</div>` : ''}
                   ${corr ? renderCorrectionCard(corr, m.tutorId || state.activeTutor) : ''}
                 </div>
               `;
@@ -1259,7 +1261,7 @@ function renderCorrectionCard(corr, tutorId) {
   const tutor = getTutor(tutorId);
   const hasErr = Boolean(corr.hasErrors && corr.issues?.length);
   const isAiVerified = corr.engine === 'gemini';
-  const showScore = isAiVerified && Number.isFinite(corr.score);
+  const showScore = isAiVerified && !corr.legacyUnverified && Number.isFinite(corr.score);
   const showNatural =
     isAiVerified &&
     corr.naturalVersion &&
@@ -1268,19 +1270,23 @@ function renderCorrectionCard(corr, tutorId) {
   return `
     <div class="correction-card ${hasErr ? 'has-err' : 'perfect'}">
       <div class="corr-head">
-        <span class="tag ${hasErr ? 'tag-red' : 'tag-green'}">
+        <span class="tag ${hasErr ? 'tag-red' : corr.legacyUnverified || !isAiVerified ? 'tag-warn' : 'tag-green'}">
           ${
             hasErr
               ? `${corr.issues.length} ajuste(s)${showScore ? ` · Nota ${corr.score}%` : ''}`
-              : showScore
-                ? `Sem erros encontrados · Nota ${corr.score}%`
-                : 'Sem erros encontrados'
+              : corr.legacyUnverified
+                ? 'Análise antiga não concluída · sem nota'
+                : isAiVerified
+                  ? showScore
+                    ? `Sem erros encontrados · Nota ${corr.score}%`
+                    : 'Sem erros encontrados'
+                  : 'Checagem local sem confirmação da IA · sem nota'
           }
         </span>
         <span class="muted" style="font-size:0.74rem;">Correção ${escapeHtml(tutor.name)}</span>
       </div>
 
-      ${corr.tutorComment ? `<div class="corr-tutor-line">${escapeHtml(corr.tutorComment)}</div>` : ''}
+      ${corr.tutorComment ? `<div class="corr-tutor-line">${escapeHtml(fixMojibakeText(corr.tutorComment))}</div>` : ''}
 
       ${
         hasErr
@@ -1291,7 +1297,7 @@ function renderCorrectionCard(corr, tutorId) {
                   <span class="tag" style="font-size:0.66rem;margin-bottom:2px;">${escapeHtml(iss.category)}</span><br/>
                   <span class="corr-wrong">${escapeHtml(iss.wrong)}</span> →
                   <span class="corr-fix">${escapeHtml(iss.fix)}</span>
-                  <div class="muted" style="font-size:0.8rem;margin-top:2px;">${escapeHtml(iss.explanationPt)}</div>
+                  <div class="muted" style="font-size:0.8rem;margin-top:2px;">${escapeHtml(fixMojibakeText(iss.explanationPt))}</div>
                 </div>`
               )
               .join('')
@@ -1312,7 +1318,7 @@ function renderCorrectionCard(corr, tutorId) {
 
       ${
         corr.userTranslationPt
-          ? `<div style="font-size:0.8rem;" class="muted"><strong>${langBadge('PT')} Tradução:</strong> ${escapeHtml(corr.userTranslationPt)}</div>`
+          ? `<div style="font-size:0.8rem;" class="muted"><strong>${langBadge('PT')} Tradução:</strong> ${escapeHtml(fixMojibakeText(corr.userTranslationPt))}</div>`
           : ''
       }
     </div>
@@ -1387,16 +1393,19 @@ async function sendChatMessage(text, root, showToast) {
     // Garantir que a mensagem de abertura fique no histórico quando é o 1º turno
     const seed = currentHistory.length ? [] : [openingTurn];
 
-    const canAwardXp =
+    const isValidChatTurn =
       !data.unavailable &&
       data.engine === 'gemini' &&
       data.replyLang !== 'pt' &&
-      Boolean(data.correction) &&
-      !data.correction.hasErrors;
+      Boolean(data.correction);
+    const canAwardXp =
+      isValidChatTurn &&
+      !data.correction.hasErrors &&
+      !isExplorationLevel(state.activeLevel, state);
 
     const gained = appendChatTurn(scenario.id, [...seed, userMsg, aiMsg], {
       awardXp: canAwardXp,
-      countTurn: canAwardXp,
+      countTurn: isValidChatTurn,
     });
     lastSuggestions = Array.isArray(data.suggestions) ? data.suggestions : null;
 

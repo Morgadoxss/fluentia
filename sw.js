@@ -6,24 +6,25 @@
  * - Demais HTML / JS / CSS: network-first com fallback para cache
  */
 
-const CACHE_NAME = 'fluentia-cache-v20261221ae';
+const CACHE_NAME = 'fluentia-cache-v20261222a';
 const AUDIO_CACHE = 'fluentia-audio-v3';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=20261221ae',
+  './styles.css?v=20261222a',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './js/app.js?v=20261221ae',
-  './js/utils/icons.js?v=20261221ae',
-  './js/services/speech.js?v=20261221ae',
-  './js/services/storage.js?v=20261221ae',
-  './js/services/offlineManager.js?v=20261221ae',
-  './js/services/supabaseClient.js?v=20261221ae',
-  './js/services/geminiLiveClient.js?v=20261221ae',
-  './js/services/bilingualAssistant.js?v=20261221ae',
+  './js/app.js?v=20261222a',
+  './js/utils/icons.js?v=20261222a',
+  './js/utils/textFix.js?v=20261222a',
+  './js/services/speech.js?v=20261222a',
+  './js/services/storage.js?v=20261222a',
+  './js/services/offlineManager.js?v=20261222a',
+  './js/services/supabaseClient.js?v=20261222a',
+  './js/services/geminiLiveClient.js?v=20261222a',
+  './js/services/bilingualAssistant.js?v=20261222a',
 ];
 
 self.addEventListener('install', (event) => {

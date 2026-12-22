@@ -18,8 +18,8 @@ import {
   buildWeaknessDrillLesson,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261221ae';
-import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261221ae';
+} from '../data/curriculum.js?v=20261222a';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222a';
 import {
   getState,
   setActiveLanguage,
@@ -35,11 +35,12 @@ import {
   getDailyMissions,
   claimDailyMissionChest,
   getOpenMistakesCount,
-} from '../services/storage.js?v=20261221ae';
+  isExplorationLevel,
+} from '../services/storage.js?v=20261222a';
 import {
   downloadChapterAudioPack,
   getChapterOfflineState,
-} from '../services/offlineManager.js?v=20261221ae';
+} from '../services/offlineManager.js?v=20261222a';
 import {
   escapeHtml,
   isSameAnswer,
@@ -54,11 +55,11 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221ae';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221ae';
-import { playSfx } from '../services/sfx.js?v=20261221ae';
-import { getDailyPill } from '../data/audioPills.js?v=20261221ae';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261221ae';
+} from '../services/speech.js?v=20261222a';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261222a';
+import { playSfx } from '../services/sfx.js?v=20261222a';
+import { getDailyPill } from '../data/audioPills.js?v=20261222a';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222a';
 
 function normWordToken(w) {
   return String(w || '')
@@ -229,7 +230,9 @@ export function renderTrailView(root, { showToast, navigate }) {
   const remainingMinutes = lessons
     .filter((l) => !state.completedLessons[l.id])
     .reduce((sum, l) => sum + (l.durationMin || 5), 0);
-  const estDays = remainingMinutes > 0 ? Math.max(1, Math.ceil((remainingMinutes * 1.45) / activePlan.minutes)) : 0;
+  const estDays = remainingMinutes > 0 ? Math.max(1, Math.ceil(remainingMinutes / activePlan.minutes)) : 0;
+  const exploring = isExplorationLevel(state.activeLevel, state);
+  const trackMeta = getLevelMeta(state.trackLevel || state.activeLevel, lang);
   const inProgLesson = lessons.find((l) => {
     const sp = state.inProgressLessons?.[l.id];
     return !state.completedLessons[l.id] && sp && sp.index > 0 && sp.index < l.exercises.length;
@@ -271,6 +274,53 @@ export function renderTrailView(root, { showToast, navigate }) {
             <span class="trail-stat-chip">${courseStats.exercisesCount} ex</span>
           </div>
         </div>
+
+        <section class="trail-hero-banner" style="--lvl-color:${levelMeta.color}" aria-label="Próximo passo">
+          <div class="hero-main">
+            <div class="hero-eyebrow">
+              <span class="hero-level-pill">Nível ${levelMeta.order}/5 · ${levelMeta.cefr}</span>
+              ${lvlProg.percent === 100 ? `<span class="tag tag-green">Concluído</span>` : ''}
+            </div>
+            <h2 class="hero-title">${escapeHtml(levelMeta.name)} — ${escapeHtml(levelMeta.certificateTitle)}</h2>
+            <div class="hero-chips">
+              <span>${workload.chaptersCount} capítulos</span>
+              <span>${workload.lessonsCount} lições</span>
+              <span>${workload.exercisesCount} exercícios</span>
+              <span>~${workload.totalMinutes} min</span>
+            </div>
+            ${
+              nextLesson
+                ? `<button class="btn hero-cta-btn" id="hero-start-next" type="button">
+                    ${iconSvg('play', 16)}
+                    <span>${
+                      hasResume
+                        ? `Retomar: ${escapeHtml(nextLesson.title)} (${nextSavedProg.index} de ${nextLesson.exercises.length} concluídos · próximo: exercício ${nextSavedProg.index + 1})`
+                        : isNextLessonDone
+                          ? `Praticar: ${escapeHtml(nextLesson.title)}`
+                          : `Continuar: ${escapeHtml(nextLesson.title)}`
+                    }</span>
+                  </button>`
+                : ''
+            }
+          </div>
+          <div class="hero-ring-col">
+            <div class="hero-ring-wrap">
+              <svg viewBox="0 0 80 80" width="84" height="84" aria-hidden="true">
+                <circle class="hero-ring-bg" cx="40" cy="40" r="${heroR}"></circle>
+                <circle
+                  class="hero-ring-fill"
+                  cx="40"
+                  cy="40"
+                  r="${heroR}"
+                  stroke-dasharray="${heroC.toFixed(2)}"
+                  stroke-dashoffset="${heroOffset.toFixed(2)}"
+                ></circle>
+              </svg>
+              <span class="hero-ring-label">${lvlProg.percent}%</span>
+            </div>
+            <small class="hero-ring-sub">${lvlProg.done}/${lvlProg.total} lições</small>
+          </div>
+        </section>
 
         <section class="course-switch-grid" aria-label="Escolha o idioma do curso">
           <button class="course-switch-card is-en ${lang === 'en' ? 'active' : ''}" data-trail-lang="en" type="button">
@@ -314,7 +364,7 @@ export function renderTrailView(root, { showToast, navigate }) {
                 </div>
                 <span class="lpt-text">
                   <strong>${escapeHtml(lvl.name)}</strong>
-                  <small>${p.percent}% concluído</small>
+                  <small>${p.percent}% concluído${lvl.id !== (state.trackLevel || state.activeLevel) ? ' · exploração livre' : ' · sua trilha'}</small>
                 </span>
                 <span class="lpt-bar"><i style="width:${p.percent}%"></i></span>
               </button>
@@ -322,52 +372,18 @@ export function renderTrailView(root, { showToast, navigate }) {
           }).join('')}
         </div>
 
-        <section class="trail-hero-banner" style="--lvl-color:${levelMeta.color}" aria-label="Próximo passo">
-          <div class="hero-main">
-            <div class="hero-eyebrow">
-              <span class="hero-level-pill">Nível ${levelMeta.order}/5 · ${levelMeta.cefr}</span>
-              ${lvlProg.percent === 100 ? `<span class="tag tag-green">Concluído</span>` : ''}
+        ${exploring ? `
+          <section class="exploration-banner" aria-label="Exploração livre">
+            <div>
+              <strong>Exploração livre em ${escapeHtml(levelMeta.name)} (${escapeHtml(levelMeta.cefr)})</strong>
+              <span>Sua trilha atual é ${escapeHtml(trackMeta.name)} (${escapeHtml(trackMeta.cefr)}). Você pode estudar aqui sem trava, mas XP, missões, conquistas e prévia de certificado só contam na sua trilha atual.</span>
             </div>
-            <h2 class="hero-title">${escapeHtml(levelMeta.name)} — ${escapeHtml(levelMeta.certificateTitle)}</h2>
-            <div class="hero-chips">
-              <span>${workload.chaptersCount} capítulos</span>
-              <span>${workload.lessonsCount} lições</span>
-              <span>${workload.exercisesCount} exercícios</span>
-              <span>~${workload.totalMinutes} min</span>
+            <div class="exploration-actions">
+              <button class="btn btn-secondary btn-sm" id="exploration-placement" type="button">Fazer nivelamento</button>
+              <button class="btn btn-secondary btn-sm" id="exploration-set-track" type="button">Definir como minha trilha</button>
+              <button class="btn btn-primary btn-sm" id="exploration-back" type="button">Voltar para ${escapeHtml(trackMeta.name)}</button>
             </div>
-            ${
-              nextLesson
-                ? `<button class="btn hero-cta-btn" id="hero-start-next" type="button">
-                    ${iconSvg('play', 16)}
-                    <span>${
-                      hasResume
-                        ? `Retomar: ${escapeHtml(nextLesson.title)} (${nextSavedProg.index}/${nextLesson.exercises.length})`
-                        : isNextLessonDone
-                          ? `Praticar: ${escapeHtml(nextLesson.title)}`
-                          : `Continuar: ${escapeHtml(nextLesson.title)}`
-                    }</span>
-                  </button>`
-                : ''
-            }
-          </div>
-          <div class="hero-ring-col">
-            <div class="hero-ring-wrap">
-              <svg viewBox="0 0 80 80" width="84" height="84" aria-hidden="true">
-                <circle class="hero-ring-bg" cx="40" cy="40" r="${heroR}"></circle>
-                <circle
-                  class="hero-ring-fill"
-                  cx="40"
-                  cy="40"
-                  r="${heroR}"
-                  stroke-dasharray="${heroC.toFixed(2)}"
-                  stroke-dashoffset="${heroOffset.toFixed(2)}"
-                ></circle>
-              </svg>
-              <span class="hero-ring-label">${lvlProg.percent}%</span>
-            </div>
-            <small class="hero-ring-sub">${lvlProg.done}/${lvlProg.total} lições</small>
-          </div>
-        </section>
+          </section>` : ''}
 
         <div class="chapters-stack path-units-stack">
           ${(() => {
@@ -386,8 +402,8 @@ export function renderTrailView(root, { showToast, navigate }) {
 
                 return `
                   <section class="unit-card ${chPct === 100 ? 'completed' : ''} ${isOpen ? 'is-open' : 'is-collapsed'}" style="--lvl-color:${levelMeta.color}">
-                    <header class="unit-banner chapter-accordion-toggle" data-toggle-chapter="${ch.id}" role="button" tabindex="0" aria-expanded="${isOpen}">
-                      <div class="unit-banner-left">
+                    <header class="unit-banner">
+                      <button class="unit-banner-left chapter-accordion-toggle" data-toggle-chapter="${ch.id}" type="button" aria-expanded="${isOpen}" aria-label="${isOpen ? 'Recolher' : 'Abrir'} capítulo ${ch.order}: ${escapeHtml(ch.title)}">
                         <div class="unit-banner-icon" aria-hidden="true">${ch.order}</div>
                         <div style="min-width:0;">
                           <div class="unit-banner-kicker">
@@ -398,7 +414,7 @@ export function renderTrailView(root, { showToast, navigate }) {
                           <h3>${escapeHtml(ch.title)}</h3>
                           <p>${escapeHtml(ch.subtitle)}</p>
                         </div>
-                      </div>
+                      </button>
                       <div class="unit-banner-right">
                         <div class="unit-ring-chip">
                           <div class="level-mini-bar"><div class="level-mini-fill" style="width:${chPct}%;"></div></div>
@@ -406,9 +422,9 @@ export function renderTrailView(root, { showToast, navigate }) {
                         </div>
                         <button class="unit-offline-btn" data-offline-chapter="${ch.id}" type="button" title="Salvar áudios deste capítulo para uso offline">${iconSvg('download', 13)} Offline</button>
                         <button class="unit-practice-btn" data-practice-chapter="${ch.id}" type="button">Treinar</button>
-                        <span class="chapter-chevron" aria-hidden="true">
+                        <button class="chapter-chevron chapter-accordion-toggle" data-toggle-chapter="${ch.id}" type="button" aria-expanded="${isOpen}" aria-label="${isOpen ? 'Recolher' : 'Abrir'} capítulo ${ch.order}">
                           ${iconSvg('chevronDown', 18, 'chapter-chevron-svg')}
-                        </span>
+                        </button>
                       </div>
                     </header>
 
@@ -441,7 +457,7 @@ export function renderTrailView(root, { showToast, navigate }) {
                                   <span class="milestone-copy">
                                     <span class="milestone-kicker">${lesson.isFinalExam ? 'PROVA FINAL DO NÍVEL' : 'CHECKPOINT DO CAPÍTULO'}</span>
                                     <strong>${escapeHtml(lesson.title)}</strong>
-                                    <small>${lesson.exercises.length} exercícios · ~${lesson.durationMin} min · ${done ? `Recorde ${done.bestAccuracy}%` : inProg ? `Em andamento (${savedP.index}/${lesson.exercises.length})` : `+${lesson.xp} XP`}</small>
+                                    <small>${lesson.exercises.length} exercícios · ~${lesson.durationMin} min · ${done ? `Recorde ${done.bestAccuracy}%` : inProg ? `Em andamento (${savedP.index} de ${lesson.exercises.length} concluídos · próximo: exercício ${savedP.index + 1})` : exploring ? 'Exploração · sem XP' : `+${lesson.xp} XP`}</small>
                                   </span>
                                   <span class="milestone-cta">${done ? 'Revisar' : inProg ? 'Retomar' : isNext ? 'Começar' : 'Abrir'}</span>
                                 </button>
@@ -466,9 +482,9 @@ export function renderTrailView(root, { showToast, navigate }) {
                               <button class="roadmap-card ${done ? 'done' : ''} ${isNext ? 'is-next' : ''}" data-start-lesson="${lesson.id}" type="button">
                                 <div class="rm-meta-row">
                                   <span class="rm-lesson-num">Lição ${lesson.order}</span>
-                                  ${inProg ? `<span class="rm-next-pill">EM ANDAMENTO (${savedP.index}/${lesson.exercises.length})</span>` : isNext ? `<span class="rm-next-pill">PRÓXIMA</span>` : ''}
+                                  ${inProg ? `<span class="rm-next-pill">EM ANDAMENTO · ${savedP.index}/${lesson.exercises.length} concluídos · próximo: ${savedP.index + 1}</span>` : isNext ? `<span class="rm-next-pill">PRÓXIMA</span>` : ''}
                                   <span class="rm-topic-chip">${escapeHtml(lesson.grammarGuide.title)}</span>
-                                  <span class="rm-xp-chip ${done ? 'is-done' : ''}">${done ? `${done.bestAccuracy}%` : `+${lesson.xp} XP`}</span>
+                                  <span class="rm-xp-chip ${done ? 'is-done' : ''}">${done ? `${done.bestAccuracy}%` : exploring ? 'Exploração · sem XP' : `+${lesson.xp} XP`}</span>
                                 </div>
                                 <strong class="rm-title">${escapeHtml(lesson.title)}</strong>
                                 <div class="rm-foot">
@@ -512,13 +528,19 @@ export function renderTrailView(root, { showToast, navigate }) {
               <span class="muted" style="font-size:0.78rem;">
                 ${
                   estDays > 0
-                    ? `Fecha ${escapeHtml(levelMeta.name)} em ~${estDays} dia(s)`
+                    ? `Fecha ${escapeHtml(levelMeta.name)} em ~${estDays} dia(s) (${remainingMinutes} min restantes ÷ ${activePlan.minutes} min/dia)`
                     : `${escapeHtml(levelMeta.name)} 100% concluído`
                 }
               </span>
             </div>
           </div>
 
+        </section>
+
+        <details class="rail-more">
+          <summary>Mais: ritmo, missões e ferramentas</summary>
+          <div class="rail-more-body">
+        <section class="rail-card" aria-label="Ritmo diário">
           <div class="pace-inline rail-pace" role="group" aria-label="Ritmo diário">
             <span class="pace-label">Ritmo</span>
             ${STUDY_PLANS.map(
@@ -532,7 +554,6 @@ export function renderTrailView(root, { showToast, navigate }) {
             ).join('')}
           </div>
         </section>
-
         <section class="rail-card rail-missions-card" aria-label="Missões diárias">
           <div class="rail-missions-head">
             <strong>Missões de hoje</strong>
@@ -547,7 +568,7 @@ export function renderTrailView(root, { showToast, navigate }) {
                     <span class="mission-icon">${m.done ? iconSvg('check', 14) : iconSvg(m.icon, 14)}</span>
                     <div class="mission-body">
                       <div class="mission-top">
-                        <span>${escapeHtml(m.title)}</span>
+                        <span>${escapeHtml(m.title)}${m.desc ? `<small class="mission-desc">${escapeHtml(m.desc)}</small>` : ''}</span>
                         <small>${m.current}/${m.target}</small>
                       </div>
                       <span class="mission-bar"><i style="width:${mpct}%"></i></span>
@@ -594,6 +615,8 @@ export function renderTrailView(root, { showToast, navigate }) {
             </button>
           </div>
         </section>
+          </div>
+        </details>
       </aside>
     </div>
   `;
@@ -647,9 +670,25 @@ export function renderTrailView(root, { showToast, navigate }) {
   root.querySelector('#plan-start-next')?.addEventListener('click', openNextLesson);
   root.querySelector('#hero-start-next')?.addEventListener('click', openNextLesson);
 
+  root.querySelector('#exploration-placement')?.addEventListener('click', () => {
+    document.dispatchEvent(new CustomEvent('fluentia:open-placement'));
+  });
+  root.querySelector('#exploration-set-track')?.addEventListener('click', () => {
+    updateSettings({ trackLevel: state.activeLevel });
+    showToast(`${levelMeta.name} agora é sua trilha atual. XP e missões voltam a contar aqui.`, 'ok');
+    renderTrailView(root, { showToast, navigate });
+  });
+  root.querySelector('#exploration-back')?.addEventListener('click', () => {
+    updateSettings({ activeLevel: state.trackLevel || 'iniciante' });
+    renderTrailView(root, { showToast, navigate });
+  });
+
   root.querySelectorAll('[data-level-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
       updateSettings({ activeLevel: btn.dataset.levelId });
+      if (btn.dataset.levelId !== (state.trackLevel || state.activeLevel)) {
+        showToast('Exploração livre: sem trava, mas XP e missões só contam na sua trilha atual.', 'default');
+      }
       renderTrailView(root, { showToast, navigate });
     });
   });
@@ -686,6 +725,21 @@ export function renderTrailView(root, { showToast, navigate }) {
 
   root.querySelectorAll('[data-start-lesson]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      const lesson = getLessonById(btn.dataset.startLesson);
+      const isCheckpoint = Boolean(lesson?.isCheckpoint || lesson?.isFinalExam);
+      const chapterLessons = lesson ? getChapterLessons(lesson.chapterId, lang) : [];
+      const pendingBeforeCheckpoint = chapterLessons.filter(
+        (l) => l.id !== lesson.id && !l.isCheckpoint && !l.isFinalExam && !getState().completedLessons[l.id]
+      ).length;
+      if (isCheckpoint && (exploring || pendingBeforeCheckpoint > 0)) {
+        const reason = exploring
+          ? 'Você está em exploração livre fora da sua trilha atual.'
+          : `Ainda faltam ${pendingBeforeCheckpoint} lição(ões) deste capítulo.`;
+        const proceed = window.confirm(
+          `${reason} Recomendamos fazer o teste de nivelamento ou concluir as lições antes do checkpoint. Quer abrir mesmo assim?`
+        );
+        if (!proceed) return;
+      }
       openLessonPlayer(btn.dataset.startLesson, {
         showToast,
         onFinish: () => renderTrailView(root, { showToast, navigate }),
@@ -1291,7 +1345,7 @@ function renderPlayer() {
             !passed
               ? 'Acerte pelo menos 60% para concluir a lição e ganhar XP. Os erros já foram salvos na aba Revisão.'
               : earnedXp === 0
-                ? 'Revisão concluída! Como esta lição já tinha sido concluída antes (ou atingiu o limite diário de treino), o XP não acumula de novo.'
+                ? isExplorationLevel(lesson.level) ? 'Exploração livre concluída! Nada foi removido: seu estudo fica registrado aqui, mas XP, missões e conquistas só contam na sua trilha atual.' : 'Revisão concluída! Como esta lição já tinha sido concluída antes (ou atingiu o limite diário de treino), o XP não acumula de novo.'
                 : accuracy >= 80
                   ? pickTutorReaction(tutor.id, 'correct', state.oddiIntensity, lesson.xp)
                   : 'Lição concluída! Os erros foram salvos na aba Revisão.'
@@ -1934,9 +1988,9 @@ function advanceExercise() {
     const targetXp = Math.max(15, Math.round(lesson.xp * (accuracy / 100)));
     let earnedXp = 0;
     if (lesson.isPractice) {
-      earnedXp = completePracticeSession(accuracy);
+      earnedXp = completePracticeSession(accuracy, { countsForProgress: !isExplorationLevel(lesson.level) });
     } else {
-      earnedXp = completeLesson(lesson.id, accuracy, targetXp);
+      earnedXp = completeLesson(lesson.id, accuracy, targetXp, { countsForProgress: !isExplorationLevel(lesson.level) });
     }
     activePlayer.lastEarnedXp = earnedXp;
     activePlayer.passedLesson = accuracy >= 60;
@@ -1947,7 +2001,7 @@ function advanceExercise() {
     } else if (earnedXp > 0) {
       activePlayer.showToast(`+${earnedXp} XP conquistados!`, 'ok');
     } else {
-      activePlayer.showToast('Revisão concluída (sem XP repetido).', 'default');
+      activePlayer.showToast(isExplorationLevel(lesson.level) ? 'Exploração concluída (sem XP fora da sua trilha).' : 'Revisão concluída (sem XP repetido).', 'default');
     }
     renderPlayer();
     return;

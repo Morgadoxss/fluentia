@@ -4,8 +4,8 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261221ae';
-import { TUTORS, getTutor } from './data/tutors.js?v=20261221ae';
+import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261222a';
+import { TUTORS, getTutor } from './data/tutors.js?v=20261222a';
 import {
   getState,
   subscribe,
@@ -17,7 +17,8 @@ import {
   clearSessionState,
   getOpenMistakesCount,
   setBuddyPartner,
-} from './services/storage.js?v=20261221ae';
+  clearSandboxState,
+} from './services/storage.js?v=20261222a';
 import {
   authGetCurrentUser,
   authLogin,
@@ -27,7 +28,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221ae';
+} from './services/supabaseClient.js?v=20261222a';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -38,17 +39,17 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221ae';
-import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261221ae';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221ae';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221ae';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221ae';
-import { renderReviewView } from './views/reviewView.js?v=20261221ae';
-import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221ae';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221ae';
-import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221ae';
-import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221ae';
-import { iconSvg } from './utils/icons.js?v=20261221ae';
+} from './services/speech.js?v=20261222a';
+import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261222a';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261222a';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261222a';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261222a';
+import { renderReviewView } from './views/reviewView.js?v=20261222a';
+import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261222a';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261222a';
+import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261222a';
+import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261222a';
+import { iconSvg } from './utils/icons.js?v=20261222a';
 
 const GUEST_SESSION_KEY = 'fluentia_guest_active_v1';
 let activeTab = 'trail';
@@ -70,6 +71,15 @@ function isGuestSessionActive() {
   } catch {
     return false;
   }
+}
+
+function enterSandboxSession() {
+  setGuestSessionFlag(false);
+  const sandboxUser = { id: 'sandbox_local', name: 'Teste descartável', email: '', isGuest: true, isSandbox: true };
+  currentUser = sandboxUser;
+  initUserSession(sandboxUser, null);
+  showAppShell();
+  showToast('Modo de teste descartável ativado. Nada aqui entra no ranking nem mistura com conta real.', 'ok');
 }
 
 function enterGuestSession({ silent = false } = {}) {
@@ -206,7 +216,9 @@ function syncHud() {
   const logoutBtn = document.getElementById('btn-logout');
   if (avatarEl) avatarEl.textContent = uName.charAt(0).toUpperCase();
   if (nameEl) nameEl.textContent = uName.split(' ')[0];
-  if (guestSignupBtn) guestSignupBtn.hidden = !currentUser?.isGuest;
+  if (guestSignupBtn) guestSignupBtn.hidden = !currentUser?.isGuest || Boolean(currentUser?.isSandbox);
+  const sandboxBanner = document.getElementById('sandbox-banner');
+  if (sandboxBanner) sandboxBanner.hidden = !currentUser?.isSandbox;
   if (logoutBtn) logoutBtn.hidden = Boolean(currentUser?.isGuest);
 
   // Tema (ícones SVG limpos)
@@ -235,7 +247,7 @@ function openTutorModal() {
         (t) => `
         <button class="tutor-pick-card ${t.id === 'oddi' ? 'oddi' : ''} ${state.activeTutor === t.id ? 'active' : ''}" data-modal-tutor="${t.id}" type="button">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:1.8rem;">${t.emoji}</span>
+            <span class="tutor-initial" aria-hidden="true">${escapeHtml(t.name.charAt(0))}</span>
             <span class="tag ${t.id === 'oddi' ? 'tag-red' : ''}">${escapeHtml(t.badge)}</span>
           </div>
           <strong style="font-size:1.05rem;">${escapeHtml(t.name)}</strong>
@@ -258,9 +270,9 @@ function openTutorModal() {
 
   grid.querySelectorAll('[data-modal-tutor]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      updateSettings({ activeTutor: btn.dataset.modalTutor });
+      updateSettings({ activeTutor: btn.dataset.modalTutor, tutorStyleChosen: true });
       const chosen = getTutor(btn.dataset.modalTutor);
-      showToast(`Tutor alterado para ${chosen.emoji} ${chosen.name}!`, 'ok');
+      showToast(`Tutor alterado para ${chosen.name}!`, 'ok');
       openTutorModal();
       renderCurrentView();
     });
@@ -679,12 +691,13 @@ function openOnboardingModal() {
   let step = 1;
   let pickedLang = getState().activeLanguage || 'en';
   let pickedMinutes = getState().dailyMinutes || 15;
+  let pickedTutor = getState().tutorStyleChosen ? getState().activeTutor : 'maya';
 
   const finish = (openPlacement = false) => {
     setActiveLanguage(pickedLang);
     const plan = STUDY_PLANS.find((p) => p.minutes === pickedMinutes) || STUDY_PLANS[2];
     setDailyPlan(plan.minutes, plan.dailyXp);
-    updateSettings({ onboardingDone: true });
+    updateSettings({ onboardingDone: true, activeTutor: pickedTutor, tutorStyleChosen: true });
     modal.hidden = true;
     renderCurrentView();
     if (openPlacement) {
@@ -695,12 +708,12 @@ function openOnboardingModal() {
   };
 
   const renderStep = () => {
-    const pct = Math.round((step / 3) * 100);
+    const pct = Math.round((step / 4) * 100);
     if (step === 1) {
       body.innerHTML = `
         <div class="onboard-wrap">
           <div class="onboard-top">
-            <span class="tag tag-green">Passo 1 de 3</span>
+            <span class="tag tag-green">Passo 1 de 4</span>
             <button class="btn-ghost-sm" id="ob-skip" type="button">Pular</button>
           </div>
           <div class="player-progress"><div class="player-progress-fill" style="width:${pct}%"></div></div>
@@ -733,7 +746,7 @@ function openOnboardingModal() {
       body.innerHTML = `
         <div class="onboard-wrap">
           <div class="onboard-top">
-            <span class="tag tag-blue">Passo 2 de 3</span>
+            <span class="tag tag-blue">Passo 2 de 4</span>
             <button class="btn-ghost-sm" id="ob-skip" type="button">Pular</button>
           </div>
           <div class="player-progress"><div class="player-progress-fill" style="width:${pct}%"></div></div>
@@ -761,11 +774,11 @@ function openOnboardingModal() {
           renderStep();
         });
       });
-    } else {
+    } else if (step === 3) {
       body.innerHTML = `
         <div class="onboard-wrap">
           <div class="onboard-top">
-            <span class="tag tag-green">Passo 3 de 3</span>
+            <span class="tag tag-green">Passo 3 de 4</span>
             <button class="btn-ghost-sm" id="ob-skip" type="button">Pular</button>
           </div>
           <div class="player-progress"><div class="player-progress-fill" style="width:100%"></div></div>
@@ -785,11 +798,50 @@ function openOnboardingModal() {
           </div>
           <div class="modal-actions">
             <button class="btn btn-secondary" id="ob-back" type="button">← Voltar</button>
+            <button class="btn btn-primary" id="ob-next" type="button">Continuar →</button>
           </div>
         </div>
       `;
       body.querySelector('#ob-start-placement')?.addEventListener('click', () => finish(true));
       body.querySelector('#ob-start-zero')?.addEventListener('click', () => finish(false));
+    } else {
+      body.innerHTML = `
+        <div class="onboard-wrap">
+          <div class="onboard-top">
+            <span class="tag tag-green">Passo 4 de 4</span>
+            <button class="btn-ghost-sm" id="ob-skip" type="button">Pular</button>
+          </div>
+          <div class="player-progress"><div class="player-progress-fill" style="width:100%"></div></div>
+          <h2>Qual estilo de tutor combina com você?</h2>
+          <p class="muted">Você pode trocar quando quiser. O Oddi é direto e sem filtro — só entra se você escolher.</p>
+          <div class="onboard-grid onboard-tutor-grid">
+            <button class="onboard-choice ${pickedTutor === 'maya' ? 'active' : ''}" data-ob-tutor="maya" type="button">
+              <span class="cs-code">M</span><strong>Acolhedora</strong>
+              <span class="muted">Maya explica com calma e reforça sua confiança.</span>
+            </button>
+            <button class="onboard-choice ${pickedTutor === 'marcus' ? 'active' : ''}" data-ob-tutor="marcus" type="button">
+              <span class="cs-code">M</span><strong>Direto ao ponto</strong>
+              <span class="muted">Marcus foca em precisão, trabalho e carreira.</span>
+            </button>
+            <button class="onboard-choice ${pickedTutor === 'oddi' ? 'active' : ''}" data-ob-tutor="oddi" type="button">
+              <span class="cs-code">O</span><strong>Oddi sem filtro</strong>
+              <span class="muted">Corrige seus vícios sem passar pano, com bronca bem-humorada.</span>
+            </button>
+            <button class="onboard-choice ${pickedTutor === 'jake' ? 'active' : ''}" data-ob-tutor="jake" type="button">
+              <span class="cs-code">J</span><strong>Descontraído</strong>
+              <span class="muted">Jake mostra como a língua soa na vida real.</span>
+            </button>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn-secondary" id="ob-back" type="button">← Voltar</button>
+            <button class="btn btn-primary" id="ob-finish" type="button">Começar</button>
+          </div>
+        </div>
+      `;
+      body.querySelectorAll('[data-ob-tutor]').forEach((b) => {
+        b.addEventListener('click', () => { pickedTutor = b.dataset.obTutor; renderStep(); });
+      });
+      body.querySelector('#ob-finish')?.addEventListener('click', () => finish(false));
     }
 
     body.querySelector('#ob-skip')?.addEventListener('click', () => finish(false));
@@ -798,7 +850,7 @@ function openOnboardingModal() {
       renderStep();
     });
     body.querySelector('#ob-next')?.addEventListener('click', () => {
-      step = Math.min(3, step + 1);
+      step = Math.min(4, step + 1);
       renderStep();
     });
   };
@@ -817,10 +869,10 @@ function showAppShell() {
   if (!getState().onboardingDone) {
     openOnboardingModal();
   }
-  syncLeaderboardEntry(getState()).catch(() => {});
+  if (!currentUser?.isSandbox) syncLeaderboardEntry(getState()).catch(() => {});
   const params = new URLSearchParams(window.location.search);
   const buddyInvite = params.get('buddy');
-  if (buddyInvite && /^FLU-[A-Z0-9]{4,10}$/i.test(buddyInvite.trim())) {
+  if (!currentUser?.isSandbox && buddyInvite && /^FLU-[A-Z0-9]{4,10}$/i.test(buddyInvite.trim())) {
     const cleanCode = buddyInvite.trim().toUpperCase();
     if (cleanCode !== getState().buddyCode) {
       lookupBuddyByCode(cleanCode, getState())
@@ -907,7 +959,7 @@ function wireAuthEvents() {
 
     try {
       const data = await authLogin(email, password);
-      await enterAuthenticatedSession(data.user);
+      await enterAuthenticatedSession(data.user, { migrateGuest: true });
       showToast(`Bem-vindo de volta, ${data.user.name.split(' ')[0]}!`, 'ok');
     } catch (err) {
       fb.hidden = false;
@@ -1039,7 +1091,7 @@ function wireAuthEvents() {
     btn.textContent = 'Verificando...';
     try {
       const data = await authVerifyEmailCode(email, code, newPassword);
-      await enterAuthenticatedSession(data.user);
+      await enterAuthenticatedSession(data.user, { migrateGuest: true });
       showToast(
         data.passwordUpdated
           ? 'Senha atualizada e login realizado!'
@@ -1058,6 +1110,21 @@ function wireAuthEvents() {
 
   document.getElementById('btn-guest-mode')?.addEventListener('click', () => {
     enterGuestSession({ silent: false });
+  });
+
+  document.getElementById('btn-sandbox-mode')?.addEventListener('click', enterSandboxSession);
+  document.getElementById('btn-sandbox-reset')?.addEventListener('click', () => {
+    clearSandboxState();
+    enterSandboxSession();
+    showToast('Teste resetado. Começando do zero, sem tocar em conta real.', 'ok');
+  });
+  document.getElementById('btn-sandbox-exit')?.addEventListener('click', () => {
+    stopLiveVoiceSession();
+    clearSandboxState();
+    currentUser = null;
+    clearSessionState();
+    showAuthScreen('register');
+    showToast('Teste apagado. Sua conta e seu progresso real não foram tocados.');
   });
 
   document.getElementById('btn-logout').addEventListener('click', async () => {
@@ -1107,10 +1174,15 @@ async function bootstrap() {
   wireGlobalEvents();
   wireAuthEvents();
 
+  const bootParams = new URLSearchParams(window.location.search);
+  if (bootParams.get('sandbox') === '1') {
+    enterSandboxSession();
+    return;
+  }
   try {
     const { user } = await authGetCurrentUser();
     if (user) {
-      await enterAuthenticatedSession(user);
+      await enterAuthenticatedSession(user, { migrateGuest: isGuestSessionActive() });
       return;
     }
   } catch {

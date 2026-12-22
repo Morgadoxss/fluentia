@@ -4,7 +4,7 @@
  * e cai suavemente para modo local / peers da semana quando offline ou visitante.
  */
 
-import { getSupabase, getBackendMode } from './supabaseClient.js?v=20261221ae';
+import { getSupabase, getBackendMode } from './supabaseClient.js?v=20261222a';
 
 export const LEAGUES = [
   { id: 'bronze', order: 1, icon: '🥉', name: 'Bronze', minPromoXp: 150, rewardXp: 120, color: '#cd7f32' },
@@ -51,6 +51,19 @@ export function getCurrentWeekKey(date = new Date()) {
   const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
   const weekNo = Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+export function getWeekPeriodLabel(date = new Date()) {
+  const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const day = monday.getDay() || 7;
+  monday.setDate(monday.getDate() - day + 1);
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+  const fmt = (d) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  const year = sunday.getFullYear();
+  let tz = '';
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { tz = ''; }
+  return `${fmt(monday)} a ${fmt(sunday)}/${year}${tz ? ` · horário local (${tz})` : ' · horário local'}`;
 }
 
 export function getWeekCountdownLabel() {

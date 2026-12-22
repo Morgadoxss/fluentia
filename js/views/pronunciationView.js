@@ -4,11 +4,11 @@
  * (normal e devagar), mapa de calor palavra por palavra e avaliação 0-100%.
  */
 
-import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261221ae';
-import { getLevelMeta } from '../data/curriculum.js?v=20261221ae';
-import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261221ae';
-import { getState, recordPronunciationScore } from '../services/storage.js?v=20261221ae';
-import { aiPronunciationCoach, buildLocalPronunciationTips } from '../services/supabaseClient.js?v=20261221ae';
+import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261222a';
+import { getLevelMeta } from '../data/curriculum.js?v=20261222a';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222a';
+import { getState, recordPronunciationScore, isExplorationLevel } from '../services/storage.js?v=20261222a';
+import { aiPronunciationCoach, buildLocalPronunciationTips } from '../services/supabaseClient.js?v=20261222a';
 import {
   escapeHtml,
   scorePronunciation,
@@ -17,8 +17,8 @@ import {
   startListening,
   startVoiceRecorder,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221ae';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261221ae';
+} from '../services/speech.js?v=20261222a';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222a';
 
 let activeLang = 'en';
 let activeCategory = 'all';
@@ -418,11 +418,12 @@ export function renderPronunciationView(root, { showToast }) {
     lastEval = { ...result, tutorComment, source };
     aiCoachState = null;
     if (isVoice) {
-      const gained = recordPronunciationScore(drill.id, result.overallScore);
+      const countsForProgress = !isExplorationLevel(drill.level);
+      const gained = recordPronunciationScore(drill.id, result.overallScore, { countsForProgress });
       showToast(
         gained > 0
           ? `+${gained} XP · Pronúncia ${result.overallScore}%`
-          : `Pronúncia avaliada: ${result.overallScore}% (XP já ganho ou limite diário atingido)`,
+          : countsForProgress ? `Pronúncia avaliada: ${result.overallScore}% (XP já ganho ou limite diário atingido)` : `Pronúncia avaliada: ${result.overallScore}% (exploração livre, sem XP/missão fora da sua trilha)`,
         'ok'
       );
     } else {

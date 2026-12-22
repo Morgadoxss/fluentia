@@ -8,7 +8,7 @@ import {
   getLevels,
   getLevelMeta,
   getPlacementQuestions,
-} from '../data/curriculum.js?v=20261221ae';
+} from '../data/curriculum.js?v=20261222a';
 import {
   getState,
   updateSettings,
@@ -17,20 +17,21 @@ import {
   getLevelProgress,
   getGlobalStats,
   getComputedSkills,
+  getSkillDetails,
   getBadges,
   setPlacementResult,
   exportProgressJson,
   resetAllProgress,
-} from '../services/storage.js?v=20261221ae';
-import { escapeHtml, speakText } from '../services/speech.js?v=20261221ae';
-import { REGIONS } from '../services/socialService.js?v=20261221ae';
+} from '../services/storage.js?v=20261222a';
+import { escapeHtml, speakText } from '../services/speech.js?v=20261222a';
+import { REGIONS, getWeekPeriodLabel } from '../services/socialService.js?v=20261222a';
 import {
   isOnline,
   getOfflineCacheStats,
   downloadLevelAudioPack,
   clearOfflineAudioCache,
-} from '../services/offlineManager.js?v=20261221ae';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261221ae';
+} from '../services/offlineManager.js?v=20261222a';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222a';
 
 let offlineDownloading = false;
 let offlineProgress = null;
@@ -42,6 +43,7 @@ export function renderProgressView(root, { showToast, navigate }) {
   const levels = getLevels(lang);
   const stats = getGlobalStats(lang);
   const skills = getComputedSkills(lang, state);
+  const skillDetails = getSkillDetails(lang, state);
   const badges = getBadges(lang);
   const dailyPct = Math.min(100, Math.round((state.dailyXp / Math.max(1, state.dailyGoal)) * 100));
   const r = 56;
@@ -95,6 +97,7 @@ export function renderProgressView(root, { showToast, navigate }) {
 
       <div class="kpi-grid">
         <div class="kpi-card"><span>XP Total</span><strong style="color:var(--primary);">${state.xp}</strong></div>
+        <div class="kpi-card"><span>XP da semana</span><strong>${state.weeklyXp || 0}</strong><small class="muted">${getWeekPeriodLabel()}</small></div>
         <div class="kpi-card"><span>Ofensiva (Streak)</span><strong>🔥 ${state.streak} dia(s)</strong></div>
         <div class="kpi-card"><span>Escudos de Ofensiva</span><strong>🛡️ ${state.streakFreezes || 0}/3</strong></div>
         <div class="kpi-card"><span>Lições Concluídas</span><strong>${stats.completedCount}/${stats.totalLessons}</strong></div>
@@ -203,19 +206,20 @@ export function renderProgressView(root, { showToast, navigate }) {
       <section class="card">
         <h3 style="margin-bottom:14px;">Habilidades em ${langName}</h3>
         ${[
-          ['Gramática', skills.grammar],
-          ['Vocabulário', skills.vocabulary],
-          ['Escuta (Listening)', skills.listening],
-          ['Fala (Speaking)', skills.speaking],
-          ['Pronúncia', skills.pronunciation],
+          ['Gramática', skillDetails.grammar],
+          ['Vocabulário', skillDetails.vocabulary],
+          ['Escuta (Listening)', skillDetails.listening],
+          ['Fala (Speaking)', skillDetails.speaking],
+          ['Pronúncia', skillDetails.pronunciation],
         ]
           .map(
-            ([label, val]) => `
-            <div class="skill-bar-row">
+            ([label, detail]) => `
+            <div class="skill-bar-row" title="${escapeHtml(detail.basis)}">
               <div style="display:flex;justify-content:space-between;font-size:0.86rem;font-weight:600;">
-                <span>${label}</span><span>${val}%</span>
+                <span>${label}</span><span>${detail.hasData ? `${detail.value}%` : 'Sem dados ainda'}</span>
               </div>
-              <div class="skill-bar-track"><div class="skill-bar-fill" style="width:${val}%"></div></div>
+              <div class="skill-bar-track"><div class="skill-bar-fill" style="width:${detail.hasData ? detail.value : 0}%"></div></div>
+              <small class="muted skill-basis">${escapeHtml(detail.basis)}</small>
             </div>`
           )
           .join('')}

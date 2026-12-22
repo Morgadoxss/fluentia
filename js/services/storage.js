@@ -5,12 +5,14 @@
 
 import {
   getLevels,
+  getLessonById,
   getLessons,
   getAllVocabItems,
   getLessonsByLevel,
-} from '../data/curriculum.js?v=20261221ae';
-import { saveCloudProgress } from './supabaseClient.js?v=20261221ae';
-import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261221ae';
+} from '../data/curriculum.js?v=20261222a';
+import { fixMojibakeText, fixMojibakeDeep, sanitizeChatHistory } from '../utils/textFix.js?v=20261222a';
+import { saveCloudProgress } from './supabaseClient.js?v=20261222a';
+import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261222a';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v2';
@@ -125,6 +127,20 @@ function generateBuddyCode() {
   return `FLU-${out}`;
 }
 
+
+export { fixMojibakeText, fixMojibakeDeep, sanitizeChatHistory };
+
+export function countChatUserMessages(s) {
+  return Object.values(s?.chatHistory || {}).reduce(
+    (total, messages) => total + (Array.isArray(messages) ? messages.filter((m) => m?.role === 'user').length : 0),
+    0
+  );
+}
+
+export function isExplorationLevel(levelId, s = state) {
+  return Boolean(levelId && s?.trackLevel && levelId !== s.trackLevel);
+}
+
 export function createDefaultState() {
   return {
     userName: 'Estudante',
@@ -133,7 +149,10 @@ export function createDefaultState() {
     studyDaysPerWeek: 5,
     activeLanguage: 'en',
     activeLevel: 'iniciante',
-    activeTutor: 'oddi',
+    trackLevel: 'iniciante',
+    explorationCompletions: {},
+    activeTutor: 'maya',
+    tutorStyleChosen: false,
     oddiIntensity: 'raiz',
     accent: 'en-US',
     accentByLang: { en: 'en-US', es: 'es-ES' },
@@ -218,7 +237,8 @@ function mergeWithDefaults(parsed) {
     completedLessons: { ...(parsed?.completedLessons || {}) },
     inProgressLessons: { ...(parsed?.inProgressLessons || {}) },
     pronunciationScores: { ...(parsed?.pronunciationScores || {}) },
-    chatHistory: { ...(parsed?.chatHistory || {}) },
+    chatHistory: sanitizeChatHistory(parsed?.chatHistory || {}),
+    explorationCompletions: { ...(parsed?.explorationCompletions || {}) },
   };
   if (merged.activeLanguage === 'es' && !String(merged.accent || '').startsWith('es')) {
     merged.accent = merged.accentByLang.es || 'es-ES';
@@ -233,7 +253,14 @@ function mergeWithDefaults(parsed) {
   }
   if ((merged.xp || 0) > 0 || Object.keys(merged.completedLessons || {}).length > 0) {
     merged.onboardingDone = true;
+    merged.tutorStyleChosen = true;
   }
+  if (!merged.trackLevel) {
+    merged.trackLevel = merged.placementResult?.recommendedLevel || merged.activeLevel || 'iniciante';
+  }
+  merged.mistakesLog = fixMojibakeDeep(merged.mistakesLog || []);
+  merged.customScenarios = fixMojibakeDeep(merged.customScenarios || []);
+  merged.localForumPosts = fixMojibakeDeep(merged.localForumPosts || []);
   merged.studioVoice = merged.studioVoice === 'male' ? 'male' : 'female';
   if (!merged.buddyCode || !/^FLU-[A-Z0-9]{4,10}$/.test(String(merged.buddyCode))) {
     merged.buddyCode = generateBuddyCode();
@@ -336,6 +363,14 @@ export function clearGuestLocalState() {
   }
 }
 
+export function clearSandboxState() {
+  try {
+    localStorage.removeItem(storageKeyFor('sandbox_local'));
+  } catch {
+    // ignore
+  }
+}
+
 export function initUserSession(user, serverState = null, { migrateGuest = false } = {}) {
   activeUserId = user?.id || null;
   const localState = activeUserId ? loadLocalForUser(activeUserId) : null;
@@ -355,12 +390,33 @@ export function initUserSession(user, serverState = null, { migrateGuest = false
   if (activeUserId && activeUserId !== 'guest_local') {
     const hasAccountProgress = hasMeaningfulProgress(chosen);
     const guestState = getGuestLocalState();
-    if ((migrateGuest || !hasAccountProgress) && guestState && hasMeaningfulProgress(guestState) && !hasAccountProgress) {
-      chosen = {
-        ...guestState,
-        userName: user?.name || guestState.userName || 'Estudante',
-      };
-      migratedFromGuest = true;
+    if (guestState && hasMeaningfulProgress(guestState) && (migrateGuest || !hasAccountProgress)) {
+      if (!hasAccountProgress) {
+        chosen = {
+          ...guestState,
+          userName: user?.name || guestState.userName || 'Estudante',
+        };
+      } else if (migrateGuest) {
+        const account = chosen || {};
+        chosen = {
+          ...guestState,
+          ...account,
+          userName: user?.name || account.userName || guestState.userName || 'Estudante',
+          xp: Math.max(Number(account.xp) || 0, Number(guestState.xp) || 0),
+          weeklyXp: Math.max(Number(account.weeklyXp) || 0, Number(guestState.weeklyXp) || 0),
+          dailyXp: Math.max(Number(account.dailyXp) || 0, Number(guestState.dailyXp) || 0),
+          completedLessons: { ...(guestState.completedLessons || {}), ...(account.completedLessons || {}) },
+          inProgressLessons: { ...(guestState.inProgressLessons || {}), ...(account.inProgressLessons || {}) },
+          explorationCompletions: { ...(guestState.explorationCompletions || {}), ...(account.explorationCompletions || {}) },
+          pronunciationScores: { ...(guestState.pronunciationScores || {}), ...(account.pronunciationScores || {}) },
+          chatHistory: { ...(guestState.chatHistory || {}), ...(account.chatHistory || {}) },
+          chatTurnsCount: Math.max(Number(account.chatTurnsCount) || 0, Number(guestState.chatTurnsCount) || 0),
+          reviewedCardsCount: Math.max(Number(account.reviewedCardsCount) || 0, Number(guestState.reviewedCardsCount) || 0),
+          mistakesLog: [...(account.mistakesLog || []), ...(guestState.mistakesLog || [])],
+          reviewDeck: (account.reviewDeck?.length ? account.reviewDeck : guestState.reviewDeck) || [],
+        };
+      }
+      migratedFromGuest = Boolean(chosen);
     }
   }
 
@@ -743,6 +799,7 @@ export function getDailyMissions(s = state) {
       id: 'mission-pron',
       icon: 'mic',
       title: '2 treinos de pronúncia (voz)',
+      desc: 'Conta só treino falado no microfone. Comparar texto digitado é escrita e não conta nesta missão.',
       current: Math.min(2, ds.pronDrills || 0),
       target: 2,
       done: (ds.pronDrills || 0) >= 2,
@@ -802,8 +859,8 @@ export function clearLessonProgress(lessonId) {
   emit();
 }
 
-export function completePracticeSession(accuracy) {
-  if (accuracy < 60) return 0;
+export function completePracticeSession(accuracy, { countsForProgress = true } = {}) {
+  if (!countsForProgress || accuracy < 60) return 0;
   const ds = ensureTodayStats(state);
   if ((ds.practiceXpCount || 0) >= 2) {
     return 0;
@@ -823,11 +880,31 @@ export function claimDailyMissionChest() {
   return { ok: true, reward };
 }
 
-export function completeLesson(lessonId, accuracy, earnedXp) {
+export function completeLesson(lessonId, accuracy, earnedXp, { countsForProgress = null } = {}) {
   const nextInProg = { ...(state.inProgressLessons || {}) };
   delete nextInProg[lessonId];
   const prev = state.completedLessons[lessonId];
   const isFirstCompletion = !prev || (prev.completions || 0) === 0;
+  const lesson = getLessonById(lessonId);
+  const counts = countsForProgress ?? !isExplorationLevel(lesson?.level, state);
+  if (!counts) {
+    state = {
+      ...state,
+      inProgressLessons: nextInProg,
+      explorationCompletions: {
+        ...(state.explorationCompletions || {}),
+        [lessonId]: {
+          bestAccuracy: Math.max(state.explorationCompletions?.[lessonId]?.bestAccuracy || 0, accuracy),
+          completions: (state.explorationCompletions?.[lessonId]?.completions || 0) + 1,
+          completedAt: Date.now(),
+          level: lesson?.level || state.activeLevel,
+        },
+      },
+    };
+    persist();
+    emit();
+    return 0;
+  }
 
   if (accuracy < 60 && isFirstCompletion) {
     state = { ...state, inProgressLessons: nextInProg };
@@ -865,11 +942,11 @@ export function completeLesson(lessonId, accuracy, earnedXp) {
   });
 }
 
-export function recordPronunciationScore(drillId, score) {
+export function recordPronunciationScore(drillId, score, { countsForProgress = true } = {}) {
   const safeScore = Math.max(0, Math.min(100, Math.round(Number(score) || 0)));
   const prev = state.pronunciationScores[drillId] || 0;
   const improvedEnough = safeScore >= 70 && (prev < 70 || safeScore >= prev + 10);
-  bumpDailyStat('pronDrills', 1);
+  if (countsForProgress) bumpDailyStat('pronDrills', 1);
   state = {
     ...state,
     pronunciationScores: {
@@ -879,7 +956,7 @@ export function recordPronunciationScore(drillId, score) {
   };
 
   const ds = ensureTodayStats(state);
-  if (improvedEnough && (ds.pronXpCount || 0) < 2) {
+  if (countsForProgress && improvedEnough && (ds.pronXpCount || 0) < 2) {
     bumpDailyStat('pronXpCount', 1);
     return addXp(10, {
       pronunciation: 3,
@@ -1035,6 +1112,7 @@ export function setPlacementResult(result) {
     ...state,
     placementResult: result,
     activeLevel: result.recommendedLevel,
+    trackLevel: result.recommendedLevel,
   };
   persist();
   emit();
@@ -1064,6 +1142,42 @@ export function getComputedSkills(lang = state.activeLanguage || 'en', s = state
       ? 0
       : clamp(lessonPct * 0.4 + Math.min(35, chatValid * 3) + stats.avgPronunciation * 0.25),
     pronunciation: stats.drillsCount === 0 ? 0 : clamp(stats.avgPronunciation),
+  };
+}
+
+export function getSkillDetails(lang = state.activeLanguage || 'en', s = state) {
+  const values = getComputedSkills(lang, s);
+  const stats = getGlobalStats(lang, s);
+  const pillsCount = Object.keys(s.completedPills || {}).length;
+  const chatValid = Math.max(0, Number(s.chatTurnsCount) || 0);
+  return {
+    grammar: {
+      value: values.grammar,
+      hasData: stats.completedCount > 0 || stats.resolvedMistakes > 0,
+      basis: `Base: ${stats.completedCount}/${stats.totalLessons} lições concluídas e ${stats.resolvedMistakes} erro(s) resolvido(s).`,
+    },
+    vocabulary: {
+      value: values.vocabulary,
+      hasData: stats.completedCount > 0 || stats.masteredVocab > 0,
+      basis: `Base: ${stats.completedCount}/${stats.totalLessons} lições e ${stats.masteredVocab}/${stats.totalVocab} palavras dominadas no deck.`,
+    },
+    listening: {
+      value: values.listening,
+      hasData: stats.completedCount > 0 || pillsCount > 0,
+      basis: `Base: ${stats.completedCount}/${stats.totalLessons} lições e ${pillsCount} pílula(s) de áudio concluída(s).`,
+    },
+    speaking: {
+      value: values.speaking,
+      hasData: stats.completedCount > 0 || chatValid > 0 || stats.drillsCount > 0,
+      basis: `Base: ${stats.completedCount}/${stats.totalLessons} lições, ${chatValid} turno(s) válido(s) no chat e média de pronúncia ${stats.drillsCount ? `${stats.avgPronunciation}% em ${stats.drillsCount} treino(s)` : 'sem treino falado ainda'}.`,
+    },
+    pronunciation: {
+      value: values.pronunciation,
+      hasData: stats.drillsCount > 0,
+      basis: stats.drillsCount
+        ? `Base: média de ${stats.avgPronunciation}% em ${stats.drillsCount} treino(s) falado(s).`
+        : 'Base: nenhum treino falado ainda; texto digitado não entra nesta média.',
+    },
   };
 }
 
@@ -1103,6 +1217,7 @@ export function getBadges(lang = state.activeLanguage || 'en') {
   const customCount = (state.customScenarios || []).length;
   const highPronCount = Object.values(state.pronunciationScores || {}).filter((s) => s >= 80).length;
   const maxPron = Math.max(0, ...Object.values(state.pronunciationScores || {}));
+  const chatMessages = Math.max(countChatUserMessages(state), Number(state.chatTurnsCount) || 0);
   return [
     { id: 'first-lesson', icon: '🎯', title: 'Primeiro Passo', desc: 'Concluiu sua 1ª lição na trilha.', unlocked: stats.completedCount >= 1, current: Math.min(1, stats.completedCount), target: 1 },
     { id: 'lessons-10', icon: '📘', title: 'Embalou!', desc: 'Completou 10 lições no idioma ativo.', unlocked: stats.completedCount >= 10, current: Math.min(10, stats.completedCount), target: 10 },
@@ -1110,8 +1225,8 @@ export function getBadges(lang = state.activeLanguage || 'en') {
     { id: 'daily-goal', icon: '⚡', title: 'Meta Batida', desc: 'Alcançou a meta diária de XP.', unlocked: state.dailyXp >= state.dailyGoal, current: Math.min(state.dailyGoal, state.dailyXp), target: state.dailyGoal },
     { id: 'streak-7', icon: '🔥', title: 'Imparável 7d', desc: 'Manteve 7 dias seguidos de ofensiva.', unlocked: (state.streak || 1) >= 7, current: Math.min(7, state.streak || 1), target: 7 },
     { id: 'xp-1000', icon: '💎', title: 'Milhar de XP', desc: 'Acumulou 1.000 XP totais.', unlocked: (state.xp || 0) >= 1000, current: Math.min(1000, state.xp || 0), target: 1000 },
-    { id: 'chat-brave', icon: '💬', title: 'Encarou o Oddi', desc: 'Trocou mensagens na Conversação IA.', unlocked: (state.chatTurnsCount || 0) >= 1, current: Math.min(1, state.chatTurnsCount || 0), target: 1 },
-    { id: 'chat-10', icon: '🗣️', title: 'Tagarela Bilíngue', desc: 'Enviou 10 turnos no chat com IA.', unlocked: (state.chatTurnsCount || 0) >= 10, current: Math.min(10, state.chatTurnsCount || 0), target: 10 },
+    { id: 'chat-brave', icon: '💬', title: 'Encarou o Oddi', desc: 'Trocou mensagens na Conversação IA.', unlocked: chatMessages >= 1, current: Math.min(1, chatMessages), target: 1 },
+    { id: 'chat-10', icon: '🗣️', title: 'Tagarela Bilíngue', desc: 'Enviou 10 turnos no chat com IA.', unlocked: chatMessages >= 10, current: Math.min(10, chatMessages), target: 10 },
     { id: 'elsa-star', icon: '🎙️', title: 'Voz Afiada', desc: 'Marcou 80%+ em um treino de pronúncia.', unlocked: maxPron >= 80, current: Math.min(80, maxPron), target: 80 },
     { id: 'elsa-5', icon: '🎤', title: 'Sotaque Limpo', desc: 'Bateu 80%+ em 5 treinos de pronúncia.', unlocked: highPronCount >= 5, current: Math.min(5, highPronCount), target: 5 },
     { id: 'mistake-hunter', icon: '🛠️', title: 'Caçador de Erros', desc: 'Superou 1 erro na Revisão Inteligente.', unlocked: stats.resolvedMistakes >= 1, current: Math.min(1, stats.resolvedMistakes), target: 1 },

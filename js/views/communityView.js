@@ -6,12 +6,13 @@
  * 4) Fórum de Dúvidas (Supabase + RLS com threads e Dica Rápida do Oddi)
  */
 
-import { getAudioPills, getDailyPill } from '../data/audioPills.js?v=20261221ae';
+import { getAudioPills, getDailyPill } from '../data/audioPills.js?v=20261222a';
 import {
   LEAGUES,
   REGIONS,
   getLeagueMeta,
   getWeekCountdownLabel,
+  getWeekPeriodLabel,
   syncLeaderboardEntry,
   fetchLeagueLeaderboard,
   syncBuddyProfile,
@@ -20,7 +21,7 @@ import {
   createForumPost,
   fetchForumReplies,
   createForumReply,
-} from '../services/socialService.js?v=20261221ae';
+} from '../services/socialService.js?v=20261222a';
 import {
   getState,
   updateSettings,
@@ -30,10 +31,10 @@ import {
   claimBuddyWeeklyBonus,
   saveLocalForumPost,
   toggleForumLike,
-} from '../services/storage.js?v=20261221ae';
-import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261221ae';
-import { playSfx } from '../services/sfx.js?v=20261221ae';
-import { iconSvg } from '../utils/icons.js?v=20261221ae';
+} from '../services/storage.js?v=20261222a';
+import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261222a';
+import { playSfx } from '../services/sfx.js?v=20261222a';
+import { iconSvg } from '../utils/icons.js?v=20261222a';
 
 let activeSubtab = 'leagues';
 let leagueScope = 'league'; // 'league' | 'region' | 'global'
@@ -115,11 +116,11 @@ function renderLeaguesTab(container, root, showToast) {
     const listEl = container.querySelector('#league-rows');
     const syncEl = container.querySelector('#league-sync-tag');
     if (syncEl) {
-      syncEl.textContent = board?.isCloudLive ? '🟢 Online (Supabase)' : '⚪ Modo local / offline';
+      syncEl.textContent = board?.isCloudLive ? 'Online' : 'Modo local / offline';
     }
     if (!listEl) return;
     const emptyNote = !board?.hasRealPeers
-      ? `<p class="muted" style="font-size:0.83rem;margin-top:10px;">Ranking semanal com estudantes reais da plataforma. Convide amigos ou conclua lições para subir na liga.</p>`
+      ? `<div class="ranking-empty-note"><strong>Ainda é só você por aqui.</strong><span>Convide alguém para disputar a semana ou conclua lições para movimentar sua liga.</span></div>`
       : '';
     listEl.innerHTML = entries
       .map(
@@ -133,7 +134,7 @@ function renderLeaguesTab(container, root, showToast) {
           <div class="league-zone-chip">
             ${row.zone === 'promo' ? '<span class="tag tag-green">Promoção</span>' : row.zone === 'drop' ? '<span class="tag tag-red">Atenção</span>' : '<span class="tag">Ativo</span>'}
           </div>
-          <div class="league-xp">${row.weekly_xp || 0} XP</div>
+          <div class="league-xp">${row.weekly_xp || 0} XP<small>da semana</small></div>
         </div>`
       )
       .join('') + emptyNote;
@@ -153,7 +154,7 @@ function renderLeaguesTab(container, root, showToast) {
       <div class="league-hero-bar">
         <div>
           <h3>${meta.icon} Liga ${meta.name} — Meta de Promoção</h3>
-          <p class="muted" style="font-size:0.86rem;">Você fez <strong>${state.weeklyXp || 0} / ${meta.minPromoXp} XP</strong> esta semana. Fique no Top 5 para subir de liga e ganhar <strong>+${meta.rewardXp} XP</strong>!</p>
+          <p class="muted" style="font-size:0.86rem;">Você fez <strong>${state.weeklyXp || 0} / ${meta.minPromoXp} XP da semana</strong> (${getWeekPeriodLabel()}). Fique no Top 5 para subir de liga e ganhar <strong>+${meta.rewardXp} XP</strong>!</p>
           <div class="skill-bar-track" style="margin-top:8px;max-width:420px;">
             <div class="skill-bar-fill" style="width:${pct}%;background:${meta.color};"></div>
           </div>
@@ -564,7 +565,7 @@ function renderForumTab(container, root, showToast) {
   const paintPosts = (data) => {
     const listEl = container.querySelector('#forum-posts-list');
     const syncEl = container.querySelector('#forum-sync-tag');
-    if (syncEl) syncEl.textContent = data?.isCloudLive ? '🟢 Online (Supabase)' : '⚪ Modo local / offline';
+    if (syncEl) syncEl.textContent = data?.isCloudLive ? 'Online' : 'Modo local / offline';
     if (!listEl) return;
     const posts = data?.posts || [];
     if (!posts.length) {
