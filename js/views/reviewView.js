@@ -12,7 +12,7 @@ import {
   buildWeaknessDrillLesson,
 } from '../data/curriculum.js?v=20261221o';
 import { getState, reviewCard, resolveMistake, addVocabToDeck } from '../services/storage.js?v=20261221x';
-import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261221x';
+import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261221y';
 
 let activeSubtab = 'flashcards';
 let cardIndex = 0;

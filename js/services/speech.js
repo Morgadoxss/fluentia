@@ -1,4 +1,4 @@
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221o';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221y';
 
 /**
  * Utilitários de sanitização, áudio TTS (Estúdio Estático 0ms + Gemini 3.8 Streaming + Navegador + Kokoro Worker),
@@ -222,6 +222,7 @@ let speechSeqId = 0;
 let cachedVoices = [];
 let speechBusy = false;
 const speechBusyListeners = new Set();
+const browserVoiceListeners = new Set();
 const ttsAudioCache = new Map(); // cacheKey -> { kind: 'pcm'|'wav', ... }
 const ttsInflight = new Map(); // cacheKey -> Promise<{ ok, entry?, error? }>
 const rateLimitedTtsModels = new Map(); // model -> timestamp until cooldown expires
@@ -238,7 +239,7 @@ function pickTtsModelsToTry() {
 function formatTtsError(status, detail) {
   const msg = String(detail || '');
   if (status === 429 || /rate limit|too_many_requests|quota/i.test(msg)) {
-    return 'Limite diário gratuito do Gemini TTS atingido hoje (Free Tier)';
+    return 'Cota grátis do Gemini 3.8 TTS esgotou hoje (10/dia). Troque o motor para "✨ Estúdio HD (0ms)" para vozes naturais ilimitadas!';
   }
   return `HTTP ${status}${msg ? ` — ${msg.slice(0, 120)}` : ''}`;
 }
@@ -408,10 +409,18 @@ if (typeof window !== 'undefined') {
   if ('speechSynthesis' in window) {
     const loadVoices = () => {
       cachedVoices = window.speechSynthesis.getVoices() || [];
+      for (const fn of browserVoiceListeners) {
+        try { fn(cachedVoices); } catch { /* ignore */ }
+      }
     };
     loadVoices();
     window.speechSynthesis.onvoiceschanged = loadVoices;
   }
+}
+
+export function subscribeBrowserVoices(fn) {
+  browserVoiceListeners.add(fn);
+  return () => browserVoiceListeners.delete(fn);
 }
 
 function emitVoiceStatus() {
@@ -689,12 +698,14 @@ export function getRankedEnglishVoices(accent = 'en-US') {
 
 function pickBestBrowserVoice(accent) {
   const ranked = getRankedVoices(accent);
-  if (ranked.length === 0) return null;
   if (speechConfig.browserVoiceName) {
-    const chosen = ranked.find((v) => v.name === speechConfig.browserVoiceName);
-    if (chosen) return chosen;
+    const allVoices = cachedVoices.length
+      ? cachedVoices
+      : (typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis.getVoices() : []);
+    const exact = allVoices.find((v) => v.name === speechConfig.browserVoiceName);
+    if (exact) return exact;
   }
-  return ranked[0];
+  return ranked[0] || null;
 }
 
 export function isKokoroVoiceActive(accent = 'en-US') {
@@ -743,9 +754,9 @@ export function getActiveVoiceSummary(accent = 'en-US') {
     return `💻 Kokoro-82M (${kv}) · só Inglês — 1º clique baixa (~90MB) e roda na sua CPU.`;
   }
   const label = isEs
-    ? (speechConfig.studioVoice === 'female' ? 'Feminina Neural (Claude · MX · 0ms)' : 'Masculina Neural (DaveFX · ES · 0ms)')
-    : (speechConfig.studioVoice === 'male' ? 'Masculina Neural (Ryan · US · 0ms)' : 'Feminina Neural (Lessac · US · 0ms)');
-  return `✅ Voz ativa nas lições: ${label}`;
+    ? (speechConfig.studioVoice === 'female' ? 'Dalia Feminina (MX Neural)' : 'Alvaro Masculina (ES Neural)')
+    : (speechConfig.studioVoice === 'male' ? 'Andrew Masculina (US Neural)' : 'Ava Feminina (US Neural)');
+  return `✅ Estúdio HD (0ms): ${label}`;
 }
 
 function decodeBase64Bytes(base64) {

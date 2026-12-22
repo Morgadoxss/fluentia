@@ -32,17 +32,18 @@ import {
   preloadStudioVoicePreviews,
   activateKokoroVoice,
   subscribeVoiceStatus,
+  subscribeBrowserVoices,
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221x';
+} from './services/speech.js?v=20261221y';
 import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261221w';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221x';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221x';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221x';
-import { renderReviewView } from './views/reviewView.js?v=20261221x';
-import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221x';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221x';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221y';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221y';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221y';
+import { renderReviewView } from './views/reviewView.js?v=20261221y';
+import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221y';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221y';
 import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221o';
 import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221x';
 import { setBuddyPartner } from './services/storage.js?v=20261221x';
@@ -248,10 +249,34 @@ function openTutorModal() {
 
 function syncVoiceGroupsVisibility() {
   const mode = document.getElementById('voice-engine-select')?.value || 'studio';
+  const gStudio = document.getElementById('voice-group-studio');
   const gBrowser = document.getElementById('voice-group-browser');
   const gGemini = document.getElementById('voice-group-gemini');
+  const liveRow = document.getElementById('live-voice-row');
+  if (gStudio) gStudio.hidden = mode !== 'studio';
   if (gBrowser) gBrowser.hidden = mode !== 'browser';
   if (gGemini) gGemini.hidden = mode !== 'gemini';
+  if (liveRow) liveRow.hidden = mode === 'gemini';
+  document.querySelectorAll('[data-pick-engine]').forEach((btn) => {
+    const active = btn.dataset.pickEngine === mode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+}
+
+function populateBrowserVoiceOptions() {
+  const state = getState();
+  const brSel = document.getElementById('browser-voice-select');
+  if (!brSel) return;
+  const ranked = getRankedVoices(state.accent || 'en-US');
+  brSel.innerHTML =
+    `<option value="">Automática (melhor voz disponível)</option>` +
+    ranked
+      .map(
+        (v) => `<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`
+      )
+      .join('');
+  brSel.value = state.browserVoiceName || '';
 }
 
 function getPickedStudioVoiceFromModal() {
@@ -305,29 +330,24 @@ function populateVoiceControls() {
   const state = getState();
   const engineSel = document.getElementById('voice-engine-select');
   const gemSel = document.getElementById('gemini-voice-select');
-  const brSel = document.getElementById('browser-voice-select');
+  const liveOnlySel = document.getElementById('live-only-voice-select');
   const effEngine = effectiveModalEngine();
   const stVoice = state.studioVoice === 'male' ? 'male' : 'female';
 
   if (engineSel) engineSel.value = effEngine;
   syncStudioVoiceCards(effEngine, stVoice);
+  const voiceOpts = GEMINI_LIVE_VOICES.map(
+    (v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.label)} — ${escapeHtml(v.desc)}</option>`
+  ).join('');
   if (gemSel) {
-    gemSel.innerHTML = GEMINI_LIVE_VOICES.map(
-      (v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.label)} — ${escapeHtml(v.desc)}</option>`
-    ).join('');
+    gemSel.innerHTML = voiceOpts;
     gemSel.value = state.geminiVoice || 'Sulafat';
   }
-  if (brSel) {
-    const ranked = getRankedVoices(state.accent || 'en-US');
-    brSel.innerHTML =
-      `<option value="">Automática (melhor voz disponível)</option>` +
-      ranked
-        .map(
-          (v) => `<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`
-        )
-        .join('');
-    brSel.value = state.browserVoiceName || '';
+  if (liveOnlySel) {
+    liveOnlySel.innerHTML = voiceOpts;
+    liveOnlySel.value = state.geminiVoice || 'Sulafat';
   }
+  populateBrowserVoiceOptions();
   refreshVoiceNoteFromModal();
 }
 
@@ -458,6 +478,33 @@ function wireGlobalEvents() {
     });
   });
 
+  document.querySelectorAll('[data-pick-engine]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextEngine = btn.dataset.pickEngine;
+      if (!['studio', 'browser', 'gemini'].includes(nextEngine)) return;
+      const engineSel = document.getElementById('voice-engine-select');
+      if (engineSel) engineSel.value = nextEngine;
+      const vfb = document.getElementById('voice-test-feedback');
+      if (vfb) vfb.hidden = true;
+      updateSettings({
+        voiceEngine: nextEngine,
+        studioVoice: getPickedStudioVoiceFromModal(),
+      });
+      refreshVoiceNoteFromModal();
+      if (nextEngine === 'browser') {
+        populateBrowserVoiceOptions();
+      }
+    });
+  });
+
+  document.getElementById('live-only-voice-select')?.addEventListener('change', (e) => {
+    const v = e.target.value || 'Sulafat';
+    const gemSel = document.getElementById('gemini-voice-select');
+    if (gemSel) gemSel.value = v;
+    updateSettings({ geminiVoice: v });
+    showToast(`Voz Ao Vivo: ${v}`, 'ok');
+  });
+
   ['gemini-key-input', 'voice-engine-select', 'gemini-voice-select', 'browser-voice-select'].forEach((id) => {
     document.getElementById(id)?.addEventListener('change', () => {
       if (id === 'gemini-key-input') {
@@ -468,14 +515,22 @@ function wireGlobalEvents() {
           updateGeminiConfig({ apiKey: typedKey, model, rememberInBrowser });
         }
       } else {
+        const gemVoiceVal = document.getElementById('gemini-voice-select')?.value || 'Sulafat';
+        if (id === 'gemini-voice-select') {
+          const liveOnlySel = document.getElementById('live-only-voice-select');
+          if (liveOnlySel) liveOnlySel.value = gemVoiceVal;
+        }
         updateSettings({
           voiceEngine: document.getElementById('voice-engine-select')?.value || 'studio',
           studioVoice: getPickedStudioVoiceFromModal(),
-          geminiVoice: document.getElementById('gemini-voice-select')?.value || 'Sulafat',
+          geminiVoice: gemVoiceVal,
           browserVoiceName: document.getElementById('browser-voice-select')?.value || '',
         });
       }
       refreshVoiceNoteFromModal();
+      if (id === 'browser-voice-select') {
+        runQuickVoiceTest();
+      }
     });
   });
   document.getElementById('gemini-key-input')?.addEventListener('input', refreshVoiceNoteFromModal);
@@ -990,6 +1045,13 @@ async function bootstrap() {
     if (modal && !modal.hidden) {
       const note = document.getElementById('voice-active-note');
       if (note) note.textContent = getActiveVoiceSummary(getState().accent || 'en-US');
+    }
+  });
+  subscribeBrowserVoices(() => {
+    const modal = document.getElementById('ai-modal');
+    if (modal && !modal.hidden) {
+      populateBrowserVoiceOptions();
+      refreshVoiceNoteFromModal();
     }
   });
   syncHud();
