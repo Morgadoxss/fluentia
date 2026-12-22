@@ -339,14 +339,14 @@ export function renderTrailView(root, { showToast, navigate }) {
       <aside class="trail-rail" aria-label="Companheiro de estudo">
         <section class="rail-live-card">
           <div class="rail-live-top">
-            <span class="rail-live-badge"><i class="live-dot"></i> 💬 Conversa por Voz · 100% Grátis</span>
+            <span class="rail-live-badge"><i class="live-dot"></i> 🎙️ Gemini 4 Live · Ao Vivo</span>
             <div class="soundwave-bars" aria-hidden="true">
               <span></span><span></span><span></span><span></span><span></span>
             </div>
           </div>
-          <h3>Pratique falando sem chave</h3>
-          <p>Converse por voz ou texto em cenários reais com correção imediata — zero custo e sem consumir cota.</p>
-          <button class="btn rail-live-btn" id="rail-start-live" type="button">💬 Abrir Conversa por Voz</button>
+          <h3>Fale ao vivo com a IA</h3>
+          <p>Clique e converse em tempo real. Pode falar em português quando travar — ela explica na hora e só corrige erros reais.</p>
+          <button class="btn rail-live-btn" id="rail-start-live" type="button">🎙️ Falar Ao Vivo Agora</button>
         </section>
 
         <section class="rail-card">
@@ -512,9 +512,9 @@ export function renderTrailView(root, { showToast, navigate }) {
     });
   });
 
-  root.querySelector('#rail-start-live')?.addEventListener('click', () => navigate('chat', { mode: 'text' }));
+  root.querySelector('#rail-start-live')?.addEventListener('click', () => navigate('chat', { mode: 'live' }));
   root.querySelector('#rail-open-league')?.addEventListener('click', () => navigate('social', { subtab: 'leagues' }));
-  root.querySelector('#trail-go-chat')?.addEventListener('click', () => navigate('chat', { mode: 'text' }));
+  root.querySelector('#trail-go-chat')?.addEventListener('click', () => navigate('chat', { mode: 'live' }));
   root.querySelector('#trail-open-daily-pill')?.addEventListener('click', () => navigate('social', { subtab: 'pills' }));
   root.querySelector('#trail-open-placement')?.addEventListener('click', () => {
     document.dispatchEvent(new CustomEvent('fluentia:open-placement'));
