@@ -1121,7 +1121,35 @@ function wireAuthEvents() {
 
 async function bootstrap() {
   if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    // Link limpo sempre na versão nova: checa atualização do service
+    // worker a cada abertura (sem cache HTTP) e, quando uma versão nova
+    // assume, recarrega uma única vez — progresso e sessão ficam salvos.
+    let swReloading = false;
+    const reloadOnceForUpdate = () => {
+      if (swReloading) return;
+      try {
+        const guard = sessionStorage.getItem('fluentia_sw_reload_at');
+        if (guard && Date.now() - Number(guard) < 60000) return;
+        sessionStorage.setItem('fluentia_sw_reload_at', String(Date.now()));
+      } catch (e) { /* sem sessionStorage, segue com a trava em memória */ }
+      swReloading = true;
+      window.location.reload();
+    };
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController) reloadOnceForUpdate();
+    });
+    navigator.serviceWorker
+      .register('./sw.js', { updateViaCache: 'none' })
+      .then((registration) => {
+        registration.update().catch(() => {});
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            registration.update().catch(() => {});
+          }
+        });
+      })
+      .catch(() => {});
   }
   const updateOfflineBanner = (online) => {
     const el = document.getElementById('offline-banner');

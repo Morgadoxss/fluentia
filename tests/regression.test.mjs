@@ -94,3 +94,22 @@ test('navegação inferior tem Perfil com Progresso e Social dentro', () => {
   assert.match(app, /tab === 'social' \|\| tab === 'progress'/);
   assert.match(app, /setProfileSection\(tab\)/);
 });
+
+test('link limpo: sem ?v= visível e atualização automática do service worker', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  // ?v= antigo é removido da barra de endereço sem recarregar.
+  assert.match(html, /searchParams\.delete\('v'\)/);
+  assert.match(html, /history\.replaceState/);
+  // Checagem de atualização a cada abertura, sem cache HTTP do sw.js.
+  assert.match(app, /updateViaCache: 'none'/);
+  assert.match(app, /registration\.update\(\)/);
+  // Recarregamento único e com trava anti-loop quando a versão nova assume.
+  assert.match(app, /controllerchange/);
+  assert.match(app, /fluentia_sw_reload_at/);
+  // App: network-first; áudio: cache-first (offline mantido).
+  assert.match(sw, /req\.mode === 'navigate'/);
+  assert.match(sw, /cache: 'no-cache'/);
+  assert.match(sw, /AUDIO_CACHE/);
+});

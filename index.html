@@ -17,6 +17,18 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <script>
+    // Link limpo: remove ?v=... da barra de endereço sem recarregar.
+    // A atualização é automática (service worker), o parâmetro não é
+    // mais necessário para ver a versão nova.
+    try {
+      var __u = new URL(window.location.href);
+      if (__u.searchParams.has('v')) {
+        __u.searchParams.delete('v');
+        window.history.replaceState(null, '', __u.pathname + __u.search + __u.hash);
+      }
+    } catch (e) {}
+  </script>
+  <script>
     // Tema claro cinza (v20261222o) antes da pintura: primeira abertura
     // desta versão é clara mesmo com escuro salvo; depois o toggle manda.
     try {
@@ -32,7 +44,7 @@
       }
     } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261222q" />
+  <link rel="stylesheet" href="./styles.css?v=20261222r" />
 </head>
 <body>
   <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
@@ -355,6 +367,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261222p"></script>
+  <script type="module" src="./js/app.js?v=20261222r"></script>
 </body>
 </html>
