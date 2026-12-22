@@ -1,4 +1,4 @@
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221y';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221aa';
 
 /**
  * Utilitários de sanitização, áudio TTS (Estúdio Estático 0ms + Gemini 3.8 Streaming + Navegador + Kokoro Worker),

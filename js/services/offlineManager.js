@@ -5,10 +5,10 @@
  * - Baixa pacotes completos de áudios neurais (0ms) por nível para estudar sem internet
  */
 
-import { getLessonsByLevel } from '../data/curriculum.js?v=20261221o';
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221o';
+import { getLessonsByLevel, getChapterLessons } from '../data/curriculum.js?v=20261221o';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221aa';
 
-export const AUDIO_CACHE_NAME = 'fluentia-audio-v1';
+export const AUDIO_CACHE_NAME = 'fluentia-audio-v2';
 export const APP_CACHE_PREFIX = 'fluentia-cache-';
 
 export function isOnline() {
@@ -49,8 +49,7 @@ export async function getOfflineCacheStats() {
   }
 }
 
-export function collectLevelAudioUrls(levelId, lang = 'en', studioGender = 'female') {
-  const lessons = getLessonsByLevel(levelId, lang);
+function collectAudioUrlsFromLessons(lessons, lang = 'en', studioGender = 'female') {
   const urls = new Set();
   const add = (text) => {
     if (!text) return;
@@ -58,7 +57,7 @@ export function collectLevelAudioUrls(levelId, lang = 'en', studioGender = 'fema
     if (p) urls.add(p);
   };
 
-  for (const lesson of lessons) {
+  for (const lesson of lessons || []) {
     for (const eg of lesson.grammarGuide?.examples || []) add(eg.en);
     for (const ex of lesson.exercises || []) {
       add(ex.answerEn);
@@ -76,11 +75,18 @@ export function collectLevelAudioUrls(levelId, lang = 'en', studioGender = 'fema
   return Array.from(urls);
 }
 
-export async function downloadLevelAudioPack(levelId, lang = 'en', studioGender = 'female', onProgress) {
+export function collectLevelAudioUrls(levelId, lang = 'en', studioGender = 'female') {
+  return collectAudioUrlsFromLessons(getLessonsByLevel(levelId, lang), lang, studioGender);
+}
+
+export function collectChapterAudioUrls(chapterId, lang = 'en', studioGender = 'female') {
+  return collectAudioUrlsFromLessons(getChapterLessons(chapterId, lang), lang, studioGender);
+}
+
+async function downloadUrlsPack(urls, onProgress) {
   if (typeof caches === 'undefined') {
     throw new Error('Cache offline não suportado neste navegador.');
   }
-  const urls = collectLevelAudioUrls(levelId, lang, studioGender);
   const total = urls.length;
   if (total === 0) {
     onProgress?.({ done: 0, total: 0, cachedNow: 0, percent: 100 });
@@ -128,6 +134,30 @@ export async function downloadLevelAudioPack(levelId, lang = 'en', studioGender 
   }
 
   return { done, total, cachedNow, failed };
+}
+
+export async function downloadLevelAudioPack(levelId, lang = 'en', studioGender = 'female', onProgress) {
+  return downloadUrlsPack(collectLevelAudioUrls(levelId, lang, studioGender), onProgress);
+}
+
+export async function downloadChapterAudioPack(chapterId, lang = 'en', studioGender = 'female', onProgress) {
+  return downloadUrlsPack(collectChapterAudioUrls(chapterId, lang, studioGender), onProgress);
+}
+
+export async function getChapterOfflineState(chapterId, lang = 'en', studioGender = 'female') {
+  if (typeof caches === 'undefined') return { cached: 0, total: 0, ready: false };
+  const urls = collectChapterAudioUrls(chapterId, lang, studioGender);
+  if (urls.length === 0) return { cached: 0, total: 0, ready: false };
+  try {
+    const cache = await caches.open(AUDIO_CACHE_NAME);
+    let cached = 0;
+    for (const url of urls) {
+      if (await cache.match(url)) cached += 1;
+    }
+    return { cached, total: urls.length, ready: cached >= urls.length };
+  } catch {
+    return { cached: 0, total: urls.length, ready: false };
+  }
 }
 
 export async function clearOfflineAudioCache() {

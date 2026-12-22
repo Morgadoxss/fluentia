@@ -15,12 +15,14 @@ import {
   getTotalCourseStats,
   buildChapterPracticeLesson,
   buildLevelInfinitePractice,
+  buildWeaknessDrillLesson,
   getStudyPlan,
   getLevelWorkload,
 } from '../data/curriculum.js?v=20261221o';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
 import {
   getState,
+  setActiveLanguage,
   updateSettings,
   setDailyPlan,
   addXp,
@@ -28,7 +30,13 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221x';
+  getDailyMissions,
+  claimDailyMissionChest,
+} from '../services/storage.js?v=20261221aa';
+import {
+  downloadChapterAudioPack,
+  getChapterOfflineState,
+} from '../services/offlineManager.js?v=20261221aa';
 import {
   escapeHtml,
   isSameAnswer,
@@ -173,6 +181,14 @@ export function renderTrailView(root, { showToast, navigate }) {
   const heroC = 2 * Math.PI * heroR;
   const heroOffset = heroC * (1 - lvlProg.percent / 100);
   const isNextLessonDone = nextLesson ? Boolean(state.completedLessons[nextLesson.id]) : false;
+  const missions = getDailyMissions(state);
+  const enStats = getTotalCourseStats('en');
+  const esStats = getTotalCourseStats('es');
+  const enDone = getLevels('en').reduce((acc, l) => acc + getLevelProgress(l.id, 'en').done, 0);
+  const esDone = getLevels('es').reduce((acc, l) => acc + getLevelProgress(l.id, 'es').done, 0);
+  const enPct = enStats.lessonsCount ? Math.round((enDone / enStats.lessonsCount) * 100) : 0;
+  const esPct = esStats.lessonsCount ? Math.round((esDone / esStats.lessonsCount) * 100) : 0;
+  const openMistakesCount = (state.mistakesLog || []).filter((m) => !m.resolved && (m.lang || 'en') === lang).length;
 
   root.innerHTML = `
     <div class="trail-workspace">
@@ -188,6 +204,31 @@ export function renderTrailView(root, { showToast, navigate }) {
             <span class="trail-stat-chip">${courseStats.exercisesCount} ex</span>
           </div>
         </div>
+
+        <section class="course-switch-grid" aria-label="Escolha o idioma do curso">
+          <button class="course-switch-card is-en ${lang === 'en' ? 'active' : ''}" data-trail-lang="en" type="button">
+            <span class="cs-flag" aria-hidden="true">🇺🇸</span>
+            <div class="cs-body">
+              <div class="cs-top">
+                <strong>Curso de Inglês</strong>
+                ${lang === 'en' ? '<span class="cs-active-pill">ATIVO</span>' : '<span class="cs-open-pill">Trocar →</span>'}
+              </div>
+              <small>${enStats.chaptersCount} capítulos · ${enStats.lessonsCount} lições · ${enPct}%</small>
+              <span class="cs-bar"><i style="width:${enPct}%"></i></span>
+            </div>
+          </button>
+          <button class="course-switch-card is-es ${lang === 'es' ? 'active' : ''}" data-trail-lang="es" type="button">
+            <span class="cs-flag" aria-hidden="true">🇪🇸</span>
+            <div class="cs-body">
+              <div class="cs-top">
+                <strong>Curso de Espanhol</strong>
+                ${lang === 'es' ? '<span class="cs-active-pill">ATIVO</span>' : '<span class="cs-open-pill">Estudar agora →</span>'}
+              </div>
+              <small>${esStats.chaptersCount} capítulos · ${esStats.lessonsCount} lições · ${esPct}%</small>
+              <span class="cs-bar"><i style="width:${esPct}%"></i></span>
+            </div>
+          </button>
+        </section>
 
         <div class="levels-pill-bar" role="tablist" aria-label="Níveis de ${langName}">
           ${levels.map((lvl) => {
@@ -291,6 +332,7 @@ export function renderTrailView(root, { showToast, navigate }) {
                           <div class="level-mini-bar"><div class="level-mini-fill" style="width:${chPct}%;"></div></div>
                           <span>${chPct}%</span>
                         </div>
+                        <button class="unit-offline-btn" data-offline-chapter="${ch.id}" type="button" title="Baixar áudios deste capítulo para estudar sem internet">⬇️ Offline</button>
                         <button class="unit-practice-btn" data-practice-chapter="${ch.id}" type="button">⚡ Treino</button>
                         <span class="chapter-chevron" aria-hidden="true">
                           <svg class="chapter-chevron-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
@@ -443,6 +485,41 @@ export function renderTrailView(root, { showToast, navigate }) {
             <button class="btn btn-secondary btn-sm" id="btn-infinite-level" type="button">♾️ Treino Infinito</button>
             <button class="btn btn-secondary btn-sm" id="trail-open-placement" type="button">🧭 Nivelamento</button>
           </div>
+          <button class="btn btn-secondary btn-sm rail-blitz-btn" id="rail-blitz-review" type="button">
+            ⚡ Revisão Relâmpago (2 min)${openMistakesCount ? ` · ${openMistakesCount} erro(s)` : ''}
+          </button>
+        </section>
+
+        <section class="rail-card rail-missions-card" aria-label="Missões diárias">
+          <div class="rail-missions-head">
+            <strong>🎯 Missões de Hoje</strong>
+            <span class="tag ${missions.allDone ? 'tag-green' : 'tag-gold'}">${missions.completedCount}/${missions.total}</span>
+          </div>
+          <div class="mission-list">
+            ${missions.items
+              .map((m) => {
+                const mpct = Math.min(100, Math.round((m.current / Math.max(1, m.target)) * 100));
+                return `
+                  <button class="mission-row ${m.done ? 'is-done' : ''}" data-mission-tab="${m.actionTab}" type="button">
+                    <span class="mission-icon">${m.done ? '✅' : m.icon}</span>
+                    <div class="mission-body">
+                      <div class="mission-top">
+                        <span>${escapeHtml(m.title)}</span>
+                        <small>${m.current}/${m.target}</small>
+                      </div>
+                      <span class="mission-bar"><i style="width:${mpct}%"></i></span>
+                    </div>
+                  </button>`;
+              })
+              .join('')}
+          </div>
+          ${
+            missions.claimed
+              ? `<div class="mission-claimed-pill">✅ Baú diário resgatado hoje (+${missions.chestReward} XP)</div>`
+              : `<button class="btn ${missions.allDone ? 'btn-primary' : 'btn-secondary'} btn-sm" id="rail-claim-missions" type="button" style="width:100%;" ${missions.allDone ? '' : 'disabled'}>
+                  ${missions.allDone ? `🎁 Abrir Baú (+${missions.chestReward} XP)` : `Complete ${missions.total - missions.completedCount} para o Baú (+${missions.chestReward} XP)`}
+                </button>`
+          }
         </section>
 
         <section class="rail-card rail-pill-card">
@@ -466,9 +543,19 @@ export function renderTrailView(root, { showToast, navigate }) {
     </div>
   `;
 
+  root.querySelectorAll('[data-trail-lang]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextLang = btn.dataset.trailLang;
+      if (getState().activeLanguage === nextLang) return;
+      setActiveLanguage(nextLang);
+      showToast(nextLang === 'es' ? '🇪🇸 Curso de Espanhol ativado!' : '🇺🇸 Curso de Inglês ativado!', 'ok');
+      renderTrailView(root, { showToast, navigate });
+    });
+  });
+
   root.querySelectorAll('[data-toggle-chapter]').forEach((hdr) => {
     const toggle = (e) => {
-      if (e.target.closest('[data-practice-chapter]')) return;
+      if (e.target.closest('[data-practice-chapter]') || e.target.closest('[data-offline-chapter]')) return;
       const chId = hdr.dataset.toggleChapter;
       const chKey = `${lang}:${state.activeLevel}:${chId}`;
       const currentlyOpen = hdr.getAttribute('aria-expanded') === 'true';
@@ -549,6 +636,106 @@ export function renderTrailView(root, { showToast, navigate }) {
         onFinish: () => renderTrailView(root, { showToast, navigate }),
       });
     });
+  });
+
+  // Verifica estado offline dos capítulos sem bloquear render
+  chapters.forEach((ch) => {
+    const btn = root.querySelector(`[data-offline-chapter="${ch.id}"]`);
+    if (!btn) return;
+    getChapterOfflineState(ch.id, lang, getState().studioVoice || 'female')
+      .then((st) => {
+        if (!btn.isConnected || btn.classList.contains('is-busy')) return;
+        if (st.total > 0 && st.ready) {
+          btn.classList.add('is-cached');
+          btn.textContent = '✅ Offline';
+        }
+      })
+      .catch(() => {});
+  });
+
+  root.querySelectorAll('[data-offline-chapter]').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (btn.classList.contains('is-busy')) return;
+      const chId = btn.dataset.offlineChapter;
+      btn.classList.add('is-busy');
+      btn.textContent = '⏳ 0%';
+      try {
+        const res = await downloadChapterAudioPack(
+          chId,
+          lang,
+          getState().studioVoice || 'female',
+          (prog) => {
+            if (btn.isConnected) btn.textContent = `⏳ ${prog.percent}%`;
+          }
+        );
+        btn.classList.remove('is-busy');
+        if (res.total === 0) {
+          btn.textContent = '⬇️ Offline';
+          showToast('Nenhum áudio estático encontrado neste capítulo.', 'warn');
+        } else if (res.failed === 0) {
+          btn.classList.add('is-cached');
+          btn.textContent = '✅ Offline';
+          showToast(`Capítulo salvo offline (${res.total} áudios HD prontos)!`, 'ok');
+        } else {
+          btn.textContent = '⬇️ Tentar';
+          showToast(`${res.done - res.failed}/${res.total} áudios salvos offline.`, 'warn');
+        }
+      } catch (err) {
+        btn.classList.remove('is-busy');
+        btn.textContent = '⬇️ Offline';
+        showToast(err?.message || 'Erro ao baixar áudios offline.', 'warn');
+      }
+    });
+  });
+
+  root.querySelector('#rail-blitz-review')?.addEventListener('click', () => {
+    const st = getState();
+    const curLang = st.activeLanguage || 'en';
+    const hasOpenMistakes = (st.mistakesLog || []).some((m) => !m.resolved && (m.lang || 'en') === curLang);
+    let blitz = hasOpenMistakes ? buildWeaknessDrillLesson(st.mistakesLog, curLang) : null;
+    if (!blitz || !blitz.exercises?.length) {
+      blitz = buildLevelInfinitePractice(state.activeLevel, st.mistakesLog, curLang);
+    }
+    if (!blitz || !blitz.exercises?.length) return;
+    const trimmed = {
+      ...blitz,
+      title: 'Revisão Relâmpago (2 min)',
+      durationMin: 2,
+      xp: 35,
+      exercises: blitz.exercises.slice(0, 5),
+    };
+    openLessonPlayer(trimmed, {
+      showToast,
+      onFinish: () => renderTrailView(root, { showToast, navigate }),
+    });
+  });
+
+  root.querySelectorAll('[data-mission-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetTab = btn.dataset.missionTab;
+      if (targetTab === 'trail') {
+        if (nextLesson) {
+          openLessonPlayer(nextLesson.id, {
+            showToast,
+            onFinish: () => renderTrailView(root, { showToast, navigate }),
+          });
+        }
+      } else {
+        navigate(targetTab);
+      }
+    });
+  });
+
+  root.querySelector('#rail-claim-missions')?.addEventListener('click', () => {
+    const res = claimDailyMissionChest();
+    if (res.ok) {
+      playSfx('complete', true);
+      showToast(`🎁 Baú aberto! +${res.reward} XP bônus!`, 'ok');
+      renderTrailView(root, { showToast, navigate });
+    } else {
+      showToast(res.error, 'warn');
+    }
   });
 
   root.querySelector('#rail-start-live')?.addEventListener('click', () => navigate('chat', { mode: 'live' }));

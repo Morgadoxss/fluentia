@@ -30,7 +30,7 @@ import {
   claimBuddyWeeklyBonus,
   saveLocalForumPost,
   toggleForumLike,
-} from '../services/storage.js?v=20261221x';
+} from '../services/storage.js?v=20261221aa';
 import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261221y';
 import { playSfx } from '../services/sfx.js?v=20261221o';
 
@@ -61,16 +61,17 @@ export function renderCommunityView(root, { showToast }) {
   const langLabel = lang === 'es' ? 'Espanhol' : 'Inglês';
 
   root.innerHTML = `
-    <div class="page-header">
-      <div>
-        <h1>Comunidade, Ligas &amp; Pílulas</h1>
-        <p>Evolua com ranking semanal localizado, duplas de estudo, pílulas de áudio de 1 minuto e fórum da comunidade (${langLabel}).</p>
+    <section class="view-hero-banner" style="--hero-color:#f59e0b;">
+      <div class="hero-main">
+        <div class="hero-eyebrow">
+          <span class="hero-level-pill" style="--lvl-color:#f59e0b;">🏆 Hub Social</span>
+          <span class="trail-stat-chip">${getLeagueMeta(state.league).icon} Liga ${getLeagueMeta(state.league).name}</span>
+          <span class="trail-stat-chip">⏳ ${getWeekCountdownLabel()}</span>
+        </div>
+        <h1 class="hero-title" style="font-size:1.55rem;">Comunidade, Ligas &amp; Pílulas</h1>
+        <p class="muted" style="font-size:0.88rem;max-width:620px;">Ranking semanal localizado, duplas de estudo com bônus de XP, pílulas de áudio de 1 minuto e fórum (${langLabel}).</p>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-        <span class="tag tag-gold">${getLeagueMeta(state.league).icon} Liga ${getLeagueMeta(state.league).name}</span>
-        <span class="tag tag-blue">⏳ ${getWeekCountdownLabel()}</span>
-      </div>
-    </div>
+    </section>
 
     <div class="subtabs">
       <button class="subtab-btn ${activeSubtab === 'leagues' ? 'active' : ''}" data-soc-tab="leagues" type="button">🏅 Ligas &amp; Ranking</button>

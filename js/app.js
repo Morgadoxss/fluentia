@@ -15,7 +15,7 @@ import {
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js?v=20261221x';
+} from './services/storage.js?v=20261221aa';
 import {
   authGetCurrentUser,
   authLogin,
@@ -38,15 +38,15 @@ import {
   speakText,
 } from './services/speech.js?v=20261221y';
 import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261221w';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221z';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221y';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221y';
-import { renderReviewView } from './views/reviewView.js?v=20261221y';
-import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221y';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221y';
-import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221o';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221aa';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221aa';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221aa';
+import { renderReviewView } from './views/reviewView.js?v=20261221aa';
+import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221aa';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221aa';
+import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221aa';
 import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221x';
-import { setBuddyPartner } from './services/storage.js?v=20261221x';
+import { setBuddyPartner } from './services/storage.js?v=20261221aa';
 
 let activeTab = 'trail';
 let currentUser = null;
