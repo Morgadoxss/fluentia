@@ -5,8 +5,9 @@
  * - Baixa pacotes completos de áudios neurais (0ms) por nível para estudar sem internet
  */
 
-import { getLessonsByLevel, getChapterLessons } from '../data/curriculum.js?v=20261222b';
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222b';
+import { getLessonsByLevel, getChapterLessons } from '../data/curriculum.js?v=20261222c';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222c';
+import { audioPackUrlFor } from '../data/audioPacks/index.js?v=20261222c';
 
 export const AUDIO_CACHE_NAME = 'fluentia-audio-v3';
 export const APP_CACHE_PREFIX = 'fluentia-cache-';
@@ -54,7 +55,12 @@ function collectAudioUrlsFromLessons(lessons, lang = 'en', studioGender = 'femal
   const add = (text) => {
     if (!text) return;
     const p = resolveStaticAudioPath(lang, text, studioGender);
-    if (p) urls.add(p);
+    if (!p) return;
+    // Frases da Fase 2 vivem em pacotes embutidos por lição/voz: baixar o
+    // pacote da voz selecionada em vez de MP3 solto que não está no servidor.
+    const m = p.match(/\/audio\/([^/]+)\/([^/?]+)/);
+    const packUrl = m ? audioPackUrlFor(m[1], m[2]) : null;
+    urls.add(packUrl || p);
   };
 
   for (const lesson of lessons || []) {

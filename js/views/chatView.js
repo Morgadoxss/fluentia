@@ -3,9 +3,9 @@
  * sugestão nativa, microfone e tradução sob demanda).
  */
 
-import { getScenarios } from '../data/scenarios.js?v=20261222b';
-import { TUTORS, getTutor } from '../data/tutors.js?v=20261222b';
-import { getLevelMeta } from '../data/curriculum.js?v=20261222b';
+import { getScenarios } from '../data/scenarios.js?v=20261222c';
+import { TUTORS, getTutor } from '../data/tutors.js?v=20261222c';
+import { getLevelMeta } from '../data/curriculum.js?v=20261222c';
 import {
   getState,
   updateSettings,
@@ -18,21 +18,21 @@ import {
   deleteCustomScenario,
   isExplorationLevel,
   fixMojibakeText,
-} from '../services/storage.js?v=20261222b';
+} from '../services/storage.js?v=20261222c';
 import {
   escapeHtml,
   speakText,
   stopSpeaking,
   startListening,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261222b';
-import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261222b';
+} from '../services/speech.js?v=20261222c';
+import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261222c';
 import {
   GeminiLiveSession,
   GEMINI_LIVE_VOICES,
   buildLiveCoachInstruction,
-} from '../services/geminiLiveClient.js?v=20261222b';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261222b';
+} from '../services/geminiLiveClient.js?v=20261222c';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222c';
 
 let chatMode = 'live'; // 'live' (voz ao vivo, 1 clique) | 'text' (Chat texto)
 let activeScenarioId = ''; // '' -> resolve automaticamente para Conversa Direta Livre ('free' / 'es-free')

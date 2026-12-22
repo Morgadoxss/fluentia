@@ -22,16 +22,16 @@ import {
   CEFR_BANDS,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261222b';
+} from '../data/curriculum.js?v=20261222c';
 import {
   evaluateChoiceQuestions,
   evaluateOpenResponse,
   scoreDictation,
   scoreExitExam,
   EXIT_EXAM_PASS_PERCENT,
-} from '../services/learningEngine.js?v=20261222b';
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222b';
-import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222b';
+} from '../services/learningEngine.js?v=20261222c';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222c';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222c';
 import {
   getState,
   setActiveLanguage,
@@ -51,11 +51,11 @@ import {
   recordExitExamResult,
   getExitExamResult,
   getReviewQueueForLang,
-} from '../services/storage.js?v=20261222b';
+} from '../services/storage.js?v=20261222c';
 import {
   downloadChapterAudioPack,
   getChapterOfflineState,
-} from '../services/offlineManager.js?v=20261222b';
+} from '../services/offlineManager.js?v=20261222c';
 import {
   escapeHtml,
   isSameAnswer,
@@ -70,11 +70,11 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261222b';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261222b';
-import { playSfx } from '../services/sfx.js?v=20261222b';
-import { getDailyPill } from '../data/audioPills.js?v=20261222b';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261222b';
+} from '../services/speech.js?v=20261222c';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261222c';
+import { playSfx } from '../services/sfx.js?v=20261222c';
+import { getDailyPill } from '../data/audioPills.js?v=20261222c';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222c';
 
 function normWordToken(w) {
   return String(w || '')

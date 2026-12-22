@@ -6,8 +6,8 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { analyzeEnglish } from './localAiEngine.js?v=20261222b';
-import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222b';
+import { analyzeEnglish } from './localAiEngine.js?v=20261222c';
+import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222c';
 
 export const SUPABASE_URL = 'https://igyzounaknumtjqaxhjj.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qgJFyQ2JhUTzqp_tbLfuEQ_L8IlF6ax';

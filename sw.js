@@ -6,26 +6,26 @@
  * - Demais HTML / JS / CSS: network-first com fallback para cache
  */
 
-const CACHE_NAME = 'fluentia-cache-v20261222b';
+const CACHE_NAME = 'fluentia-cache-v20261222c';
 const AUDIO_CACHE = 'fluentia-audio-v3';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=20261222b',
+  './styles.css?v=20261222c',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './js/app.js?v=20261222b',
-  './js/utils/icons.js?v=20261222b',
-  './js/utils/textFix.js?v=20261222b',
-  './js/services/speech.js?v=20261222b',
-  './js/services/storage.js?v=20261222b',
-  './js/services/learningEngine.js?v=20261222b',
-  './js/services/offlineManager.js?v=20261222b',
-  './js/services/supabaseClient.js?v=20261222b',
-  './js/services/geminiLiveClient.js?v=20261222b',
-  './js/services/bilingualAssistant.js?v=20261222b',
+  './js/app.js?v=20261222c',
+  './js/utils/icons.js?v=20261222c',
+  './js/utils/textFix.js?v=20261222c',
+  './js/services/speech.js?v=20261222c',
+  './js/services/storage.js?v=20261222c',
+  './js/services/learningEngine.js?v=20261222c',
+  './js/services/offlineManager.js?v=20261222c',
+  './js/services/supabaseClient.js?v=20261222c',
+  './js/services/geminiLiveClient.js?v=20261222c',
+  './js/services/bilingualAssistant.js?v=20261222c',
 ];
 
 self.addEventListener('install', (event) => {
@@ -55,6 +55,20 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  // Pacotes de áudio embutidos (Fase 2): cache-first, baixados por lição/voz
+  if (url.pathname.includes('/js/data/audioPacks/') && url.pathname.endsWith('.js')) {
+    event.respondWith(
+      caches.open(AUDIO_CACHE).then(async (cache) => {
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        const fresh = await fetch(req);
+        if (fresh && fresh.ok) cache.put(req, fresh.clone());
+        return fresh;
+      })
+    );
+    return;
+  }
 
   // Áudios MP3 pré-gerados: cache-first (0ms offline!)
   if (url.pathname.includes('/audio/') && url.pathname.endsWith('.mp3')) {

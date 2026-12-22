@@ -1,29 +1,31 @@
 /**
- * Currículo estruturado com os 5 níveis completos, 22 capítulos estilo Busuu,
- * 125 lições intensivas (incluindo 22 Checkpoints/Provas) e 1.250 exercícios.
+ * Currículo estruturado com os 5 níveis completos, 30 capítulos estilo Busuu,
+ * 185 lições intensivas (incluindo checkpoints/provas) e 1.850 exercícios.
+ * Fase 2 do plano B2: A1 com 40 lições e A2 com 50 (capítulos em phase2/).
  * TODO exercício inclui tradução em PT-BR revelada APÓS responder, IPA,
  * explicação didática e vocabulário para o banco de revisão.
  */
 
-import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261222b';
-import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261222b';
-import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261222b';
-import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261222b';
-import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261222b';
-import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261222b';
+import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261222c';
+import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261222c';
+import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261222c';
+import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261222c';
+import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261222c';
+import { PHASE2_LESSONS, PHASE2_CHAPTERS } from './phase2/index.js?v=20261222c';
+import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261222c';
 import {
   LEVELS_ES,
   CHAPTERS_ES,
   LESSONS_ES,
   PLACEMENT_QUESTIONS_ES,
-} from './curriculumEs.js?v=20261222b';
+} from './curriculumEs.js?v=20261222c';
 import {
   CEFR_BANDS,
   bandForLesson,
   bandMeta,
   auditVocabulary,
   buildExitExamExercises,
-} from '../services/learningEngine.js?v=20261222b';
+} from '../services/learningEngine.js?v=20261222c';
 
 export { CEFR_BANDS, bandForLesson, bandMeta };
 
@@ -1299,7 +1301,7 @@ const BASE_LESSONS = [
   },
 ];
 
-export const CHAPTERS = [
+const BASE_CHAPTERS = [
   // INICIANTE (3 capítulos · 18 lições · 3 checkpoints)
   {
     id: 'iniciante-cap-1',
@@ -1505,6 +1507,15 @@ export const CHAPTERS = [
   },
 ];
 
+// Capítulos da Fase 2 (A1+A2) entram na ordem pedagógica pelos campos
+// `order` fracionários (2.1–2.4 depois do cap. 2; 5.1–5.4 depois do cap. 5),
+// sem renumerar capítulos nem lições existentes.
+export const CHAPTERS = [...BASE_CHAPTERS, ...PHASE2_CHAPTERS].sort((a, b) => {
+  const levelOrder = { iniciante: 1, intermediario: 2, avancado: 3, fluente: 4, nativo: 5 };
+  const diff = (levelOrder[a.level] || 99) - (levelOrder[b.level] || 99);
+  return diff !== 0 ? diff : a.order - b.order;
+});
+
 const LEGACY_CHECKPOINT_IDS = new Set(['beg-10', 'int-7', 'adv-5', 'flu-5', 'nat-5']);
 const FINAL_EXAM_IDS = new Set(['beg-cp5', 'int-cp5', 'adv-cp4', 'flu-cp4', 'nat-cp4']);
 
@@ -1520,7 +1531,7 @@ for (const ch of CHAPTERS) {
 }
 
 export const LESSONS = expandLessonsToBusuuScale(
-  [...BASE_LESSONS, ...EXTRA_LESSONS, ...CHAPTER_LESSONS_A, ...CHAPTER_LESSONS_B, ...EXPAND_EN_1, ...EXPAND_EN_2]
+  [...BASE_LESSONS, ...EXTRA_LESSONS, ...CHAPTER_LESSONS_A, ...CHAPTER_LESSONS_B, ...EXPAND_EN_1, ...EXPAND_EN_2, ...PHASE2_LESSONS]
     .map((lesson) => ({
       ...lesson,
       chapterId: lessonChapterMap.get(lesson.id) || null,
