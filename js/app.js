@@ -4,8 +4,8 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261221ad';
-import { TUTORS, getTutor } from './data/tutors.js?v=20261221ad';
+import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261221ae';
+import { TUTORS, getTutor } from './data/tutors.js?v=20261221ae';
 import {
   getState,
   subscribe,
@@ -17,7 +17,7 @@ import {
   clearSessionState,
   getOpenMistakesCount,
   setBuddyPartner,
-} from './services/storage.js?v=20261221ad';
+} from './services/storage.js?v=20261221ae';
 import {
   authGetCurrentUser,
   authLogin,
@@ -27,7 +27,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221ad';
+} from './services/supabaseClient.js?v=20261221ae';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -38,21 +38,50 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221ad';
-import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261221ad';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221ad';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221ad';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221ad';
-import { renderReviewView } from './views/reviewView.js?v=20261221ad';
-import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221ad';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221ad';
-import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221ad';
-import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221ad';
-import { iconSvg } from './utils/icons.js?v=20261221ad';
+} from './services/speech.js?v=20261221ae';
+import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261221ae';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221ae';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221ae';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221ae';
+import { renderReviewView } from './views/reviewView.js?v=20261221ae';
+import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221ae';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221ae';
+import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221ae';
+import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221ae';
+import { iconSvg } from './utils/icons.js?v=20261221ae';
 
+const GUEST_SESSION_KEY = 'fluentia_guest_active_v1';
 let activeTab = 'trail';
 let currentUser = null;
 const viewRoot = document.getElementById('view-root');
+
+function setGuestSessionFlag(active) {
+  try {
+    if (active) localStorage.setItem(GUEST_SESSION_KEY, '1');
+    else localStorage.removeItem(GUEST_SESSION_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function isGuestSessionActive() {
+  try {
+    return localStorage.getItem(GUEST_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function enterGuestSession({ silent = false } = {}) {
+  setGuestSessionFlag(true);
+  const guestUser = { id: 'guest_local', name: 'Visitante', email: '', isGuest: true };
+  currentUser = guestUser;
+  initUserSession(guestUser, null);
+  showAppShell();
+  if (!silent) {
+    showToast('Modo teste ativado. Seu progresso fica salvo neste navegador.', 'ok');
+  }
+}
 
 function showToast(message, type = 'default') {
   const container = document.getElementById('toast-container');
@@ -825,6 +854,7 @@ function switchAuthTab(tab) {
 }
 
 async function enterAuthenticatedSession(user, { migrateGuest = false } = {}) {
+  setGuestSessionFlag(false);
   currentUser = user;
   const serverState = await loadCloudProgress(user?.id);
   const { migrated } = initUserSession(user, serverState, { migrateGuest }) || {};
@@ -1027,15 +1057,12 @@ function wireAuthEvents() {
   });
 
   document.getElementById('btn-guest-mode')?.addEventListener('click', () => {
-    const guestUser = { id: 'guest_local', name: 'Visitante', email: '', isGuest: true };
-    currentUser = guestUser;
-    initUserSession(guestUser, null);
-    showAppShell();
-    showToast('Modo visitante ativado! Progresso salvo neste navegador.', 'ok');
+    enterGuestSession({ silent: false });
   });
 
   document.getElementById('btn-logout').addEventListener('click', async () => {
     stopLiveVoiceSession();
+    setGuestSessionFlag(false);
     await authLogout();
     currentUser = null;
     clearSessionState();
@@ -1088,6 +1115,10 @@ async function bootstrap() {
     }
   } catch {
     // continua para tela de login
+  }
+  if (isGuestSessionActive()) {
+    enterGuestSession({ silent: true });
+    return;
   }
   showAuthScreen('register');
 }
