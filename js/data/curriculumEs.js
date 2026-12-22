@@ -1,7 +1,7 @@
-import { EXTRA_LESSONS_ES } from './curriculumEsExtra.js?v=20261222d';
-import { EXPAND_ES_1 } from './curriculumExpandEs1.js?v=20261222d';
-import { EXPAND_ES_2 } from './curriculumExpandEs2.js?v=20261222d';
-import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261222d';
+import { EXTRA_LESSONS_ES } from './curriculumEsExtra.js?v=20261222e';
+import { EXPAND_ES_1 } from './curriculumExpandEs1.js?v=20261222e';
+import { EXPAND_ES_2 } from './curriculumExpandEs2.js?v=20261222e';
+import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261222e';
 
 /**
  * Currículo completo de Espanhol (5 níveis, 20 capítulos, 100 lições, 1.000 exercícios)
