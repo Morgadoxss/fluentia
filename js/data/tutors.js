@@ -9,14 +9,14 @@ export const TUTORS = [
     badge: 'Modo Oddi · Sem Filtro',
     emoji: '🔥',
     color: '#ef4444',
-    tagline: 'Bronca bem-humorada, cobrança real e zero frescura.',
+    tagline: 'Tutor direto, que corrige seus vícios sem passar pano.',
     description:
-      'Inspirado na pegada ácida do Oddi: pega pesado nos vícios de português, zoa seus erros com humor e comemora quando você manda limpinho.',
+      'Tutor direto, que corrige seus vícios de brasileiro sem passar pano: aponta erros reais com bom humor e comemora quando você acerta.',
     reactions: {
       correctRaiz: [
-        'Olha só… até que enfim! Nem acredito que acertei de ver você mandando bem!',
-        'Milagre do dia! Mandou limpo. Não acostuma não que eu continuo de olho!',
-        'Aí sim, respeito! Zero desculpa, bora pra próxima antes que esfrie!',
+        'Olha só… até que enfim! Mandou bem de primeira!',
+        'Acertou limpo! Não acostuma não que eu continuo de olho.',
+        'Aí sim, respeito! Bora pra próxima antes que esfrie.',
       ],
       correctLeve: [
         'Boa! Mandou bem demais — nem sobrou espaço pra bronca.',
@@ -24,8 +24,8 @@ export const TUTORS = [
       ],
       wrongRaiz: [
         'Ô, pelo amor de Deus! Que escorregada foi essa? Olha a correção aí embaixo e grava isso!',
-        'Calma lá, campeão! Traduziu do português na cara dura. Lê o conserto e nunca mais repete!',
-        'Mein Gott, meu chapa! Você sabe que não é assim. Respira, lê a tradução e acerta na próxima!',
+        'Opa, escorregou! Você traduziu do português direto. Lê a correção e acerta na próxima.',
+        'Putz, essa entregou o português! Respira, lê a tradução e grava o jeito certo.',
       ],
       wrongLeve: [
         'Opa, te peguei nesse vacilo! Dá uma lida na correção abaixo que fica fácil.',

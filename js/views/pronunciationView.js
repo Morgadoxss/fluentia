@@ -4,11 +4,11 @@
  * (normal e devagar), mapa de calor palavra por palavra e avaliação 0-100%.
  */
 
-import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261221o';
-import { getLevelMeta } from '../data/curriculum.js?v=20261221o';
-import { getTutor, pickTutorReaction } from '../data/tutors.js';
-import { getState, recordPronunciationScore } from '../services/storage.js?v=20261221aa';
-import { aiPronunciationCoach, buildLocalPronunciationTips } from '../services/supabaseClient.js?v=20261221x';
+import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261221ad';
+import { getLevelMeta } from '../data/curriculum.js?v=20261221ad';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261221ad';
+import { getState, recordPronunciationScore } from '../services/storage.js?v=20261221ad';
+import { aiPronunciationCoach, buildLocalPronunciationTips } from '../services/supabaseClient.js?v=20261221ad';
 import {
   escapeHtml,
   scorePronunciation,
@@ -17,13 +17,15 @@ import {
   startListening,
   startVoiceRecorder,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221ab';
+} from '../services/speech.js?v=20261221ad';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261221ad';
 
 let activeLang = 'en';
 let activeCategory = 'all';
 let activeDrillId = '';
 let lastEval = null;
 let typedTest = '';
+let lastInputSource = 'typed'; // 'voice' | 'typed'
 let stopRec = null;
 let activeMediaRec = null;
 let recordedAudioUrl = null;
@@ -78,6 +80,7 @@ export function renderPronunciationView(root, { showToast }) {
     activeDrillId = '';
     lastEval = null;
     typedTest = '';
+    lastInputSource = 'typed';
     if (recordedAudioUrl) {
       try { URL.revokeObjectURL(recordedAudioUrl); } catch { /* ignore */ }
       recordedAudioUrl = null;
@@ -106,14 +109,14 @@ export function renderPronunciationView(root, { showToast }) {
     <section class="view-hero-banner" style="--hero-color:#3b82f6;">
       <div class="hero-main">
         <div class="hero-eyebrow">
-          <span class="hero-level-pill" style="--lvl-color:#3b82f6;">🗣️ Laboratório de Pronúncia</span>
+          <span class="hero-level-pill" style="--lvl-color:#3b82f6;">${iconSvg('mic', 14)} Laboratório de Pronúncia</span>
           <span class="trail-stat-chip">Sotaque: ${accentLabelFor(state.accent)}</span>
         </div>
-        <h1 class="hero-title" style="font-size:1.55rem;">Pronúncia (${lang === 'es' ? '🇪🇸 Espanhol' : '🇺🇸 Inglês'})</h1>
+        <h1 class="hero-title" style="font-size:1.55rem;">Pronúncia · ${langBadge(lang)} ${lang === 'es' ? 'Espanhol' : 'Inglês'}</h1>
         <p class="muted" style="font-size:0.88rem;max-width:600px;">${
           lang === 'es'
-            ? 'Domine RR vibrante, J/G forte, Ñ & LL, B/V/D suave e ritmo natural com modo Shadowing e análise palavra por palavra.'
-            : 'Domine TH, R americano, -ED, vogais curtas/longas e connected speech com modo Shadowing e análise palavra por palavra.'
+            ? 'Treine RR vibrante, J/G forte, Ñ e LL, B/V/D suaves e ritmo com análise palavra por palavra.'
+            : 'Treine TH, R americano, -ED, vogais curtas/longas e ritmo com análise palavra por palavra.'
         }</p>
       </div>
       <div class="hero-ring-col">
@@ -169,25 +172,25 @@ export function renderPronunciationView(root, { showToast }) {
           <div class="pron-phrase">${escapeHtml(drill.phrase)}</div>
           <div class="ipa-text">${escapeHtml(drill.ipa)}</div>
           <div class="audio-controls-row" style="justify-content:center;margin-top:6px;">
-            <button class="btn btn-blue btn-sm" id="pron-play-normal" type="button">🔊 Ouvir normal</button>
-            <button class="btn btn-secondary btn-sm" id="pron-play-slow" type="button">🐢 Devagar</button>
+            <button class="btn btn-blue btn-sm" id="pron-play-normal" type="button">${iconSvg('volume', 15)} Ouvir normal</button>
+            <button class="btn btn-secondary btn-sm" id="pron-play-slow" type="button">Devagar (0.75x)</button>
             <button class="btn btn-primary btn-sm" id="pron-shadow-btn" type="button">
-              ${shadowingPhase === 'listening' ? '🎧 Ouvindo nativo...' : shadowingPhase === 'recording' ? '🎙️ Repita agora...' : '🎧 Modo Shadowing'}
+              ${shadowingPhase === 'listening' ? `${iconSvg('headphones', 15)} Ouvindo...` : shadowingPhase === 'recording' ? `${iconSvg('mic', 15)} Repita agora...` : `${iconSvg('headphones', 15)} Shadowing`}
             </button>
             <button class="btn btn-oddi btn-sm" id="pron-record-btn" type="button">
-              ${stopRec ? '⏹️ Parar' : isSpeechRecognitionSupported() ? '🎙️ Gravar' : '🎙️ Indisponível'}
+              ${stopRec ? 'Parar' : isSpeechRecognitionSupported() ? `${iconSvg('mic', 15)} Gravar` : 'Mic indisponível'}
             </button>
             ${
               recordedAudioUrl && !stopRec
-                ? `<button class="btn btn-secondary btn-sm" id="pron-play-mine" type="button">▶️ Minha voz</button>
-                   <button class="btn btn-secondary btn-sm" id="pron-compare-ab" type="button">🔁 Comparar A/B</button>`
+                ? `<button class="btn btn-secondary btn-sm" id="pron-play-mine" type="button">${iconSvg('play', 14)} Minha voz</button>
+                   <button class="btn btn-secondary btn-sm" id="pron-compare-ab" type="button">${iconSvg('repeat', 14)} Comparar A/B</button>`
                 : ''
             }
           </div>
           ${
             shadowingPhase
               ? `<div class="shadow-status-banner ${shadowingPhase}">
-                  <span>${shadowingPhase === 'listening' ? '🎧 Ouça a pronúncia nativa com atenção — o microfone abre automaticamente ao terminar!' : '🎙️ Sua vez! Repita exatamente no mesmo ritmo e entonação...'}</span>
+                  <span>${shadowingPhase === 'listening' ? 'Ouça a frase modelo — o microfone abre automaticamente ao terminar.' : 'Sua vez: repita no mesmo ritmo.'}</span>
                 </div>`
               : ''
           }
@@ -207,7 +210,7 @@ export function renderPronunciationView(root, { showToast }) {
         </div>
 
         <div class="pron-tip-box">
-          <strong>🎯 Dica para brasileiros:</strong> ${escapeHtml(drill.brTip)}
+          <strong>Dica para brasileiros:</strong> ${escapeHtml(drill.brTip)}
         </div>
 
         <form id="pron-manual-form" style="display:flex;gap:10px;flex-wrap:wrap;">
@@ -216,32 +219,37 @@ export function renderPronunciationView(root, { showToast }) {
             class="text-input"
             style="flex:1;min-width:220px;"
             type="text"
-            placeholder="Sua fala captada (ou digite aqui para testar o avaliador sem microfone)..."
+            placeholder="Sem microfone? Digite para comparar o texto (treino de escrita, sem XP de pronúncia)..."
             value="${escapeHtml(typedTest)}"
           />
-          <button class="btn btn-primary" type="submit">Avaliar pronúncia</button>
+          <button class="btn btn-secondary" type="submit">Comparar texto</button>
         </form>
 
         ${
           lastEval
             ? `
             <div style="display:flex;flex-direction:column;gap:12px;">
+              ${
+                lastEval.source === 'typed'
+                  ? `<div class="info-banner" style="font-size:0.82rem;"><strong>Treino de escrita (texto digitado)</strong> — comparação de palavras sem nota ou XP de pronúncia. Use o botão <strong>Gravar</strong> para pontuar pronúncia falada.</div>`
+                  : ''
+              }
               <div class="phoneme-report-card">
                 <div class="phoneme-gauges">
                   ${renderMiniRing(
                     lastEval.overallScore,
                     lastEval.overallScore >= 80 ? '#10b981' : lastEval.overallScore >= 60 ? '#f59e0b' : '#f43f5e',
-                    'Precisão Fonética'
+                    lastEval.source === 'typed' ? 'Similaridade do texto' : 'Precisão da fala'
                   )}
-                  ${renderMiniRing(lastEval.fluencyScore, '#3b82f6', 'Ritmo & Fluência')}
+                  ${renderMiniRing(lastEval.fluencyScore, '#3b82f6', lastEval.source === 'typed' ? 'Completude' : 'Ritmo')}
                 </div>
                 <div class="phoneme-word-grid">
                   ${(lastEval.words || [])
                     .map(
                       (w) => `
                       <button class="phoneme-chip ${w.status}" data-speak-word="${escapeHtml(w.target.replace(/[¿¡.,!?]/g, ''))}" type="button" title="Ouvir palavra">
-                        <strong>${w.status === 'correct' ? '✅' : w.status === 'close' ? '⚠️' : '❌'} ${escapeHtml(w.target)}</strong>
-                        <small>${w.similarity}%${w.spoken && w.status !== 'correct' ? ` · ouvido: "${escapeHtml(w.spoken)}"` : ''}</small>
+                        <strong>${escapeHtml(w.target)}</strong>
+                        <small>${w.similarity}%${w.spoken && w.status !== 'correct' ? ` · ouvido: "${escapeHtml(w.spoken)}"` : !w.spoken ? ' · ausente' : ''}</small>
                       </button>`
                     )
                     .join('')}
@@ -249,30 +257,30 @@ export function renderPronunciationView(root, { showToast }) {
               </div>
 
               <div class="tutor-comment">
-                <strong>${tutor.emoji} ${escapeHtml(tutor.name)}:</strong> ${escapeHtml(lastEval.tutorComment)}
+                <strong>${escapeHtml(tutor.name)}:</strong> ${escapeHtml(lastEval.tutorComment)}
               </div>
 
               <div class="phonetic-coach-box">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-                  <strong>🧠 Coach Fonético em Tempo Real</strong>
-                  <button class="btn btn-secondary btn-sm" id="btn-pron-ai-coach" type="button">🤖 Dica detalhada da IA</button>
+                  <strong>Dicas de pronúncia</strong>
+                  <button class="btn btn-secondary btn-sm" id="btn-pron-ai-coach" type="button">Dica detalhada (IA)</button>
                 </div>
                 <ul class="coach-tips-list">
                   ${(aiCoachState?.tips || buildLocalPronunciationTips(drill.phrase, lastEval.words || [], lang))
                     .map((t) => `<li>${escapeHtml(t)}</li>`)
                     .join('')}
                 </ul>
-                ${aiCoachState?.summary ? `<p class="muted" style="font-size:0.82rem;margin-top:6px;"><em>${escapeHtml(aiCoachState.summary)} (${aiCoachState.engine === 'gemini' ? 'Gemini IA' : 'Coach Local'})</em></p>` : ''}
+                ${aiCoachState?.summary ? `<p class="muted" style="font-size:0.82rem;margin-top:6px;"><em>${escapeHtml(aiCoachState.summary)}</em></p>` : ''}
               </div>
 
               <div class="translation-reveal">
-                <span class="translation-reveal-label">🇧🇷 Tradução da frase</span>
+                <span class="translation-reveal-label">${langBadge('PT')} Tradução da frase</span>
                 <div class="translation-reveal-pt">${escapeHtml(drill.translationPt)}</div>
                 <p class="muted" style="font-size:0.84rem;">${escapeHtml(lastEval.tipPt)}</p>
               </div>
             </div>
           `
-            : `<p class="muted" style="text-align:center;font-size:0.84rem;">Grave sua voz ou clique em "Avaliar pronúncia" para ver o mapa de calor palavra por palavra e a tradução.</p>`
+            : `<p class="muted" style="text-align:center;font-size:0.84rem;">Grave sua voz para avaliar pronúncia ou digite acima para comparar o texto.</p>`
         }
       </section>
     </div>
@@ -336,11 +344,13 @@ export function renderPronunciationView(root, { showToast }) {
         const session = startListening({
           accent: getState().accent,
           onInterim: (txt) => {
+            lastInputSource = 'voice';
             typedTest = txt;
             const inp = root.querySelector('#pron-manual-input');
             if (inp) inp.value = txt;
           },
           onFinal: (txt) => {
+            lastInputSource = 'voice';
             typedTest = txt;
             const inp = root.querySelector('#pron-manual-input');
             if (inp) inp.value = txt;
@@ -363,7 +373,7 @@ export function renderPronunciationView(root, { showToast }) {
                 recordedAudioUrl = url;
               }
             }
-            if (typedTest.trim()) evaluate(typedTest);
+            if (typedTest.trim()) evaluate(typedTest, 'voice');
             else renderPronunciationView(root, { showToast });
           },
         });
@@ -384,28 +394,40 @@ export function renderPronunciationView(root, { showToast }) {
 
   const inputEl = root.querySelector('#pron-manual-input');
   inputEl?.addEventListener('input', (e) => {
+    lastInputSource = 'typed';
     typedTest = e.target.value;
   });
 
-  const evaluate = (spokenText) => {
+  const evaluate = (spokenText, source = 'typed') => {
     const clean = spokenText.trim();
     if (!clean) {
-      showToast('Fale ou digite a frase antes de avaliar.', 'warn');
+      showToast('Fale ou digite a frase antes de comparar.', 'warn');
       return;
     }
     typedTest = clean;
+    const isVoice = source === 'voice';
     const result = scorePronunciation(drill.phrase, clean);
     const st = getState();
-    const tutorComment =
-      result.overallScore >= 85
+    const tutorComment = isVoice
+      ? result.overallScore >= 85
         ? pickTutorReaction(st.activeTutor, 'pronunciationGood', st.oddiIntensity, result.overallScore)
         : result.overallScore >= 60
           ? pickTutorReaction(st.activeTutor, 'pronunciationMid', st.oddiIntensity, result.overallScore)
-          : pickTutorReaction(st.activeTutor, 'pronunciationBad', st.oddiIntensity, result.overallScore);
-    lastEval = { ...result, tutorComment };
+          : pickTutorReaction(st.activeTutor, 'pronunciationBad', st.oddiIntensity, result.overallScore)
+      : 'Texto comparado. Como foi digitado, não conta como pronúncia nem gera XP de pronúncia — use o microfone para avaliar sua fala.';
+    lastEval = { ...result, tutorComment, source };
     aiCoachState = null;
-    recordPronunciationScore(drill.id, result.overallScore);
-    showToast(`+${result.overallScore >= 80 ? 15 : 8} XP · Pronúncia ${result.overallScore}%`, 'ok');
+    if (isVoice) {
+      const gained = recordPronunciationScore(drill.id, result.overallScore);
+      showToast(
+        gained > 0
+          ? `+${gained} XP · Pronúncia ${result.overallScore}%`
+          : `Pronúncia avaliada: ${result.overallScore}% (XP já ganho ou limite diário atingido)`,
+        'ok'
+      );
+    } else {
+      showToast('Comparação de escrita concluída (sem XP de pronúncia).', 'default');
+    }
     renderPronunciationView(root, { showToast });
   };
 
@@ -436,7 +458,7 @@ export function renderPronunciationView(root, { showToast }) {
 
   root.querySelector('#pron-manual-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    evaluate(inputEl?.value || '');
+    evaluate(inputEl?.value || '', lastInputSource === 'voice' ? 'voice' : 'typed');
   });
 
   root.querySelector('#pron-record-btn')?.addEventListener('click', async () => {
@@ -463,10 +485,12 @@ export function renderPronunciationView(root, { showToast }) {
     const session = startListening({
       accent: getState().accent,
       onInterim: (txt) => {
+        lastInputSource = 'voice';
         typedTest = txt;
         if (inputEl) inputEl.value = txt;
       },
       onFinal: (txt) => {
+        lastInputSource = 'voice';
         typedTest = txt;
         if (inputEl) inputEl.value = txt;
       },

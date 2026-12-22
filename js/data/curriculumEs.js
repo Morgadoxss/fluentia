@@ -1,7 +1,7 @@
-import { EXTRA_LESSONS_ES } from './curriculumEsExtra.js?v=20261221o';
-import { EXPAND_ES_1 } from './curriculumExpandEs1.js?v=20261221o';
-import { EXPAND_ES_2 } from './curriculumExpandEs2.js?v=20261221o';
-import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261221o';
+import { EXTRA_LESSONS_ES } from './curriculumEsExtra.js?v=20261221ad';
+import { EXPAND_ES_1 } from './curriculumExpandEs1.js?v=20261221ad';
+import { EXPAND_ES_2 } from './curriculumExpandEs2.js?v=20261221ad';
+import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261221ad';
 
 /**
  * Currículo completo de Espanhol (5 níveis, 20 capítulos, 100 lições, 1.000 exercícios)
@@ -567,7 +567,7 @@ const BASE_LESSONS_ES = [
       {
         id: 'es-beg-4-e5',
         type: 'speaking',
-        promptPt: 'Peça como um nativo:',
+        promptPt: 'Peça com naturalidade:',
         targetPhrase: '¿Me pone un café con leche, por favor?',
         answerEn: '¿Me pone un café con leche, por favor?',
         ipa: '/me ˈpone uŋ kaˈfe kon ˈletʃe poɾ faˈβoɾ/',
@@ -2085,7 +2085,7 @@ const BASE_LESSONS_ES = [
       {
         id: 'es-nat-3-e5',
         type: 'speaking',
-        promptPt: 'Reaja como um nativo:',
+        promptPt: 'Reaja com naturalidade:',
         targetPhrase: 'Tranqui, no pasa nada, lo vemos mañana.',
         answerEn: 'Tranqui, no pasa nada, lo vemos mañana.',
         ipa: '/ˈtɾaŋki no ˈpasa ˈnaða lo ˈβemos maˈɲana/',

@@ -10,9 +10,10 @@ import {
   getAllVocabItems,
   classifyMistakeCategory,
   buildWeaknessDrillLesson,
-} from '../data/curriculum.js?v=20261221o';
-import { getState, reviewCard, resolveMistake, addVocabToDeck } from '../services/storage.js?v=20261221aa';
-import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261221ab';
+} from '../data/curriculum.js?v=20261221ad';
+import { getState, getOpenMistakes, reviewCard, resolveMistake, addVocabToDeck } from '../services/storage.js?v=20261221ad';
+import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261221ad';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261221ad';
 
 let activeSubtab = 'flashcards';
 let cardIndex = 0;
@@ -33,10 +34,10 @@ export function renderReviewView(root, { showToast }) {
   const state = getState();
   const lang = state.activeLanguage || 'en';
   const langLabel = lang === 'es' ? 'Espanhol' : 'Inglês';
-  const langFlag = lang === 'es' ? '🇪🇸' : '🇺🇸';
+  const langTag = langBadge(lang);
   const deck = (state.reviewDeck || []).filter((c) => (c.lang || 'en') === lang);
   const langMistakes = (state.mistakesLog || []).filter((m) => (m.lang || 'en') === lang);
-  const openMistakes = langMistakes.filter((m) => !m.resolved);
+  const openMistakes = getOpenMistakes(lang, state);
   const resolvedMistakes = langMistakes.filter((m) => m.resolved);
 
   const safeIdx = deck.length ? cardIndex % deck.length : 0;
@@ -46,19 +47,19 @@ export function renderReviewView(root, { showToast }) {
     <section class="view-hero-banner" style="--hero-color:#10b981;">
       <div class="hero-main">
         <div class="hero-eyebrow">
-          <span class="hero-level-pill" style="--lvl-color:#10b981;">🧠 Revisão &amp; Memória</span>
-          <span class="trail-stat-chip">📚 ${deck.length} no deck</span>
-          <span class="trail-stat-chip" style="color:${openMistakes.length ? '#fb7185' : '#34d399'};">🛠️ ${openMistakes.length} erro(s) abertos</span>
+          <span class="hero-level-pill" style="--lvl-color:#10b981;">${iconSvg('brain', 14)} Revisão &amp; Memória</span>
+          <span class="trail-stat-chip">${deck.length} no deck</span>
+          <span class="trail-stat-chip" style="color:${openMistakes.length ? '#fb7185' : '#34d399'};">${openMistakes.length} erro(s) abertos</span>
         </div>
-        <h1 class="hero-title" style="font-size:1.55rem;">Revisão Inteligente &amp; Dicionário (${langFlag} ${langLabel})</h1>
-        <p class="muted" style="font-size:0.88rem;max-width:620px;">Fixe vocabulário com repetição espaçada, ataque seus erros frequentes com treino cirúrgico e pesquise em todo o curso.</p>
+        <h1 class="hero-title" style="font-size:1.55rem;">Revisão &amp; Dicionário · ${langTag} ${langLabel}</h1>
+        <p class="muted" style="font-size:0.88rem;max-width:620px;">Fixe vocabulário com repetição espaçada, ataque seus erros reais e pesquise em todo o curso.</p>
       </div>
     </section>
 
     <div class="subtabs">
-      <button class="subtab-btn ${activeSubtab === 'flashcards' ? 'active' : ''}" data-subtab="flashcards" type="button">🃏 Flashcards (${deck.length})</button>
-      <button class="subtab-btn ${activeSubtab === 'mistakes' ? 'active' : ''}" data-subtab="mistakes" type="button">🛠️ Erros &amp; Diagnóstico (${openMistakes.length})</button>
-      <button class="subtab-btn ${activeSubtab === 'vocab' ? 'active' : ''}" data-subtab="vocab" type="button">📖 Dicionário Interativo</button>
+      <button class="subtab-btn ${activeSubtab === 'flashcards' ? 'active' : ''}" data-subtab="flashcards" type="button">Flashcards (${deck.length})</button>
+      <button class="subtab-btn ${activeSubtab === 'mistakes' ? 'active' : ''}" data-subtab="mistakes" type="button">Erros &amp; Diagnóstico (${openMistakes.length})</button>
+      <button class="subtab-btn ${activeSubtab === 'vocab' ? 'active' : ''}" data-subtab="vocab" type="button">Dicionário</button>
     </div>
 
     <div id="review-subtab-content"></div>
@@ -92,13 +93,13 @@ export function renderReviewView(root, { showToast }) {
           ${
             !flipped
               ? `
-                <span class="tag tag-blue">${langFlag} ${langLabel} — clique para revelar a tradução</span>
+                <span class="tag tag-blue">${langTag} ${langLabel} — clique para revelar a tradução</span>
                 <div class="flashcard-term">${escapeHtml(currentCard.term)}</div>
                 ${currentCard.example ? `<p class="muted" style="max-width:420px;">"${escapeHtml(currentCard.example)}"</p>` : ''}
-                <button class="btn btn-secondary btn-sm" id="fc-speak" type="button">🔊 Ouvir pronúncia</button>
+                <button class="btn btn-secondary btn-sm" id="fc-speak" type="button">${iconSvg('volume', 14)} Ouvir pronúncia</button>
               `
               : `
-                <span class="tag tag-green">🇧🇷 Tradução &amp; Fixação</span>
+                <span class="tag tag-green">${langBadge('PT')} Tradução</span>
                 <div class="flashcard-term" style="font-size:1.5rem;">${escapeHtml(currentCard.pt)}</div>
                 <div style="font-weight:700;">${lang.toUpperCase()}: ${escapeHtml(currentCard.term)}</div>
                 ${currentCard.example ? `<p class="muted" style="max-width:420px;">Exemplo: "${escapeHtml(currentCard.example)}"</p>` : ''}
@@ -110,11 +111,11 @@ export function renderReviewView(root, { showToast }) {
       <div class="flashcard-actions">
         ${
           !flipped
-            ? `<button class="btn btn-primary" id="fc-flip-btn" type="button">👀 Mostrar tradução</button>`
+            ? `<button class="btn btn-primary" id="fc-flip-btn" type="button">Mostrar tradução</button>`
             : `
-              <button class="btn btn-oddi" data-rate="again" type="button">😓 Difícil (+3 XP)</button>
-              <button class="btn btn-blue" data-rate="good" type="button">👍 Bom (+6 XP)</button>
-              <button class="btn btn-primary" data-rate="easy" type="button">🚀 Fácil (+6 XP)</button>
+              <button class="btn btn-oddi" data-rate="again" type="button">Difícil (0 XP)</button>
+              <button class="btn btn-blue" data-rate="good" type="button">Bom</button>
+              <button class="btn btn-primary" data-rate="easy" type="button">Fácil</button>
             `
         }
       </div>
@@ -132,10 +133,10 @@ export function renderReviewView(root, { showToast }) {
     container.querySelector('#fc-flip-btn')?.addEventListener('click', toggleFlip);
     container.querySelectorAll('[data-rate]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        reviewCard(currentCard.id, btn.dataset.rate);
-        cardIndex = (safeIdx + 1) % Math.max(1, getState().reviewDeck.length);
+        const gained = reviewCard(currentCard.id, btn.dataset.rate);
+        cardIndex = (safeIdx + 1) % Math.max(1, deck.length);
         flipped = false;
-        showToast('Revisão registrada!', 'ok');
+        showToast(gained > 0 ? `+${gained} XP · Revisão registrada!` : 'Revisão registrada!', 'ok');
         renderReviewView(root, { showToast });
       });
     });
@@ -153,10 +154,10 @@ export function renderReviewView(root, { showToast }) {
         toggleFlip();
       } else if (flipped && ['1', '2', '3'].includes(e.key)) {
         const rateMap = { '1': 'again', '2': 'good', '3': 'easy' };
-        reviewCard(currentCard.id, rateMap[e.key]);
-        cardIndex = (safeIdx + 1) % Math.max(1, getState().reviewDeck.length);
+        const gained = reviewCard(currentCard.id, rateMap[e.key]);
+        cardIndex = (safeIdx + 1) % Math.max(1, deck.length);
         flipped = false;
-        showToast('Revisão registrada!', 'ok');
+        showToast(gained > 0 ? `+${gained} XP · Revisão registrada!` : 'Revisão registrada!', 'ok');
         renderReviewView(root, { showToast });
       }
     };
@@ -233,7 +234,7 @@ export function renderReviewView(root, { showToast }) {
                   <span class="corr-fix">${escapeHtml(m.fix)}</span>
                 </div>
                 <p class="muted" style="font-size:0.86rem;">${escapeHtml(m.explanationPt)}</p>
-                ${m.translationPt ? `<p style="font-size:0.84rem;color:var(--accent-blue);"><strong>🇧🇷 Tradução:</strong> ${escapeHtml(m.translationPt)}</p>` : ''}
+                ${m.translationPt ? `<p style="font-size:0.84rem;color:var(--accent-blue);"><strong>${langBadge('PT')} Tradução:</strong> ${escapeHtml(m.translationPt)}</p>` : ''}
                 ${
                   !m.resolved
                     ? isPracticing
@@ -272,8 +273,8 @@ export function renderReviewView(root, { showToast }) {
     });
     container.querySelectorAll('[data-mark-ok]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        resolveMistake(btn.dataset.markOk);
-        showToast('+10 XP · Erro superado!', 'ok');
+        const gained = resolveMistake(btn.dataset.markOk);
+        showToast(gained > 0 ? `+${gained} XP · Erro superado!` : 'Erro já resolvido.', 'ok');
         renderReviewView(root, { showToast });
       });
     });
@@ -336,7 +337,7 @@ export function renderReviewView(root, { showToast }) {
                 ${inDeck ? '<span class="tag tag-green">No deck</span>' : ''}
               </div>
               <strong style="font-size:1.05rem;">${escapeHtml(v.term)}</strong>
-              <span style="color:var(--primary-dark);font-weight:600;font-size:0.9rem;">🇧🇷 ${escapeHtml(v.pt)}</span>
+              <span style="color:var(--primary-dark);font-weight:600;font-size:0.9rem;">${langBadge('PT')} ${escapeHtml(v.pt)}</span>
               ${v.example ? `<span class="muted" style="font-size:0.8rem;">"${escapeHtml(v.example)}"</span>` : ''}
               <div style="display:flex;gap:6px;margin-top:auto;flex-wrap:wrap;">
                 <button class="btn btn-secondary btn-sm" data-say-vocab="${escapeHtml(v.example || v.term)}" type="button">🔊 Ouvir</button>

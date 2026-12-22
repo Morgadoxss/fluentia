@@ -4,8 +4,8 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261221o';
-import { TUTORS, getTutor } from './data/tutors.js';
+import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261221ad';
+import { TUTORS, getTutor } from './data/tutors.js?v=20261221ad';
 import {
   getState,
   subscribe,
@@ -15,7 +15,9 @@ import {
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js?v=20261221aa';
+  getOpenMistakesCount,
+  setBuddyPartner,
+} from './services/storage.js?v=20261221ad';
 import {
   authGetCurrentUser,
   authLogin,
@@ -25,7 +27,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221x';
+} from './services/supabaseClient.js?v=20261221ad';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -36,17 +38,17 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221ab';
-import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261221w';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221ab';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221ab';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221ab';
-import { renderReviewView } from './views/reviewView.js?v=20261221ab';
-import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221ab';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221ab';
-import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221ab';
-import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221x';
-import { setBuddyPartner } from './services/storage.js?v=20261221aa';
+} from './services/speech.js?v=20261221ad';
+import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261221ad';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221ad';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221ad';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221ad';
+import { renderReviewView } from './views/reviewView.js?v=20261221ad';
+import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221ad';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221ad';
+import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221ad';
+import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221ad';
+import { iconSvg } from './utils/icons.js?v=20261221ad';
 
 let activeTab = 'trail';
 let currentUser = null;
@@ -105,17 +107,18 @@ function syncHud() {
     btn.classList.toggle('active', btn.dataset.switchLang === lang);
   });
 
-  // Nível
+  // Nível (sem emoji para nunca cortar "(A1–A2)")
   const select = document.getElementById('top-level-select');
   const levels = getLevels(lang);
   select.innerHTML = levels
-    .map((l) => `<option value="${l.id}">${l.icon} ${l.name} (${l.cefr})</option>`)
+    .map((l) => `<option value="${l.id}">${escapeHtml(l.name)} (${escapeHtml(l.cefr)})</option>`)
     .join('');
   select.value = state.activeLevel;
 
   // Tutor ativo
   const tutor = getTutor(state.activeTutor);
-  document.getElementById('top-tutor-emoji').textContent = tutor.emoji;
+  const topTutorIcon = document.getElementById('top-tutor-icon');
+  if (topTutorIcon) topTutorIcon.innerHTML = iconSvg(tutor.id === 'oddi' ? 'flame' : 'user', 14);
   document.getElementById('top-tutor-label').textContent =
     tutor.id === 'oddi' ? `Oddi · ${state.oddiIntensity === 'leve' ? 'Leve' : 'Sem Filtro'}` : tutor.name;
   document.getElementById('top-tutor-pill').classList.toggle('oddi-active', tutor.id === 'oddi');
@@ -139,14 +142,14 @@ function syncHud() {
   document.getElementById('hud-daily-fill').style.width = `${dailyPct}%`;
   document.getElementById('hud-daily-text').textContent = `${state.dailyXp}/${state.dailyGoal}`;
 
-  // Sotaque (dinâmico por idioma)
+  // Sotaque (códigos limpos sem emoji de bandeira que quebra no Windows)
   const accentBtn = document.getElementById('btn-accent-toggle');
   if (accentBtn) {
     if (lang === 'es') {
-      accentBtn.textContent = state.accent === 'es-MX' ? '🇲🇽 MX' : '🇪🇸 ES';
+      accentBtn.textContent = state.accent === 'es-MX' ? 'MX' : 'ES';
       accentBtn.title = 'Alternar sotaque Espanha (ES) / América Latina (MX)';
     } else {
-      accentBtn.textContent = state.accent === 'en-GB' ? '🇬🇧 UK' : '🇺🇸 US';
+      accentBtn.textContent = state.accent === 'en-GB' ? 'UK' : 'US';
       accentBtn.title = 'Alternar sotaque Americano (US) / Britânico (UK)';
     }
   }
@@ -154,7 +157,7 @@ function syncHud() {
   // Status IA & Voz
   const hasGemini = Boolean(state.geminiConfig?.apiKey);
   document.getElementById('ai-status-dot').classList.toggle('online', hasGemini);
-  document.getElementById('ai-status-label').textContent = hasGemini ? 'IA & Voz ✨' : 'IA & Voz';
+  document.getElementById('ai-status-label').textContent = hasGemini ? 'IA ativa' : 'IA & Voz';
 
   // Sincronizar motor de voz
   configureSpeechEngine({
@@ -166,24 +169,26 @@ function syncHud() {
     browserVoiceName: state.browserVoiceName || '',
   });
 
-  // Usuário logado
+  // Usuário logado / visitante
   const uName = currentUser?.name || state.userName || 'Estudante';
   const avatarEl = document.getElementById('hud-user-avatar');
   const nameEl = document.getElementById('hud-user-name');
+  const guestSignupBtn = document.getElementById('btn-guest-signup');
+  const logoutBtn = document.getElementById('btn-logout');
   if (avatarEl) avatarEl.textContent = uName.charAt(0).toUpperCase();
   if (nameEl) nameEl.textContent = uName.split(' ')[0];
+  if (guestSignupBtn) guestSignupBtn.hidden = !currentUser?.isGuest;
+  if (logoutBtn) logoutBtn.hidden = Boolean(currentUser?.isGuest);
 
-  // Tema
-  const themeIcon = activeTheme === 'dark' ? '☀️' : '🌙';
+  // Tema (ícones SVG limpos)
+  const themeMarkup = iconSvg(activeTheme === 'dark' ? 'sun' : 'moon', 15);
   const themeBtn = document.getElementById('btn-theme-toggle');
   const authThemeBtn = document.getElementById('btn-auth-theme-toggle');
-  if (themeBtn) themeBtn.textContent = themeIcon;
-  if (authThemeBtn) authThemeBtn.textContent = themeIcon;
+  if (themeBtn) themeBtn.innerHTML = themeMarkup;
+  if (authThemeBtn) authThemeBtn.innerHTML = themeMarkup;
 
-  // Badge de erros abertos do idioma ativo
-  const openMistakes = state.mistakesLog.filter(
-    (m) => !m.resolved && (m.lang || 'en') === lang
-  ).length;
+  // Badge de erros abertos (mesma fonte única de verdade da Revisão e Trilha)
+  const openMistakes = getOpenMistakesCount(lang, state);
   const badge = document.getElementById('nav-mistakes-badge');
   badge.hidden = openMistakes === 0;
   badge.textContent = String(openMistakes);
@@ -553,34 +558,31 @@ function wireGlobalEvents() {
     if (vfb) {
       vfb.hidden = false;
       vfb.className = 'form-feedback';
-      vfb.textContent = engineChoice === 'gemini' && typedKey ? '⏳ Testando voz Gemini...' : '🔊 Tocando agora...';
+      vfb.textContent = engineChoice === 'gemini' && typedKey ? 'Testando voz por IA...' : 'Tocando agora...';
     }
 
     speakText(samplePhrase, {
       accent,
       rate: 0.98,
       waitForNeural: true,
-      onStatus: ({ engine, model, voice, error }) => {
+      onStatus: ({ engine, voice, error }) => {
         if (!vfb) return;
         vfb.hidden = false;
         if (engine === 'studio' && error) {
           vfb.className = 'form-feedback ok';
-          vfb.textContent = `⚡ ${error} — tocando Voz Neural de Estúdio (0ms · ${voice})!`;
+          vfb.textContent = `${error} — tocando áudio do curso (${voice}).`;
         } else if (engine === 'studio') {
           vfb.className = 'form-feedback ok';
-          vfb.textContent = `✅ Voz de Estúdio Instantânea tocando (0ms · ${voice})!`;
-        } else if (engine === 'kokoro') {
-          vfb.className = 'form-feedback ok';
-          vfb.textContent = `✅ Kokoro-82M (${voice}) tocando!`;
+          vfb.textContent = `Áudio do curso tocando (${voice}).`;
         } else if (engine === 'gemini') {
           vfb.className = 'form-feedback ok';
-          vfb.textContent = `✅ Gemini Neural (${model} · ${voice}) tocando!`;
+          vfb.textContent = `Voz por IA tocando (${voice}).`;
         } else if (error) {
           vfb.className = 'form-feedback err';
-          vfb.textContent = `⚠️ Voz neural falhou (${error}) — usando navegador (${voice}).`;
+          vfb.textContent = `Voz por IA indisponível — usando navegador (${voice}).`;
         } else {
           vfb.className = 'form-feedback ok';
-          vfb.textContent = `✅ Tocando voz do navegador: ${voice}`;
+          vfb.textContent = `Tocando voz do navegador: ${voice}`;
         }
       },
     });
@@ -602,11 +604,11 @@ function wireGlobalEvents() {
       if (!data.ok) throw new Error(data.error || 'Chave inválida.');
       fb.className = 'form-feedback ok';
       fb.textContent = data.note
-        ? `✅ ${data.note}`
-        : `✅ Chave válida! Modelo ${data.model} respondeu corretamente.`;
+        ? data.note
+        : 'Chave válida e conectada.';
     } catch (err) {
       fb.className = 'form-feedback err';
-      fb.textContent = `❌ ${err.message || 'Falha ao testar a chave.'}`;
+      fb.textContent = err.message || 'Falha ao testar a chave.';
     }
   });
 
@@ -677,12 +679,12 @@ function openOnboardingModal() {
           <p class="muted">Você pode alternar entre Inglês e Espanhol a qualquer momento na barra superior.</p>
           <div class="onboard-grid">
             <button class="onboard-choice ${pickedLang === 'en' ? 'active' : ''}" data-ob-lang="en" type="button">
-              <span class="ob-emoji">🇺🇸</span>
+              <span class="cs-code">EN</span>
               <strong>Inglês</strong>
               <span class="muted">${getTotalCourseStats('en').lessonsCount} lições · ${getTotalCourseStats('en').exercisesCount} exercícios</span>
             </button>
             <button class="onboard-choice ${pickedLang === 'es' ? 'active' : ''}" data-ob-lang="es" type="button">
-              <span class="ob-emoji">🇪🇸</span>
+              <span class="cs-code">ES</span>
               <strong>Espanhol</strong>
               <span class="muted">${getTotalCourseStats('es').lessonsCount} lições · ${getTotalCourseStats('es').exercisesCount} exercícios</span>
             </button>
@@ -822,11 +824,14 @@ function switchAuthTab(tab) {
   if (otpFb) otpFb.hidden = true;
 }
 
-async function enterAuthenticatedSession(user) {
+async function enterAuthenticatedSession(user, { migrateGuest = false } = {}) {
   currentUser = user;
   const serverState = await loadCloudProgress(user?.id);
-  initUserSession(user, serverState);
+  const { migrated } = initUserSession(user, serverState, { migrateGuest }) || {};
   showAppShell();
+  if (migrated) {
+    showToast('Seu progresso do teste foi salvo na sua nova conta!', 'ok');
+  }
 }
 
 function wireAuthEvents() {
@@ -834,12 +839,29 @@ function wireAuthEvents() {
     btn.addEventListener('click', () => switchAuthTab(btn.dataset.authTab));
   });
 
+  document.getElementById('btn-hero-start')?.addEventListener('click', () => {
+    switchAuthTab('register');
+    const card = document.getElementById('auth-card');
+    card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => document.getElementById('reg-name')?.focus(), 180);
+  });
+
+  document.getElementById('btn-switch-login')?.addEventListener('click', () => {
+    switchAuthTab('login');
+  });
+
+  document.getElementById('btn-guest-signup')?.addEventListener('click', () => {
+    stopLiveVoiceSession();
+    showAuthScreen('register');
+    setTimeout(() => document.getElementById('reg-name')?.focus(), 120);
+  });
+
   document.querySelectorAll('[data-toggle-pass]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const input = document.getElementById(btn.dataset.togglePass);
       if (!input) return;
       input.type = input.type === 'password' ? 'text' : 'password';
-      btn.textContent = input.type === 'password' ? '👁️' : '🙈';
+      btn.textContent = input.type === 'password' ? 'Ver' : 'Ocultar';
     });
   });
 
@@ -889,11 +911,11 @@ function wireAuthEvents() {
       if (data.needsEmailConfirm) {
         fb.hidden = false;
         fb.className = 'form-feedback ok';
-        fb.textContent = 'Conta criada! Confira seu e-mail para confirmar o cadastro e depois faça login.';
+        fb.textContent = 'Conta criada! Confirme seu e-mail e entre neste navegador — seu progresso do teste local será migrado automaticamente.';
         return;
       }
       fb.className = 'form-feedback err';
-      await enterAuthenticatedSession(data.user);
+      await enterAuthenticatedSession(data.user, { migrateGuest: true });
       showToast(`Conta criada! Bora evoluir, ${data.user.name.split(' ')[0]}!`, 'ok');
     } catch (err) {
       fb.hidden = false;
@@ -901,7 +923,7 @@ function wireAuthEvents() {
       fb.textContent = err.message || 'Erro ao conectar.';
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Criar conta e começar →';
+      btn.textContent = 'Criar conta e salvar meu progresso';
     }
   });
 
@@ -1018,7 +1040,7 @@ function wireAuthEvents() {
     currentUser = null;
     clearSessionState();
     document.getElementById('login-password').value = '';
-    showAuthScreen('login');
+    showAuthScreen('register');
     showToast('Você saiu da sua conta.');
   });
 }
@@ -1067,7 +1089,7 @@ async function bootstrap() {
   } catch {
     // continua para tela de login
   }
-  showAuthScreen('login');
+  showAuthScreen('register');
 }
 
 bootstrap();

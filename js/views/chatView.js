@@ -3,9 +3,9 @@
  * sugestão nativa, microfone e tradução sob demanda).
  */
 
-import { getScenarios } from '../data/scenarios.js?v=20261221o';
-import { TUTORS, getTutor } from '../data/tutors.js';
-import { getLevelMeta } from '../data/curriculum.js?v=20261221o';
+import { getScenarios } from '../data/scenarios.js?v=20261221ad';
+import { TUTORS, getTutor } from '../data/tutors.js?v=20261221ad';
+import { getLevelMeta } from '../data/curriculum.js?v=20261221ad';
 import {
   getState,
   updateSettings,
@@ -16,24 +16,23 @@ import {
   logMistake,
   saveCustomScenario,
   deleteCustomScenario,
-  recordDailyActivity,
-} from '../services/storage.js?v=20261221aa';
+} from '../services/storage.js?v=20261221ad';
 import {
   escapeHtml,
   speakText,
   stopSpeaking,
   startListening,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221ab';
-import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261221x';
+} from '../services/speech.js?v=20261221ad';
+import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261221ad';
 import {
   GeminiLiveSession,
-  GEMINI_LIVE_MODEL,
   GEMINI_LIVE_VOICES,
   buildLiveCoachInstruction,
-} from '../services/geminiLiveClient.js?v=20261221w';
+} from '../services/geminiLiveClient.js?v=20261221ad';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261221ad';
 
-let chatMode = 'live'; // 'live' (Gemini 4 Live, 1 clique) | 'text' (Chat texto grátis sem chave)
+let chatMode = 'live'; // 'live' (voz ao vivo, 1 clique) | 'text' (Chat texto)
 let activeScenarioId = ''; // '' -> resolve automaticamente para Conversa Direta Livre ('free' / 'es-free')
 let openTranslations = new Set();
 let isSending = false;
@@ -64,7 +63,7 @@ function saveSpeechPace(nextPace) {
   }
 }
 
-// Estado do estúdio Gemini 4 Live (voz simultânea bidirecional)
+// Estado do estúdio de voz ao vivo (bidirecional)
 let liveSession = null;
 let liveState = 'idle'; // 'idle' | 'connecting' | 'listening' | 'speaking' | 'muted' | 'error'
 let liveFocusMode = 'balanced'; // 'balanced' | 'strict' | 'fluent'
@@ -107,10 +106,9 @@ export function stopLiveVoiceSession({ quiet = false } = {}) {
   if (shouldReward) {
     liveAwardedXp = true;
     try {
-      recordDailyActivity('chatTurns', hadTurns);
-      const gained = addXp(15, { speaking: 2, listening: 1 });
+      const gained = addXp(10, { speaking: 2, listening: 1 });
       if (!quiet && liveActiveToast) {
-        liveActiveToast(`+${gained} XP pela conversa ao vivo (${hadTurns} falas)!`, 'ok');
+        liveActiveToast(`+${gained} XP pela prática de voz (${hadTurns} falas).`, 'ok');
       }
     } catch {
       // ignore
@@ -129,17 +127,17 @@ function formatCallDuration(startedAt) {
 function liveStatusCopy(state) {
   switch (state) {
     case 'connecting':
-      return { title: 'Conectando ao Gemini 4 Live...', hint: 'Liberando microfone e canal de voz em tempo real.' };
+      return { title: 'Conectando chamada de voz...', hint: 'Liberando microfone e áudio em tempo real.' };
     case 'listening':
       return { title: 'Ouvindo você', hint: 'Fale naturalmente — você pode interromper o tutor quando quiser.' };
     case 'speaking':
-      return { title: 'Tutor falando', hint: 'Fale a qualquer momento para interromper (barge-in simultâneo).' };
+      return { title: 'Tutor falando', hint: 'Fale a qualquer momento para interromper.' };
     case 'muted':
       return { title: 'Microfone silenciado', hint: 'Reative o microfone para continuar a conversa.' };
     case 'error':
-      return { title: 'Ligação interrompida', hint: liveErrorMsg || 'Verifique sua chave Gemini e conexão.' };
+      return { title: 'Ligação interrompida', hint: liveErrorMsg || 'Verifique sua chave e conexão.' };
     default:
-      return { title: 'Pronto para conversar ao vivo', hint: 'Voz bidirecional simultânea com correção real e sem erros inventados.' };
+      return { title: 'Pronto para conversar ao vivo', hint: 'Conversa por voz em tempo real com correção na hora.' };
   }
 }
 
@@ -549,15 +547,15 @@ export function renderChatView(root, { showToast }) {
   const modeSwitchHtml = `
     <div class="chat-top-bar">
       <div>
-        <h1>Conversa Ao Vivo com a IA (${lang === 'es' ? '🇪🇸 Espanhol' : '🇺🇸 Inglês'})</h1>
-        <p class="muted">Clique e fale em tempo real — fale em português quando quiser ou diga <strong>"não entendi"</strong> que o tutor explica na hora.</p>
+        <h1 class="chat-page-title">Conversa com IA · ${langBadge(lang)} ${lang === 'es' ? 'Espanhol' : 'Inglês'}</h1>
+        <p class="muted">Converse em ${langName} ou pergunte em português quando travar — diga <strong>"não entendi"</strong> para receber explicação na hora.</p>
       </div>
       <div class="chat-mode-switch" role="tablist" aria-label="Modo de conversação">
         <button class="chat-mode-btn ${chatMode === 'live' ? 'active' : ''}" data-chat-mode="live" role="tab" aria-selected="${chatMode === 'live'}" type="button">
-          🎙️ Ao Vivo
+          ${iconSvg('mic', 15)} Voz ao Vivo
         </button>
         <button class="chat-mode-btn ${chatMode === 'text' ? 'active' : ''}" data-chat-mode="text" role="tab" aria-selected="${chatMode === 'text'}" type="button">
-          💬 Chat Texto (Grátis)
+          ${iconSvg('message', 15)} Chat Texto
         </button>
       </div>
     </div>
@@ -580,9 +578,9 @@ export function renderChatView(root, { showToast }) {
       <div class="live-studio-grid ${hasSidePanel ? '' : 'is-focused'}" id="live-studio-grid">
         <section class="live-stage-card" aria-label="Estúdio de voz ao vivo">
           <div class="live-stage-badges">
-            <span class="tag tag-green">⚡ ${escapeHtml(GEMINI_LIVE_MODEL)} · Simultâneo</span>
-            <span class="tag tag-blue">✅ Correção real · zero erros inventados</span>
-            <button class="pill-btn" id="live-toggle-config" type="button" ${isActive ? 'hidden' : ''}>${showLiveConfig ? '✕ Fechar Ajustes' : '⚙️ Ajustes'}</button>
+            <span class="tag tag-green">Conversa por voz em tempo real</span>
+            <span class="tag tag-blue">Correção na hora</span>
+            <button class="pill-btn" id="live-toggle-config" type="button" ${isActive ? 'hidden' : ''}>${showLiveConfig ? 'Fechar ajustes' : `${iconSvg('sliders', 14)} Ajustes`}</button>
             <span class="live-timer-pill" id="live-timer" ${isActive ? '' : 'hidden'}>${formatCallDuration(liveStartedAt)}</span>
           </div>
 
@@ -624,12 +622,12 @@ export function renderChatView(root, { showToast }) {
               ? `
                 <form class="live-inline-key-card" id="live-inline-key-form">
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                    <strong>🔑 Chave Google Gemini necessária para voz ao vivo</strong>
-                    <span class="tag tag-green">Salva só no seu navegador</span>
+                    <strong>Chave do Google AI Studio para voz ao vivo</strong>
+                    <span class="tag tag-green">Local no navegador</span>
                   </div>
-                  <p class="muted" style="font-size:0.82rem;">A chamada em tempo real conecta direto do seu navegador ao <strong>${escapeHtml(GEMINI_LIVE_MODEL)}</strong>. Sua chave nunca é enviada ao GitHub nem ao Supabase.</p>
+                  <p class="muted" style="font-size:0.82rem;">Sua chave do Google AI Studio fica salva apenas neste navegador e é enviada diretamente para a API do Google.</p>
                   <div class="live-inline-key-row">
-                    <input id="live-inline-key" class="text-input" type="password" placeholder="Cole sua chave Gemini (AIza...)" autocomplete="off" required />
+                    <input id="live-inline-key" class="text-input" type="password" placeholder="Cole sua chave do Google AI Studio" autocomplete="off" required />
                     <button class="btn btn-primary btn-sm" type="submit">Salvar e conectar →</button>
                   </div>
                   <label style="display:flex;align-items:center;gap:8px;font-size:0.8rem;color:var(--text-muted);cursor:pointer;">
@@ -638,7 +636,7 @@ export function renderChatView(root, { showToast }) {
                   </label>
                 </form>
               `
-              : `<div class="live-ready-note">Tutor ativo: <strong>${tutor.emoji} ${escapeHtml(tutor.name)}</strong> · Nível <strong>${escapeHtml(levelMeta.name)} (${escapeHtml(levelMeta.cefr)})</strong> · Voz <strong>${escapeHtml(pickedVoice)}</strong></div>`
+              : `<div class="live-ready-note">Tutor: <strong>${escapeHtml(tutor.name)}</strong> · Nível: <strong>${escapeHtml(levelMeta.name)} (${escapeHtml(levelMeta.cefr)})</strong> · Voz: <strong>${escapeHtml(pickedVoice)}</strong></div>`
           }
         </section>
 
@@ -669,7 +667,7 @@ export function renderChatView(root, { showToast }) {
               </label>
 
               <label class="live-field">
-                <span>Voz Gemini 4 Live</span>
+                <span>Voz da conversa ao vivo</span>
                 <select id="live-voice-select" class="text-input" data-live-lock ${isActive ? 'disabled' : ''}>
                   ${GEMINI_LIVE_VOICES.map(
                     (v) =>
@@ -865,7 +863,7 @@ export function renderChatView(root, { showToast }) {
   const openingTurn = getOpeningTurn(scenario, lang);
   const messages = savedMessages.length ? savedMessages : [openingTurn];
   const isFreeMode = scenario.id === 'free' || scenario.id === 'es-free';
-  const targetFlag = lang === 'es' ? (state.accent === 'es-MX' ? '🇲🇽 ES' : '🇪🇸 ES') : (state.accent === 'en-GB' ? '🇬🇧 UK' : '🇺🇸 EN');
+  const targetFlag = lang === 'es' ? (state.accent === 'es-MX' ? 'MX' : 'ES') : (state.accent === 'en-GB' ? 'UK' : 'EN');
   const rawSuggestions = lastSuggestions || (isFreeMode
     ? ['Oi, tudo bem? Hoje trabalhei muito', 'Como fala "quanto custa"?', lang === 'es' ? 'Quiero practicar español hoy' : 'I want to practice English today']
     : scenario.starterSuggestions);
@@ -879,9 +877,9 @@ export function renderChatView(root, { showToast }) {
         <div class="chat-head">
           <div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <strong>${isFreeMode ? '💬 Conversa Direta' : `${scenario.icon} ${escapeHtml(scenario.title)}`}</strong>
-              <span class="tag tag-green">Sem chave · 100% grátis</span>
-              <span class="tag tag-blue">${tutor.emoji} ${escapeHtml(tutor.name)}</span>
+              <strong>${isFreeMode ? 'Conversa Direta' : escapeHtml(scenario.title)}</strong>
+              <span class="tag ${hasKey ? 'tag-green' : 'tag-warn'}">${hasKey ? 'IA ativa' : 'Adicione sua chave em IA & Voz para correção'}</span>
+              <span class="tag tag-blue">${escapeHtml(tutor.name)} · ${escapeHtml(levelMeta.name)} (${escapeHtml(levelMeta.cefr)})</span>
             </div>
             <span class="muted" style="font-size:0.78rem;">Fale em português ou ${langName}. Não entendeu? Diga <strong>"não entendi"</strong> que eu explico em português na hora.</span>
           </div>
@@ -953,7 +951,7 @@ export function renderChatView(root, { showToast }) {
 
         ${
           callMode
-            ? `<div class="call-mode-banner"><span class="rec-dot"></span><span><strong>Conversa por voz ativa (${micLangMode === 'pt' ? '🇧🇷 ouvindo português' : `ouvindo ${targetFlag}`}):</strong> ${activeRecorder ? 'pode falar agora...' : isSending ? 'respondendo...' : 'ouça e fale em seguida!'}</span></div>`
+            ? `<div class="call-mode-banner"><span class="rec-dot"></span><span><strong>Conversa por voz ativa (${micLangMode === 'pt' ? 'ouvindo PT' : `ouvindo ${targetFlag}`}):</strong> ${activeRecorder ? 'pode falar agora...' : isSending ? 'respondendo...' : 'ouça e fale em seguida!'}</span></div>`
             : ''
         }
 
@@ -979,7 +977,7 @@ export function renderChatView(root, { showToast }) {
                     <div class="msg-actions">
                       <button class="btn-ghost-sm" data-say="${escapeHtml(m.text)}" data-rate="1" type="button">🔊 Normal</button>
                       <button class="btn-ghost-sm" data-say="${escapeHtml(m.text)}" data-rate="0.72" type="button">🐢 Devagar</button>
-                      ${m.translationPt ? `<button class="btn-ghost-sm" data-toggle-tr="${m.id}" type="button">🇧🇷 ${showTr ? 'Ocultar tradução' : 'Ver tradução'}</button>` : ''}
+                      ${m.translationPt ? `<button class="btn-ghost-sm" data-toggle-tr="${m.id}" type="button">${langBadge('PT')} ${showTr ? 'Ocultar tradução' : 'Ver tradução'}</button>` : ''}
                     </div>
                     ${showTr && m.translationPt ? `<div class="msg-translation">${escapeHtml(m.translationPt)}</div>` : ''}
                   </div>
@@ -1015,7 +1013,7 @@ export function renderChatView(root, { showToast }) {
             id="chat-mic-lang"
             type="button"
             title="Idioma do microfone (troque entre português e ${langName})"
-          >${micLangMode === 'pt' ? '🇧🇷 PT' : targetFlag}</button>
+          >${micLangMode === 'pt' ? 'PT' : targetFlag}</button>
           <button
             class="mic-btn ${activeRecorder ? 'recording' : ''}"
             id="chat-mic"
@@ -1260,16 +1258,29 @@ export function renderChatView(root, { showToast }) {
 function renderCorrectionCard(corr, tutorId) {
   const tutor = getTutor(tutorId);
   const hasErr = Boolean(corr.hasErrors && corr.issues?.length);
+  const isAiVerified = corr.engine === 'gemini';
+  const showScore = isAiVerified && Number.isFinite(corr.score);
+  const showNatural =
+    isAiVerified &&
+    corr.naturalVersion &&
+    corr.naturalVersion.trim().toLowerCase() !== String(corr.original || '').trim().toLowerCase();
+
   return `
     <div class="correction-card ${hasErr ? 'has-err' : 'perfect'}">
       <div class="corr-head">
         <span class="tag ${hasErr ? 'tag-red' : 'tag-green'}">
-          ${hasErr ? `⚠️ ${corr.issues.length} ajuste(s) · Nota ${corr.score}%` : `✅ Perfeito! Nota ${corr.score}%`}
+          ${
+            hasErr
+              ? `${corr.issues.length} ajuste(s)${showScore ? ` · Nota ${corr.score}%` : ''}`
+              : showScore
+                ? `Sem erros encontrados · Nota ${corr.score}%`
+                : 'Sem erros encontrados'
+          }
         </span>
-        <span class="muted" style="font-size:0.74rem;">Correção ${tutor.emoji} ${escapeHtml(tutor.name)}</span>
+        <span class="muted" style="font-size:0.74rem;">Correção ${escapeHtml(tutor.name)}</span>
       </div>
 
-      <div class="corr-tutor-line">${escapeHtml(corr.tutorComment)}</div>
+      ${corr.tutorComment ? `<div class="corr-tutor-line">${escapeHtml(corr.tutorComment)}</div>` : ''}
 
       ${
         hasErr
@@ -1288,20 +1299,20 @@ function renderCorrectionCard(corr, tutorId) {
       }
 
       ${
-        hasErr
-          ? `<div style="font-size:0.85rem;"><strong>✅ Corrigida:</strong> ${escapeHtml(corr.corrected)}</div>`
+        hasErr && corr.corrected
+          ? `<div style="font-size:0.85rem;"><strong>Corrigida:</strong> ${escapeHtml(corr.corrected)}</div>`
           : ''
       }
 
       ${
-        corr.naturalVersion && corr.naturalVersion !== corr.original
-          ? `<div style="font-size:0.84rem;color:var(--accent-blue);"><strong>🗽 Como um nativo diria:</strong> ${escapeHtml(corr.naturalVersion)}</div>`
+        showNatural
+          ? `<div style="font-size:0.84rem;color:var(--accent-blue);"><strong>Forma mais natural:</strong> ${escapeHtml(corr.naturalVersion)}</div>`
           : ''
       }
 
       ${
         corr.userTranslationPt
-          ? `<div style="font-size:0.8rem;" class="muted"><strong>🇧🇷 Tradução:</strong> ${escapeHtml(corr.userTranslationPt)}</div>`
+          ? `<div style="font-size:0.8rem;" class="muted"><strong>${langBadge('PT')} Tradução:</strong> ${escapeHtml(corr.userTranslationPt)}</div>`
           : ''
       }
     </div>
@@ -1359,7 +1370,7 @@ async function sendChatMessage(text, root, showToast) {
       engine: data.engine,
     };
 
-    // Capturar erros reais na Revisão Inteligente (nunca quando for conversa/explicação em PT)
+    // Capturar erros reais na Revisão Inteligente (nunca quando for indisponível ou explicação em PT)
     if (data.correction?.hasErrors && Array.isArray(data.correction.issues)) {
       for (const iss of data.correction.issues) {
         logMistake({
@@ -1368,6 +1379,7 @@ async function sendChatMessage(text, root, showToast) {
           explanationPt: iss.explanationPt,
           translationPt: data.correction.userTranslationPt || '',
           source: `Chat IA (${scenario.title})`,
+          lang,
         });
       }
     }
@@ -1375,19 +1387,29 @@ async function sendChatMessage(text, root, showToast) {
     // Garantir que a mensagem de abertura fique no histórico quando é o 1º turno
     const seed = currentHistory.length ? [] : [openingTurn];
 
-    appendChatTurn(scenario.id, [...seed, userMsg, aiMsg]);
+    const canAwardXp =
+      !data.unavailable &&
+      data.engine === 'gemini' &&
+      data.replyLang !== 'pt' &&
+      Boolean(data.correction) &&
+      !data.correction.hasErrors;
+
+    const gained = appendChatTurn(scenario.id, [...seed, userMsg, aiMsg], {
+      awardXp: canAwardXp,
+      countTurn: canAwardXp,
+    });
     lastSuggestions = Array.isArray(data.suggestions) ? data.suggestions : null;
 
-    if (data.fallbackReason) {
-      showToast('Gemini indisponível — usando Motor Local.', 'warn');
+    if (data.unavailable) {
+      showToast('IA indisponível agora — nenhuma correção ou XP aplicado.', 'warn');
     } else if (data.replyLang === 'pt') {
-      showToast('💬 Explicação em português!', 'ok');
-    } else if (data.ptBridgeTip) {
-      showToast('+12 XP · Resposta com tradução!', 'ok');
+      showToast('Explicação em português.', 'ok');
     } else if (data.correction?.hasErrors) {
-      showToast(`+12 XP · ${data.correction.issues.length} erro(s) salvo(s) na Revisão!`, 'ok');
+      showToast(`${data.correction.issues.length} ajuste(s) salvo(s) na Revisão (sem XP).`, 'default');
+    } else if (gained > 0) {
+      showToast(`+${gained} XP · Resposta correta!`, 'ok');
     } else {
-      showToast('+12 XP · Frase limpa!', 'ok');
+      showToast('Resposta registrada (limite diário de XP do chat atingido).', 'default');
     }
 
     if (callMode || getState().autoSpeak) {

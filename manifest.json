@@ -1,7 +1,7 @@
 {
   "name": "FluentIA — Inglês & Espanhol com IA",
   "short_name": "FluentIA",
-  "description": "Plataforma completa de inglês e espanhol com trilha gamificada, Modo Oddi, pronúncia e áudios neurais instantâneos.",
+  "description": "Trilha prática de inglês e espanhol do zero à fluência, com áudio desde a primeira aula e revisão dos seus erros reais.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
