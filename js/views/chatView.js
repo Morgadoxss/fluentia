@@ -1,11 +1,11 @@
 /**
- * View: Conversação & Fala com IA (com Modo Oddi, 8 cenários, correção instantânea,
+ * View: Conversação & Fala com IA (com Modo Dante, 8 cenários, correção instantânea,
  * sugestão nativa, microfone e tradução sob demanda).
  */
 
-import { getScenarios } from '../data/scenarios.js?v=20261222g';
-import { TUTORS, getTutor } from '../data/tutors.js?v=20261222g';
-import { getLevelMeta } from '../data/curriculum.js?v=20261222g';
+import { getScenarios } from '../data/scenarios.js?v=20261222h';
+import { TUTORS, getTutor } from '../data/tutors.js?v=20261222h';
+import { getLevelMeta } from '../data/curriculum.js?v=20261222h';
 import {
   getState,
   updateSettings,
@@ -18,21 +18,21 @@ import {
   deleteCustomScenario,
   isExplorationLevel,
   fixMojibakeText,
-} from '../services/storage.js?v=20261222g';
+} from '../services/storage.js?v=20261222h';
 import {
   escapeHtml,
   speakText,
   stopSpeaking,
   startListening,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261222g';
-import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261222g';
+} from '../services/speech.js?v=20261222h';
+import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261222h';
 import {
   GeminiLiveSession,
   GEMINI_LIVE_VOICES,
   buildLiveCoachInstruction,
-} from '../services/geminiLiveClient.js?v=20261222g';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261222g';
+} from '../services/geminiLiveClient.js?v=20261222h';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222h';
 
 let chatMode = 'live'; // 'live' (voz ao vivo, 1 clique) | 'text' (Chat texto)
 let activeScenarioId = ''; // '' -> resolve automaticamente para Conversa Direta Livre ('free' / 'es-free')
@@ -705,7 +705,7 @@ export function renderChatView(root, { showToast }) {
             </div>
             ${
               state.activeTutor === 'oddi'
-                ? `<div class="oddi-intensity-toggle" role="group" aria-label="Intensidade do Oddi">
+                ? `<div class="oddi-intensity-toggle" role="group" aria-label="Intensidade do Dante">
                     <button class="${state.oddiIntensity === 'leve' ? 'active' : ''}" data-oddi-int="leve" data-live-lock ${isActive ? 'disabled' : ''} type="button">😅 Leve</button>
                     <button class="${state.oddiIntensity !== 'leve' ? 'active' : ''}" data-oddi-int="raiz" data-live-lock ${isActive ? 'disabled' : ''} type="button">🔥 Raiz (Sem Filtro)</button>
                   </div>`
@@ -914,7 +914,7 @@ export function renderChatView(root, { showToast }) {
                   </div>
                   ${
                     state.activeTutor === 'oddi'
-                      ? `<div class="oddi-intensity-toggle" role="group" aria-label="Intensidade do Oddi">
+                      ? `<div class="oddi-intensity-toggle" role="group" aria-label="Intensidade do Dante">
                           <button class="${state.oddiIntensity === 'leve' ? 'active' : ''}" data-oddi-int="leve" type="button">😅 Leve</button>
                           <button class="${state.oddiIntensity !== 'leve' ? 'active' : ''}" data-oddi-int="raiz" type="button">🔥 Raiz</button>
                         </div>`

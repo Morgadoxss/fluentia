@@ -58,3 +58,23 @@ test('interface não expõe jargão do backend no ranking/fórum', () => {
   assert.doesNotMatch(source, /Online \(Supabase\)/);
   assert.match(source, /Ainda é só você por aqui/);
 });
+
+test('Modo Dante substitui Oddi na interface e nos tutores', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const tutors = readFileSync(new URL('../js/data/tutors.js', import.meta.url), 'utf8');
+  assert.match(html, /Modo Dante/);
+  assert.doesNotMatch(html, /\bOddi\b/);
+  assert.match(tutors, /name:\s*'Dante'/);
+  assert.match(tutors, /Modo Dante/);
+});
+
+test('acesso usa apenas código por e-mail sem senha', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const sb = readFileSync(new URL('../js/services/supabaseClient.js', import.meta.url), 'utf8');
+  assert.match(html, /id="otp-form"/);
+  assert.doesNotMatch(html, /id="(login-password|reg-password|otp-new-password)"/);
+  assert.match(sb, /signInWithOtp/);
+  assert.match(sb, /shouldCreateUser:\s*true/);
+  assert.doesNotMatch(sb, /export async function (authLogin|authRegister)\b/);
+});
+

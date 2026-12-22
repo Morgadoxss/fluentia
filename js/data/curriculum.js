@@ -6,26 +6,26 @@
  * explicação didática e vocabulário para o banco de revisão.
  */
 
-import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261222g';
-import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261222g';
-import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261222g';
-import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261222g';
-import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261222g';
-import { PHASE2_LESSONS, PHASE2_CHAPTERS } from './phase2/index.js?v=20261222g';
-import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261222g';
+import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261222h';
+import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261222h';
+import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261222h';
+import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261222h';
+import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261222h';
+import { PHASE2_LESSONS, PHASE2_CHAPTERS } from './phase2/index.js?v=20261222h';
+import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261222h';
 import {
   LEVELS_ES,
   CHAPTERS_ES,
   LESSONS_ES,
   PLACEMENT_QUESTIONS_ES,
-} from './curriculumEs.js?v=20261222g';
+} from './curriculumEs.js?v=20261222h';
 import {
   CEFR_BANDS,
   bandForLesson,
   bandMeta,
   auditVocabulary,
   buildExitExamExercises,
-} from '../services/learningEngine.js?v=20261222g';
+} from '../services/learningEngine.js?v=20261222h';
 
 export { CEFR_BANDS, bandForLesson, bandMeta };
 
@@ -56,10 +56,10 @@ export { LEVELS_ES, CHAPTERS_ES, LESSONS_ES, PLACEMENT_QUESTIONS_ES };
 
 export const STUDY_PLANS = [
   { minutes: 5, label: '5 min', tag: 'Expresso', dailyXp: 30, desc: 'Manter a ofensiva viva todo dia.', split: '3 min Trilha · 2 min Revisão' },
-  { minutes: 10, label: '10 min', tag: 'Leve', dailyXp: 55, desc: 'Evolução constante sem pesar na rotina.', split: '5 min Trilha · 3 min IA/Oddi · 2 min Revisão' },
-  { minutes: 15, label: '15 min', tag: 'Recomendado', dailyXp: 80, desc: 'Bom ritmo para construir a base e começar a se virar em situações simples.', split: '6 min Trilha · 4 min IA/Oddi · 3 min ELSA · 2 min Anki' },
-  { minutes: 20, label: '20 min', tag: 'Forte', dailyXp: 110, desc: 'Avanço consistente para viagem e trabalho, falando um pouco todo dia.', split: '8 min Trilha · 6 min IA/Oddi · 4 min ELSA · 2 min Anki' },
-  { minutes: 30, label: '30 min', tag: 'Intensivo', dailyXp: 160, desc: 'Ritmo forte de imersão diária. Fluência funcional (B2) pede constância por muitos meses, não dias.', split: '12 min Trilha · 8 min IA/Oddi · 6 min ELSA · 4 min Anki' },
+  { minutes: 10, label: '10 min', tag: 'Leve', dailyXp: 55, desc: 'Evolução constante sem pesar na rotina.', split: '5 min Trilha · 3 min IA/Dante · 2 min Revisão' },
+  { minutes: 15, label: '15 min', tag: 'Recomendado', dailyXp: 80, desc: 'Bom ritmo para construir a base e começar a se virar em situações simples.', split: '6 min Trilha · 4 min IA/Dante · 3 min ELSA · 2 min Anki' },
+  { minutes: 20, label: '20 min', tag: 'Forte', dailyXp: 110, desc: 'Avanço consistente para viagem e trabalho, falando um pouco todo dia.', split: '8 min Trilha · 6 min IA/Dante · 4 min ELSA · 2 min Anki' },
+  { minutes: 30, label: '30 min', tag: 'Intensivo', dailyXp: 160, desc: 'Ritmo forte de imersão diária. Fluência funcional (B2) pede constância por muitos meses, não dias.', split: '12 min Trilha · 8 min IA/Dante · 6 min ELSA · 4 min Anki' },
 ];
 
 export const LEVELS = [

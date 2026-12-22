@@ -1,6 +1,6 @@
 /**
  * Motor local inteligente de correção de inglês (foco PT-BR -> EN)
- * e conversação multi-turno com 4 personalidades (incluindo Modo Oddi).
+ * e conversação multi-turno com 4 personalidades (incluindo Modo Dante).
  * Funciona 100% sem chave externa.
  */
 
@@ -925,7 +925,7 @@ function buildTutorComment({ hasErrors, issuesCount, tutorId, oddiIntensity, see
           ],
           seed
         )
-      : 'Mandou muito bem! Frase limpa e natural — nem o Oddi encontrou motivo pra reclamar.';
+      : 'Mandou muito bem! Frase limpa e natural — nem o Dante encontrou motivo pra reclamar.';
   }
   if (tutorId === 'marcus') {
     return 'Excelente clareza e precisão gramatical. Mantendo esse padrão você soa confiante em qualquer ambiente.';
@@ -1320,7 +1320,7 @@ export function generateConversationTurn({
   const correction = analyzeEnglish(message, { level, tutorId, oddiIntensity });
   const contextual = pickContextualReply(scenarioId, level, message, history.length);
 
-  // Adicionar gancho curto no tom do Oddi / tutor dentro da conversa em inglês (opcional e natural)
+  // Adicionar gancho curto no tom do Dante / tutor dentro da conversa em inglês (opcional e natural)
   let reply = contextual.en;
   let replyTranslation = contextual.pt;
 

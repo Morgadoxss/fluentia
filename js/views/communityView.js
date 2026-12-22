@@ -3,10 +3,10 @@
  * 1) Ligas Semanais & Ranking Localizado (7 ligas, Top 5 promoção, baú semanal)
  * 2) Duplas de Amigos (código FLU-XXXX, meta conjunta 400 XP -> +100 XP, WhatsApp)
  * 3) Pílulas Diárias de Áudio (1 min com player sequencial, legenda e mini-quiz)
- * 4) Fórum de Dúvidas (Supabase + RLS com threads e Dica Rápida do Oddi)
+ * 4) Fórum de Dúvidas (Supabase + RLS com threads e Dica Rápida do Dante)
  */
 
-import { getAudioPills, getDailyPill } from '../data/audioPills.js?v=20261222g';
+import { getAudioPills, getDailyPill } from '../data/audioPills.js?v=20261222h';
 import {
   LEAGUES,
   REGIONS,
@@ -21,7 +21,7 @@ import {
   createForumPost,
   fetchForumReplies,
   createForumReply,
-} from '../services/socialService.js?v=20261222g';
+} from '../services/socialService.js?v=20261222h';
 import {
   getState,
   updateSettings,
@@ -31,10 +31,10 @@ import {
   claimBuddyWeeklyBonus,
   saveLocalForumPost,
   toggleForumLike,
-} from '../services/storage.js?v=20261222g';
-import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261222g';
-import { playSfx } from '../services/sfx.js?v=20261222g';
-import { iconSvg } from '../utils/icons.js?v=20261222g';
+} from '../services/storage.js?v=20261222h';
+import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261222h';
+import { playSfx } from '../services/sfx.js?v=20261222h';
+import { iconSvg } from '../utils/icons.js?v=20261222h';
 
 let activeSubtab = 'leagues';
 let leagueScope = 'league'; // 'league' | 'region' | 'global'
@@ -543,12 +543,12 @@ function buildOddiQuickTip(title, lang) {
     if (/muy|mucho/.test(txt)) return 'MUY vai antes de adjetivo/advérbio ("muy bueno"). MUCHO acompanha verbo ou substantivo ("mucho café").';
     if (/por|para/.test(txt)) return 'POR = causa, meio ou troca ("por correo"). PARA = destino, finalidade ou prazo ("para mañana").';
     if (/ser|estar/.test(txt)) return 'SER = característica/identidade. ESTAR = estado ou localização física.';
-    return 'Boa dúvida! Tente falar a frase em voz alta na Conversação IA no modo Oddi para ver a correção na hora.';
+    return 'Boa dúvida! Tente falar a frase em voz alta na Conversação IA no modo Dante para ver a correção na hora.';
   }
   if (/make|do/.test(txt)) return 'MAKE = criar/decidir ("make a plan"). DO = executar tarefa ("do homework").';
   if (/in\b|on\b|at\b/.test(txt)) return 'Tempo: IN (meses/anos), ON (dias/datas), AT (horas exatas). Lugar: IN (dentro), ON (superfície), AT (ponto).';
   if (/since|for/.test(txt)) return 'SINCE = ponto inicial ("since 2022"). FOR = duração ("for 3 years").';
-  return 'Boa pergunta! Que tal testar essa mesma frase na Conversação IA com o Oddi para receber correção imediata?';
+  return 'Boa pergunta! Que tal testar essa mesma frase na Conversação IA com o Dante para receber correção imediata?';
 }
 
 function renderForumTab(container, root, showToast) {
@@ -593,7 +593,7 @@ function renderForumTab(container, root, showToast) {
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
               <button class="btn btn-secondary btn-sm" data-forum-like="${p.id}" type="button">${liked ? '❤️' : '🤍'} ${likeCount}</button>
               <button class="btn btn-secondary btn-sm" data-forum-replies="${p.id}" type="button">💬 Respostas (${replies.length})</button>
-              <button class="btn btn-secondary btn-sm" data-forum-oddi="${escapeHtml(p.title)}" type="button">🤖 Dica do Oddi</button>
+              <button class="btn btn-secondary btn-sm" data-forum-oddi="${escapeHtml(p.title)}" type="button">🤖 Dica do Dante</button>
             </div>
             ${
               isOpen
@@ -619,7 +619,7 @@ function renderForumTab(container, root, showToast) {
 
     listEl.querySelectorAll('[data-forum-oddi]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        showToast(`🔥 Oddi: ${buildOddiQuickTip(btn.dataset.forumOddi, lang)}`, 'ok');
+        showToast(`🔥 Dante: ${buildOddiQuickTip(btn.dataset.forumOddi, lang)}`, 'ok');
       });
     });
 

@@ -4,7 +4,7 @@
  * e cai suavemente para modo local / peers da semana quando offline ou visitante.
  */
 
-import { getSupabase, getBackendMode } from './supabaseClient.js?v=20261222g';
+import { getSupabase, getBackendMode } from './supabaseClient.js?v=20261222h';
 
 export const LEAGUES = [
   { id: 'bronze', order: 1, icon: '🥉', name: 'Bronze', minPromoXp: 150, rewardXp: 120, color: '#cd7f32' },
@@ -290,7 +290,7 @@ export function getSeedForumPosts(lang = 'en') {
         replies: [
           {
             id: 'seed-es-1-r1',
-            author_name: 'Oddi (exemplo)',
+            author_name: 'Dante (exemplo)',
             body: 'Dica rápida: MUY antes de adjetivo/advérbio ("muy bueno", "muy rápido"). MUCHO com verbo ou substantivo ("trabajo mucho", "mucho café").',
           },
         ],
@@ -331,7 +331,7 @@ export function getSeedForumPosts(lang = 'en') {
       replies: [
         {
           id: 'seed-en-1-r1',
-          author_name: 'Oddi (exemplo)',
+          author_name: 'Dante (exemplo)',
           body: 'Regra de ouro: MAKE cria ou decide algo novo ("make a plan, make coffee, make a mistake"). DO executa ação/tarefa ("do homework, do business, do your best").',
         },
       ],

@@ -12,7 +12,7 @@ Plataforma web de aprendizado de **inglês e espanhol** para brasileiros, em por
 - **Áudio do curso em duas vozes** (feminina e masculina, selecionável por perfil) em todas as frases das lições — sem voz robótica do aparelho.
 - **Prova de saída por faixa de nível** (mínimo de 70%), com relatório do que faltou e links de reforço.
 - **Revisão espaçada** (1/3/7/14/30 dias) dos erros e do vocabulário, ofensiva diária, XP e meta configurável.
-- **Modo Oddi**: tutor direto que corrige os vícios de brasileiro sem passar pano, com cenários de conversação por voz e texto.
+- **Modo Dante**: tutor direto que corrige os vícios de brasileiro sem passar pano, com cenários de conversação por voz e texto.
 - **Laboratório de pronúncia** com transcrição IPA e avaliação palavra por palavra pelo microfone.
 - Contas individuais com progresso isolado por usuário, modo visitante e modo de teste descartável.
 - Meta honesta: conversar, trabalhar e viajar no idioma (B2 funcional) com constância de meses — sem promessa de fluência em dias.

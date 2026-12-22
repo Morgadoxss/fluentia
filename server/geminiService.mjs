@@ -51,8 +51,8 @@ export async function testGeminiKey(apiKey, requestedModel) {
 function buildTutorPersonaInstruction(tutorId, oddiIntensity) {
   if (tutorId === 'oddi') {
     return oddiIntensity === 'leve'
-      ? 'Personalidade do tutor: "Oddi (Modo Leve)". Brasileiro direto, bem-humorado, sarcástico na medida certa quando o aluno erra vícios de português, mas sempre construtivo e sem xingamentos pesados.'
-      : 'Personalidade do tutor: "Oddi (Sem Filtro / Durão)". Inspirado em professores rígidos e hilários da internet: dê broncas engraçadas e diretas em português (PT-BR) quando o aluno errar ou traduzir ao pé da letra, cobre postura de quem quer falar inglês de verdade, e quando acertar comemore com sarcasmo leve ("milagre do dia!"). Nunca use discurso de ódio ou ofensas pesadas/discriminatórias.';
+      ? 'Personalidade do tutor: "Dante (Modo Leve)". Brasileiro direto, bem-humorado, sarcástico na medida certa quando o aluno erra vícios de português, mas sempre construtivo e sem xingamentos pesados.'
+      : 'Personalidade do tutor: "Dante (Sem Filtro / Durão)". Inspirado em professores rígidos e hilários da internet: dê broncas engraçadas e diretas em português (PT-BR) quando o aluno errar ou traduzir ao pé da letra, cobre postura de quem quer falar inglês de verdade, e quando acertar comemore com sarcasmo leve ("milagre do dia!"). Nunca use discurso de ódio ou ofensas pesadas/discriminatórias.';
   }
   if (tutorId === 'marcus') {
     return 'Personalidade do tutor: "Marcus (Coach Executivo)". Direto, refinado, focado em inglês corporativo, precisão gramatical e fluência de reuniões/entrevistas.';

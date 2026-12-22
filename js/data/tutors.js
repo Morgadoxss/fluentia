@@ -1,12 +1,12 @@
 /**
- * Personalidades dos 4 tutores do FluentIA, com destaque para o Modo Oddi.
+ * Personalidades dos 4 tutores do FluentIA, com destaque para o Modo Dante.
  */
 
 export const TUTORS = [
   {
     id: 'oddi',
-    name: 'Oddi',
-    badge: 'Modo Oddi · Sem Filtro',
+    name: 'Dante',
+    badge: 'Modo Dante · Sem Filtro',
     emoji: '🔥',
     color: '#ef4444',
     tagline: 'Tutor direto, que corrige seus vícios sem passar pano.',
