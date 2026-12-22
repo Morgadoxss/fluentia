@@ -4864,12 +4864,12 @@ button, input, select, textarea { font-family: inherit; }
 /* Rodada de correções: exploração, agrupamento e estados claros */
 .hero-cta-btn { min-height: 56px; font-size: 1rem; padding-inline: 22px; }
 .exploration-banner {
-  display: flex; justify-content: space-between; gap: 16px; align-items: center; flex-wrap: wrap;
-  padding: 16px; margin: 14px 0; border: 1px solid var(--border-strong); border-radius: 16px;
-  background: var(--surface-2); color: var(--text);
+  display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap;
+  padding: 10px 14px; margin: 10px 0 14px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface-2); color: var(--text); font-size: .84rem;
 }
-.exploration-banner strong { display: block; margin-bottom: 4px; }
-.exploration-banner span { color: var(--text-muted); font-size: .88rem; line-height: 1.45; }
+.exploration-banner strong { color: var(--text); }
+.exploration-banner span { color: var(--text-muted); font-size: .84rem; line-height: 1.4; }
 .exploration-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .rail-more { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); overflow: hidden; }
 .rail-more > summary { cursor: pointer; padding: 14px 16px; font-weight: 800; color: var(--text); }

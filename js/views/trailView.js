@@ -22,7 +22,7 @@ import {
   CEFR_BANDS,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261222i';
+} from '../data/curriculum.js?v=20261222j';
 import {
   buildCorrectionDiff,
   evaluateChoiceQuestions,
@@ -30,9 +30,9 @@ import {
   scoreDictation,
   scoreExitExam,
   EXIT_EXAM_PASS_PERCENT,
-} from '../services/learningEngine.js?v=20261222i';
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222i';
-import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222i';
+} from '../services/learningEngine.js?v=20261222j';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222j';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222j';
 import {
   getState,
   setActiveLanguage,
@@ -52,11 +52,11 @@ import {
   recordExitExamResult,
   getExitExamResult,
   getReviewQueueForLang,
-} from '../services/storage.js?v=20261222i';
+} from '../services/storage.js?v=20261222j';
 import {
   downloadChapterAudioPack,
   getChapterOfflineState,
-} from '../services/offlineManager.js?v=20261222i';
+} from '../services/offlineManager.js?v=20261222j';
 import {
   escapeHtml,
   isSameAnswer,
@@ -71,11 +71,11 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261222i';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261222i';
-import { playSfx } from '../services/sfx.js?v=20261222i';
-import { getDailyPill } from '../data/audioPills.js?v=20261222i';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261222i';
+} from '../services/speech.js?v=20261222j';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261222j';
+import { playSfx } from '../services/sfx.js?v=20261222j';
+import { getDailyPill } from '../data/audioPills.js?v=20261222j';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222j';
 
 function normWordToken(w) {
   return String(w || '')
@@ -289,12 +289,7 @@ export function renderTrailView(root, { showToast, navigate }) {
         <div class="trail-topbar">
           <div>
             <h1>Trilha de ${langBadge(lang)} ${langName}</h1>
-            <p class="muted">Tutor ativo: <strong>${escapeHtml(tutor.name)}</strong>${tutor.id === 'oddi' ? ' — direto, corrige vícios sem passar pano' : ''}</p>
-          </div>
-          <div class="trail-head-badges">
-            <span class="trail-stat-chip">${courseStats.chaptersCount} cap</span>
-            <span class="trail-stat-chip">${courseStats.lessonsCount} lições</span>
-            <span class="trail-stat-chip">${courseStats.exercisesCount} ex</span>
+            <p class="muted">${escapeHtml(levelMeta.name)} (${escapeHtml(levelMeta.cefr)}) · ${lvlProg.done}/${lvlProg.total} lições</p>
           </div>
         </div>
 
@@ -302,68 +297,18 @@ export function renderTrailView(root, { showToast, navigate }) {
           ${nextLesson ? `<button class="btn trail-continue-btn" id="hero-start-next" type="button">
             ${iconSvg('play', 15)}
             <span class="tcb-main">${isNextLessonDone ? `Praticar: ${escapeHtml(nextLesson.title)}` : `Continuar: ${escapeHtml(nextLesson.title)}`}</span>
-            <span class="tcb-meta">${escapeHtml(levelMeta.name)} ${escapeHtml(levelMeta.cefr)} · ${lvlProg.done}/${lvlProg.total} lições · ${lvlProg.percent}%${hasResume ? ` · exercício ${nextSavedProg.index + 1} de ${nextLesson.exercises.length}` : ''}</span>
+            <span class="tcb-meta">${lvlProg.percent}%${hasResume ? ` · ex. ${nextSavedProg.index + 1}/${nextLesson.exercises.length}` : ''}</span>
           </button>` : ''}
-          <div class="trail-lang-mini" role="group" aria-label="Idioma do curso">
-            <button class="trail-lang-chip ${lang === 'en' ? 'active' : ''}" data-trail-lang="en" type="button" aria-pressed="${lang === 'en'}">EN · Inglês · ${enStats.lessonsCount} lições · ${enPct}%</button>
-            <button class="trail-lang-chip ${lang === 'es' ? 'active' : ''}" data-trail-lang="es" type="button" aria-pressed="${lang === 'es'}">ES · Espanhol · ${esStats.lessonsCount} lições · ${esPct}%</button>
-          </div>
-          <div class="trail-level-chips" role="tablist" aria-label="Níveis de ${langName}">
-            ${levels.map((lvl) => {
-              const p = getLevelProgress(lvl.id, lang);
-              const isTrack = lvl.id === (state.trackLevel || state.activeLevel);
-              return `<button class="trail-level-chip ${lvl.id === state.activeLevel ? 'active' : ''}" style="--lvl-color:${lvl.color}" data-level-id="${lvl.id}" type="button" role="tab" aria-selected="${lvl.id === state.activeLevel}" title="${escapeHtml(lvl.name)} (${lvl.cefr}) · ${p.percent}% concluído · ${isTrack ? 'sua trilha' : 'exploração livre'}">${escapeHtml(lvl.name)} <small>${lvl.cefr} · ${p.percent}%${isTrack ? '' : ' · exploração'}</small></button>`;
-            }).join('')}
-          </div>
-          <p class="trail-compact-note muted">${workload.chaptersCount} capítulos · ${workload.lessonsCount} lições · ${workload.exercisesCount} exercícios neste nível${exploring ? ' · exploração livre (XP só na sua trilha)' : ''}</p>
         </div>
 
         ${exploring ? `
           <section class="exploration-banner" aria-label="Exploração livre">
-            <div>
-              <strong>Exploração livre em ${escapeHtml(levelMeta.name)} (${escapeHtml(levelMeta.cefr)})</strong>
-              <span>Sua trilha atual é ${escapeHtml(trackMeta.name)} (${escapeHtml(trackMeta.cefr)}). Você pode estudar aqui sem trava, mas XP, missões, conquistas e prévia de certificado só contam na sua trilha atual.</span>
-            </div>
+            <span><strong>Exploração livre</strong> — XP conta só em ${escapeHtml(trackMeta.name)}.</span>
             <div class="exploration-actions">
-              <button class="btn btn-secondary btn-sm" id="exploration-placement" type="button">Fazer nivelamento</button>
-              <button class="btn btn-secondary btn-sm" id="exploration-set-track" type="button">Definir como minha trilha</button>
+              <button class="btn btn-secondary btn-sm" id="exploration-set-track" type="button">Usar como minha trilha</button>
               <button class="btn btn-primary btn-sm" id="exploration-back" type="button">Voltar para ${escapeHtml(trackMeta.name)}</button>
             </div>
           </section>` : ''}
-
-        <details class="card exit-exam-card" aria-label="Faixas, treino completo e prova de saída" style="margin-bottom:16px;"><summary class="exit-exam-summary">Treino completo e prova de saída</summary>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-            <div>
-              <h3 style="margin:0;">Faixas ${levelBands.map((b) => b.id).join(' e ')} · prova de saída</h3>
-              <p class="muted" style="font-size:0.84rem;margin-top:4px;max-width:640px;">
-                A faixa só é considerada concluída com as lições feitas <strong>e</strong> nota mínima de ${EXIT_EXAM_PASS_PERCENT}% na prova cumulativa.
-                Nada fica travado: exploração livre continua aberta${exploring ? ' (sem XP fora da sua trilha)' : ''}.
-                ${reviewQueue.dueTodayCount ? `Você tem <strong>${reviewQueue.dueTodayCount} revisão(ões) vencendo hoje</strong> na aba Revisão.` : 'Nenhuma revisão vencendo hoje.'}
-              </p>
-            </div>
-            <button class="btn btn-primary btn-sm" id="btn-skill-practice" type="button">Treino completo: diálogo, leitura, ditado, escrita e fala</button>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">
-            ${levelBands.map((band) => {
-              const bp = getBandProgress(band.id, lang, state.completedLessons);
-              const exam = getExitExamResult(band.id, lang, state);
-              const bandDone = bp.allLessonsDone && exam?.passed;
-              return `
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--border, rgba(127,127,127,0.25));border-radius:12px;padding:10px 12px;">
-                  <div style="min-width:220px;flex:1;">
-                    <strong>${escapeHtml(band.label)}</strong>
-                    <span class="tag ${bandDone ? 'tag-green' : ''}" style="margin-left:6px;">${bandDone ? 'Faixa concluída' : exam?.passed ? 'Prova aprovada · faltam lições' : bp.allLessonsDone ? 'Lições feitas · falta a prova' : 'Em andamento'}</span>
-                    <div class="muted" style="font-size:0.82rem;margin-top:4px;">
-                      ${bp.done}/${bp.total} lições (${bp.percent}%)${band.targetLessons ? ` · meta do plano: ${band.targetLessons} lições e ~${band.targetVocabCumulative.toLocaleString('pt-BR')} termos acumulados` : ''}
-                      ${exam ? ` · prova: melhor nota ${exam.bestPercent}% em ${exam.attempts} tentativa(s)` : ' · prova ainda não feita'}
-                    </div>
-                    <div class="level-mini-bar" style="margin-top:6px;"><div class="level-mini-fill" style="width:${bp.percent}%;"></div></div>
-                  </div>
-                  <button class="btn btn-secondary btn-sm" data-exit-exam="${band.id}" type="button">${exam ? 'Refazer prova de saída' : 'Fazer prova de saída'} ${band.id}</button>
-                </div>`;
-            }).join('')}
-          </div>
-        </details>
 
         <div class="chapters-stack path-units-stack">
           ${(() => {
@@ -483,6 +428,38 @@ export function renderTrailView(root, { showToast, navigate }) {
               .join('');
           })()}
         </div>
+
+        <details class="card exit-exam-card" aria-label="Faixas, treino completo e prova de saída" style="margin-top:16px;"><summary class="exit-exam-summary">Treino completo e prova de saída</summary>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;">
+            <div>
+              <h3 style="margin:0;">Faixas ${levelBands.map((b) => b.id).join(' e ')} · prova de saída</h3>
+              <p class="muted" style="font-size:0.84rem;margin-top:4px;max-width:640px;">
+                A faixa é concluída com as lições feitas <strong>e</strong> nota mínima de ${EXIT_EXAM_PASS_PERCENT}% na prova cumulativa.
+                ${reviewQueue.dueTodayCount ? `Você tem <strong>${reviewQueue.dueTodayCount} revisão(ões) hoje</strong>.` : 'Nenhuma revisão vencendo hoje.'}
+              </p>
+            </div>
+            <button class="btn btn-primary btn-sm" id="btn-skill-practice" type="button">Treino completo</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">
+            ${levelBands.map((band) => {
+              const bp = getBandProgress(band.id, lang, state.completedLessons);
+              const exam = getExitExamResult(band.id, lang, state);
+              const bandDone = bp.allLessonsDone && exam?.passed;
+              return `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--border, rgba(127,127,127,0.25));border-radius:12px;padding:10px 12px;">
+                  <div style="min-width:220px;flex:1;">
+                    <strong>${escapeHtml(band.label)}</strong>
+                    <span class="tag ${bandDone ? 'tag-green' : ''}" style="margin-left:6px;">${bandDone ? 'Concluída' : exam?.passed ? 'Prova OK · faltam lições' : bp.allLessonsDone ? 'Falta a prova' : 'Em andamento'}</span>
+                    <div class="muted" style="font-size:0.82rem;margin-top:4px;">
+                      ${bp.done}/${bp.total} lições (${bp.percent}%)${exam ? ` · melhor nota ${exam.bestPercent}%` : ' · prova não feita'}
+                    </div>
+                    <div class="level-mini-bar" style="margin-top:6px;"><div class="level-mini-fill" style="width:${bp.percent}%;"></div></div>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" data-exit-exam="${band.id}" type="button">${exam ? 'Refazer prova' : 'Fazer prova'} ${band.id}</button>
+                </div>`;
+            }).join('')}
+          </div>
+        </details>
       </div>
 
       <aside class="trail-rail" aria-label="Resumo e ferramentas secundárias">
@@ -508,7 +485,7 @@ export function renderTrailView(root, { showToast, navigate }) {
               <span class="muted" style="font-size:0.78rem;">
                 ${
                   estDays > 0
-                    ? `Fecha ${escapeHtml(levelMeta.name)} em ~${estDays} dia(s) (${remainingMinutes} min restantes ÷ ${activePlan.minutes} min/dia)`
+                    ? `~${estDays} dia(s) para fechar ${escapeHtml(levelMeta.name)}`
                     : `${escapeHtml(levelMeta.name)} 100% concluído`
                 }
               </span>
