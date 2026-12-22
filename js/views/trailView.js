@@ -22,7 +22,7 @@ import {
   CEFR_BANDS,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261222l';
+} from '../data/curriculum.js?v=20261222m';
 import {
   buildCorrectionDiff,
   evaluateChoiceQuestions,
@@ -30,9 +30,9 @@ import {
   scoreDictation,
   scoreExitExam,
   EXIT_EXAM_PASS_PERCENT,
-} from '../services/learningEngine.js?v=20261222l';
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222l';
-import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222l';
+} from '../services/learningEngine.js?v=20261222m';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222m';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222m';
 import {
   getState,
   setActiveLanguage,
@@ -52,11 +52,11 @@ import {
   recordExitExamResult,
   getExitExamResult,
   getReviewQueueForLang,
-} from '../services/storage.js?v=20261222l';
+} from '../services/storage.js?v=20261222m';
 import {
   downloadChapterAudioPack,
   getChapterOfflineState,
-} from '../services/offlineManager.js?v=20261222l';
+} from '../services/offlineManager.js?v=20261222m';
 import {
   escapeHtml,
   isSameAnswer,
@@ -71,11 +71,11 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261222l';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261222l';
-import { playSfx } from '../services/sfx.js?v=20261222l';
-import { getDailyPill } from '../data/audioPills.js?v=20261222l';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261222l';
+} from '../services/speech.js?v=20261222m';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261222m';
+import { playSfx } from '../services/sfx.js?v=20261222m';
+import { getDailyPill } from '../data/audioPills.js?v=20261222m';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222m';
 
 function normWordToken(w) {
   return String(w || '')
@@ -251,11 +251,11 @@ function lessonArt(lesson) {
 function lessonSeals(lesson) {
   const types = new Set((lesson.exercises || []).map((e) => e.type));
   const seals = [];
-  if (types.has('listening') || types.has('dictation') || types.has('dialogue')) seals.push('🎧 Escuta');
-  if (types.has('speaking') || types.has('open-speaking')) seals.push('🗣️ Fala');
-  if (types.has('free-writing') || types.has('fill-blank')) seals.push('✍️ Escrita');
-  if (types.has('word-bank') || types.has('reading')) seals.push('🧩 Frases');
-  return seals.slice(0, 3).map((s) => `<span class="lesson-seal">${s}</span>`).join('');
+  if (types.has('listening') || types.has('dictation') || types.has('dialogue')) seals.push('<span class="lesson-seal seal-blue">🎧 Escuta</span>');
+  if (types.has('speaking') || types.has('open-speaking')) seals.push('<span class="lesson-seal seal-green">🗣️ Fala</span>');
+  if (types.has('free-writing') || types.has('fill-blank')) seals.push('<span class="lesson-seal seal-green">✍️ Escrita</span>');
+  if (types.has('word-bank') || types.has('reading')) seals.push('<span class="lesson-seal seal-amber">🧩 Frases</span>');
+  return seals.slice(0, 3).join('');
 }
 
 export function renderTrailView(root, { showToast, navigate }) {
@@ -316,13 +316,6 @@ export function renderTrailView(root, { showToast, navigate }) {
           </div>
         </div>
 
-        <div class="trail-compact-bar">
-          ${nextLesson ? `<button class="btn trail-continue-btn" id="hero-start-next" type="button">
-            ${iconSvg('play', 15)}
-            <span class="tcb-main">${isNextLessonDone ? `Praticar: ${escapeHtml(nextLesson.title)}` : `Continuar: ${escapeHtml(nextLesson.title)}`}</span>
-            <span class="tcb-meta">${lvlProg.percent}%${hasResume ? ` · ex. ${nextSavedProg.index + 1}/${nextLesson.exercises.length}` : ''}</span>
-          </button>` : ''}
-        </div>
 
         ${exploring ? `
           <section class="exploration-banner" aria-label="Exploração livre">
@@ -430,7 +423,7 @@ export function renderTrailView(root, { showToast, navigate }) {
                               <button class="roadmap-card ${done ? 'done' : ''} ${isNext ? 'is-next' : ''}" data-start-lesson="${lesson.id}" type="button">
                                 <div class="rm-meta-row">
                                   <span class="rm-lesson-num">Lição ${lesson.order}</span>
-                                  ${inProg ? `<span class="rm-next-pill">EM ANDAMENTO · ${savedP.index}/${lesson.exercises.length} concluídos · próximo: ${savedP.index + 1}</span>` : isNext ? `<span class="rm-next-pill">PRÓXIMA</span>` : ''}
+                                  ${inProg ? `<span class="rm-next-pill">EM ANDAMENTO · ${savedP.index}/${lesson.exercises.length} concluídos · próximo: ${savedP.index + 1}</span>` : isNext ? `<span class="rm-next-pill">· AGORA</span>` : ''}
                                   <span class="rm-topic-chip">${escapeHtml(lesson.grammarGuide.title)}</span>
                                   <span class="rm-xp-chip ${done ? 'is-done' : ''}">${done ? `${done.bestAccuracy}%` : exploring ? 'Exploração · sem XP' : `+${lesson.xp} XP`}</span>
                                 </div>
@@ -453,6 +446,13 @@ export function renderTrailView(root, { showToast, navigate }) {
               .join('');
           })()}
         </div>
+
+        <div class="dante-line"><div class="dante-avatar" aria-hidden="true">D</div><div><strong>Dante:</strong> “Depois da lista, revisamos ${openMistakesCount || 3} ${openMistakesCount === 1 ? 'item' : 'itens'} juntos.”</div></div>
+        ${nextLesson ? `<button class="btn trail-continue-btn preview-continue" id="hero-start-next" type="button">
+            <span class="tcb-play">${iconSvg('play', 16)}</span>
+            <span class="tcb-main">${isNextLessonDone ? 'Praticar' : 'Continuar'}: ${escapeHtml(nextLesson.title)}</span>
+            <span class="tcb-meta">${lvlProg.percent}%${hasResume ? ` · ex. ${nextSavedProg.index + 1}/${nextLesson.exercises.length}` : ` · ~${nextLesson.durationMin || 5} min`}</span>
+          </button>` : ''}
 
         <details class="card exit-exam-card" aria-label="Faixas, treino completo e prova de saída" style="margin-top:16px;"><summary class="exit-exam-summary">Treino completo e prova de saída</summary>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;">

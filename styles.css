@@ -5106,3 +5106,98 @@ html, body {
   .lesson-art { width: 56px; height: 56px; font-size: 26px; right: 12px; }
   .trail-continue-btn { padding: 14px !important; }
 }
+
+/* ================= Preview fiel (v20261222m) =================
+   Igual ao preview escolhido: fundo claro menta, cabeçalho enxuto,
+   capítulo editorial, cards brancos foto grande à esquerda, selos
+   coloridos, seta, card Dante tracejado, Continuar verde embaixo,
+   navegação inferior clara. */
+:root{--bg:#f4fcfa;--surface:#fff;--surface-2:#e0f7f4;--text:#0f2f2b;--text-muted:#4b6b66;--border:#d3efe9;--border-strong:#bfe9e2;--primary:#14b8a6;--primary-dark:#0f766e}
+html,body{background:linear-gradient(180deg,#e0f7f4,#f4fcfa 48%,#fff)}
+/* Cabeçalho enxuto: logo + idioma; funções em pílulas claras pequenas */
+.app-dock-header{background:transparent;padding:10px 12px 2px}
+.dock-inner{background:transparent;border:0;box-shadow:none;backdrop-filter:none;padding:4px 2px;gap:8px}
+.brand-sub{display:none}
+.brand-name{font-size:1.15rem;color:#0f2f2b}
+[data-theme='dark'] .brand-name{color:var(--text)}
+.lang-switcher{background:#fff;border:1px solid #bfe9e2;border-radius:999px;padding:3px}
+[data-theme='dark'] .lang-switcher{background:var(--surface)}
+.lang-btn{border-radius:999px;color:#0f766e;font-weight:800}
+.lang-btn.active{background:#14b8a6;color:#fff}
+.dock-hud{gap:6px}
+.dock-hud .stat-pill,.dock-hud .pill-btn,.dock-hud .tutor-pill,.dock-hud .daily-pill,.dock-hud .user-pill,.dock-hud .icon-btn,.dock-level-select{
+  background:#fff!important;border:1px solid #bfe9e2!important;color:#0f766e!important;border-radius:999px!important;box-shadow:none!important;font-weight:800}
+[data-theme='dark'] .dock-hud .stat-pill,[data-theme='dark'] .dock-hud .pill-btn,[data-theme='dark'] .dock-hud .tutor-pill,[data-theme='dark'] .dock-hud .daily-pill,[data-theme='dark'] .dock-hud .user-pill,[data-theme='dark'] .dock-hud .icon-btn,[data-theme='dark'] .dock-level-select{background:var(--surface)!important;color:#5eead4!important;border-color:var(--border-strong)!important}
+.tutor-pill.oddi-active{background:#fff!important;color:#0f766e!important}
+.user-avatar{background:linear-gradient(135deg,#2dd4bf,#0f766e);color:#fff;border-radius:50%}
+/* Navegação inferior clara estilo preview (6 itens mantidos) */
+.dock-nav{background:#fff;border:0;border-top:1px solid #e0ebe2;border-radius:0;box-shadow:none}
+[data-theme='dark'] .dock-nav{background:var(--surface)}
+.nav-item{color:#7b8d80;font-weight:800;background:transparent;border:0;box-shadow:none}
+.nav-item.active{background:transparent;color:#0f766e;border:0;box-shadow:none}
+.nav-badge{background:#ff5a4e;color:#fff;border:2px solid #fff}
+/* Trilha */
+.trail-topbar h1{font-size:1.35rem;color:#0f2f2b}
+[data-theme='dark'] .trail-topbar h1{color:var(--text)}
+.unit-card{background:transparent;border:0;box-shadow:none}
+.unit-banner{background:transparent!important;border:0!important;padding:20px 2px 10px!important;align-items:flex-end}
+.unit-banner-icon{display:none!important}
+.unit-banner-kicker{color:#5b7a72!important;font-size:.72rem;font-weight:900;letter-spacing:.12em;text-transform:uppercase}
+.unit-banner h3{font-size:1.55rem;color:#0f2f2b;letter-spacing:-.02em;line-height:1.15}
+[data-theme='dark'] .unit-banner h3{color:var(--text)}
+.unit-banner p{display:none}
+.unit-ring-chip{display:none}
+.unit-offline-btn,.unit-practice-btn{background:#fff;border:1px solid #bfe9e2;color:#0f766e;border-radius:999px;font-weight:800;padding:5px 10px;font-size:.72rem}
+[data-theme='dark'] .unit-offline-btn,[data-theme='dark'] .unit-practice-btn{background:var(--surface)}
+.chapter-chevron{color:#9db8a7;background:transparent;border:0}
+.roadmap-list{gap:12px;padding:4px 0 14px;background:transparent}
+.roadmap-rail{display:none}
+.roadmap-card,.roadmap-milestone-card{
+  position:relative;width:100%;text-align:left;cursor:pointer;
+  background:#fff;color:#0f2f2b;border:1px solid #d3efe9;border-radius:22px;
+  box-shadow:0 4px 0 #dcf3ee;padding:16px 42px 16px 118px;min-height:104px;
+  display:flex;flex-direction:column;justify-content:center;gap:5px}
+[data-theme='dark'] .roadmap-card,[data-theme='dark'] .roadmap-milestone-card{background:var(--surface);color:var(--text);border-color:var(--border)}
+.roadmap-card.is-next,.roadmap-milestone-card.is-next{border:2px solid #14b8a6;box-shadow:0 5px 0 #a7e8dd}
+.roadmap-card::after,.roadmap-milestone-card::after{content:'›';position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:26px;font-weight:900;color:#9db8a7}
+.lesson-art{position:absolute;left:16px;right:auto;top:50%;transform:translateY(-50%);width:84px;height:84px;border-radius:50%;display:grid;place-items:center;font-size:40px;border:3px solid #e0f7f4;box-shadow:0 6px 16px rgba(15,118,110,.16)}
+.rm-meta-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rm-lesson-num{font-size:.72rem;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#5b7a72}
+.rm-next-pill{background:transparent!important;color:#5b7a72!important;font-size:.72rem;font-weight:900;letter-spacing:.1em;padding:0}
+.rm-topic-chip,.rm-xp-chip{display:none}
+.rm-title{font-size:1.12rem;font-weight:800;color:#0f2f2b;line-height:1.2}
+[data-theme='dark'] .rm-title{color:var(--text)}
+.lesson-seals{display:flex;flex-wrap:wrap;gap:5px}
+.lesson-seal{border-radius:999px;padding:4px 8px;font-size:.72rem;font-weight:850;line-height:1}
+.seal-green{background:#eaf6ee;color:#17663d}
+.seal-blue{background:#e3f0ff;color:#245b9c}
+.seal-amber{background:#fff3d6;color:#8a5a00}
+.rm-foot{display:flex;gap:8px;align-items:center}
+.rm-stats{font-size:.76rem;color:#7b8d80}
+.rm-cta{display:none}
+.milestone-icon{display:none}
+.milestone-kicker{font-size:.72rem;font-weight:900;letter-spacing:.1em;color:#5b7a72}
+.milestone-copy strong{font-size:1.12rem;color:#0f2f2b}
+[data-theme='dark'] .milestone-copy strong{color:var(--text)}
+.milestone-copy small{color:#7b8d80}
+.milestone-cta{display:none}
+/* Card Dante tracejado + Continuar verde grande embaixo */
+.dante-line{display:flex;align-items:center;gap:12px;margin:14px 0;background:#fff;border:1px dashed #7fd8ca;border-radius:18px;padding:12px 14px;font-size:.92rem;line-height:1.4;color:#0f2f2b}
+[data-theme='dark'] .dante-line{background:var(--surface);color:var(--text)}
+.dante-avatar{flex:0 0 auto;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:19px;background:linear-gradient(135deg,#ffb340,#f06423);box-shadow:0 4px 0 rgba(0,0,0,.2);border:2px solid rgba(255,255,255,.75)}
+.preview-continue{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom));z-index:20;
+  background:linear-gradient(180deg,#34c759,#22a84b)!important;color:#fff!important;border:0!important;border-radius:20px!important;
+  box-shadow:0 6px 0 #17803a,0 14px 28px rgba(34,168,75,.3)!important;padding:18px 20px!important;
+  display:flex;align-items:center;gap:12px;width:100%;text-align:left;font-size:1.05rem;font-weight:900}
+.preview-continue:active{transform:translateY(3px);box-shadow:0 3px 0 #17803a!important}
+.preview-continue .tcb-play{display:grid;place-items:center}
+.preview-continue .tcb-play svg{background:transparent;color:#fff;box-shadow:none;width:22px;height:22px;padding:0}
+.preview-continue .tcb-main{flex:1;min-width:0}
+.preview-continue .tcb-meta{margin-left:auto;color:#d9f7e3;font-weight:800;font-size:.85rem;white-space:nowrap}
+@media (min-width:961px){.preview-continue{bottom:16px}}
+@media (max-width:640px){
+  .roadmap-card,.roadmap-milestone-card{padding:14px 36px 14px 104px;min-height:96px;border-radius:20px}
+  .lesson-art{width:72px;height:72px;font-size:34px;left:14px}
+  .unit-banner h3{font-size:1.35rem}
+  .preview-continue{bottom:calc(78px + env(safe-area-inset-bottom));padding:16px!important}
+}
