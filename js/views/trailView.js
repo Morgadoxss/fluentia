@@ -22,7 +22,7 @@ import {
   CEFR_BANDS,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261222j';
+} from '../data/curriculum.js?v=20261222l';
 import {
   buildCorrectionDiff,
   evaluateChoiceQuestions,
@@ -30,9 +30,9 @@ import {
   scoreDictation,
   scoreExitExam,
   EXIT_EXAM_PASS_PERCENT,
-} from '../services/learningEngine.js?v=20261222j';
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222j';
-import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222j';
+} from '../services/learningEngine.js?v=20261222l';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222l';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222l';
 import {
   getState,
   setActiveLanguage,
@@ -52,11 +52,11 @@ import {
   recordExitExamResult,
   getExitExamResult,
   getReviewQueueForLang,
-} from '../services/storage.js?v=20261222j';
+} from '../services/storage.js?v=20261222l';
 import {
   downloadChapterAudioPack,
   getChapterOfflineState,
-} from '../services/offlineManager.js?v=20261222j';
+} from '../services/offlineManager.js?v=20261222l';
 import {
   escapeHtml,
   isSameAnswer,
@@ -71,11 +71,11 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261222j';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261222j';
-import { playSfx } from '../services/sfx.js?v=20261222j';
-import { getDailyPill } from '../data/audioPills.js?v=20261222j';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261222j';
+} from '../services/speech.js?v=20261222l';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261222l';
+import { playSfx } from '../services/sfx.js?v=20261222l';
+import { getDailyPill } from '../data/audioPills.js?v=20261222l';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222l';
 
 function normWordToken(w) {
   return String(w || '')
@@ -233,6 +233,29 @@ function exerciseTypeLabel(type) {
     'open-speaking': 'Fala espontânea',
   };
   return map[type] || 'Exercício';
+}
+
+
+const LESSON_ART = [
+  ['linear-gradient(145deg,#fde68a,#f59e0b)','👋'],['linear-gradient(145deg,#99f6e4,#0d9488)','🌍'],
+  ['linear-gradient(145deg,#bfdbfe,#2563eb)','💼'],['linear-gradient(145deg,#ddd6fe,#7c3aed)','🎙️'],
+  ['linear-gradient(145deg,#fecdd3,#e11d48)','☕'],['linear-gradient(145deg,#a7f3d0,#059669)','🧭'],
+  ['linear-gradient(145deg,#fde68a,#d97706)','✈️'],['linear-gradient(145deg,#bae6fd,#0284c7)','🏠'],
+  ['linear-gradient(145deg,#fbcfe8,#db2777)','🎬'],['linear-gradient(145deg,#c7d2fe,#4f46e5)','📚'],
+];
+function lessonArt(lesson) {
+  const seed = String(lesson.id || lesson.title || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+  const [bg, icon] = LESSON_ART[seed % LESSON_ART.length];
+  return `<span class="lesson-art" style="background:${bg}" aria-hidden="true">${icon}</span>`;
+}
+function lessonSeals(lesson) {
+  const types = new Set((lesson.exercises || []).map((e) => e.type));
+  const seals = [];
+  if (types.has('listening') || types.has('dictation') || types.has('dialogue')) seals.push('🎧 Escuta');
+  if (types.has('speaking') || types.has('open-speaking')) seals.push('🗣️ Fala');
+  if (types.has('free-writing') || types.has('fill-blank')) seals.push('✍️ Escrita');
+  if (types.has('word-bank') || types.has('reading')) seals.push('🧩 Frases');
+  return seals.slice(0, 3).map((s) => `<span class="lesson-seal">${s}</span>`).join('');
 }
 
 export function renderTrailView(root, { showToast, navigate }) {
@@ -412,10 +435,12 @@ export function renderTrailView(root, { showToast, navigate }) {
                                   <span class="rm-xp-chip ${done ? 'is-done' : ''}">${done ? `${done.bestAccuracy}%` : exploring ? 'Exploração · sem XP' : `+${lesson.xp} XP`}</span>
                                 </div>
                                 <strong class="rm-title">${escapeHtml(lesson.title)}</strong>
+                                <div class="lesson-seals">${lessonSeals(lesson)}</div>
                                 <div class="rm-foot">
                                   <span class="rm-stats">${lesson.exercises.length} exercícios · ~${lesson.durationMin} min</span>
                                   <span class="rm-cta">${inProg ? 'Retomar' : isNext ? 'Começar' : done ? 'Revisar' : 'Abrir'}</span>
                                 </div>
+                                ${lessonArt(lesson)}
                               </button>
                             </div>
                           `;

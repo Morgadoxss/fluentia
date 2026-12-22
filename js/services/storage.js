@@ -9,14 +9,14 @@ import {
   getLessons,
   getAllVocabItems,
   getLessonsByLevel,
-} from '../data/curriculum.js?v=20261222j';
-import { fixMojibakeText, fixMojibakeDeep, sanitizeChatHistory } from '../utils/textFix.js?v=20261222j';
-import { saveCloudProgress } from './supabaseClient.js?v=20261222j';
-import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261222j';
-import { scheduleReview, getReviewQueue } from './learningEngine.js?v=20261222j';
+} from '../data/curriculum.js?v=20261222l';
+import { fixMojibakeText, fixMojibakeDeep, sanitizeChatHistory } from '../utils/textFix.js?v=20261222l';
+import { saveCloudProgress } from './supabaseClient.js?v=20261222l';
+import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261222l';
+import { scheduleReview, getReviewQueue } from './learningEngine.js?v=20261222l';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
-const THEME_KEY = 'fluentia_theme_v2';
+const THEME_KEY = 'fluentia_theme_v3';
 const GEMINI_SESSION_KEY = 'fluentia_gemini_session';
 const GEMINI_LOCAL_KEY = 'fluentia_gemini_local_v1';
 
@@ -87,9 +87,9 @@ function stripGeminiConfig(obj) {
 
 function getSavedTheme() {
   try {
-    return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+    return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
   } catch {
-    return 'dark';
+    return 'light';
   }
 }
 

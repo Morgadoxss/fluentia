@@ -4964,3 +4964,145 @@ button.unit-banner-left:focus-visible, button.chapter-chevron:focus-visible, .ra
   .audio-controls-row .btn{flex:1 1 140px}
   .pron-phrase-box{padding:16px 14px}
 }
+
+/* ================= Verde-Água Fresco (v20261222l) =================
+   Lista editorial clara, imagem circular à direita, selos de prática.
+   Tema claro é o padrão; o escuro segue coerente em verde-água profundo. */
+:root {
+  --bg: #f4fcfa;
+  --surface: #ffffff;
+  --surface-2: #e0f7f4;
+  --surface-elev: #ffffff;
+  --text: #0f2f2b;
+  --text-muted: #4b6b66;
+  --border: #d3efe9;
+  --border-strong: #bfe9e2;
+  --primary: #14b8a6;
+  --primary-dark: #0f766e;
+  --primary-soft: rgba(20, 184, 166, 0.13);
+  --accent-blue: #0ea5b7;
+  --accent-blue-dark: #0e7490;
+  --accent-blue-soft: rgba(14, 165, 183, 0.12);
+  --accent-oddi: #0f766e;
+  --accent-oddi-dark: #115e59;
+  --accent-oddi-soft: rgba(15, 118, 110, 0.12);
+  --radius: 18px;
+  --shadow: 0 4px 0 #dcf3ee, 0 10px 24px rgba(15, 118, 110, 0.07);
+  --shadow-lg: 0 24px 56px rgba(15, 47, 43, 0.16);
+}
+[data-theme='dark'] {
+  --bg: #07211d;
+  --surface: #0b2e29;
+  --surface-2: #0f3a34;
+  --surface-elev: #123f39;
+  --text: #ecfdf9;
+  --text-muted: #a7d8cf;
+  --border: rgba(45, 212, 191, 0.22);
+  --border-strong: rgba(45, 212, 191, 0.38);
+  --primary: #2dd4bf;
+  --primary-dark: #5eead4;
+  --primary-soft: rgba(45, 212, 191, 0.16);
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.38);
+}
+html, body {
+  background: linear-gradient(180deg, #e0f7f4, #f4fcfa 48%, #ffffff);
+  color: var(--text);
+}
+[data-theme='dark'] body {
+  background: linear-gradient(180deg, #0a2e29, #07211d 55%, #051714);
+}
+.brand-logo { background: linear-gradient(135deg, #2dd4bf, #0f766e); box-shadow: 0 6px 18px rgba(20,184,166,.35), inset 0 1px 0 rgba(255,255,255,.35); }
+.brand-accent { color: var(--primary-dark); }
+.dock-inner { border-color: var(--border-strong); background: color-mix(in srgb, var(--surface) 92%, transparent); }
+.dock-nav { background: var(--surface-2); border-color: var(--border); }
+.nav-item.active { background: #fff; color: #0f766e; border-color: #bfe9e2; box-shadow: 0 3px 0 #bfe9e2; }
+[data-theme='dark'] .nav-item.active { background: var(--surface-elev); color: #5eead4; border-color: var(--border-strong); box-shadow: 0 3px 0 rgba(0,0,0,.35); }
+.lang-btn.active, .pill-btn, .stat-pill, .daily-pill, .tutor-pill, .level-select {
+  border-color: var(--border-strong);
+}
+.lang-btn.active { background: #14b8a6; color: #fff; }
+.btn-primary, .auth-main-cta, .auth-hero-cta {
+  background: linear-gradient(180deg, #2dd4bf, #14b8a6);
+  color: #06302a; border: 1px solid #0f766e;
+  box-shadow: 0 5px 0 #0f766e;
+}
+.btn-primary:active, .auth-main-cta:active { transform: translateY(3px); box-shadow: 0 2px 0 #0f766e; }
+.btn-secondary { background: #fff; color: #0f766e; border: 1px solid #bfe9e2; box-shadow: 0 4px 0 #dcf3ee; }
+[data-theme='dark'] .btn-secondary { background: var(--surface-elev); color: #5eead4; border-color: var(--border-strong); box-shadow: 0 4px 0 rgba(0,0,0,.35); }
+.card, .auth-card, .boot-card, .kpi-card, .exit-exam-card {
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.text-input, .textarea-input, select, .level-select {
+  background: var(--surface); color: var(--text); border: 1px solid var(--border-strong);
+}
+.text-input:focus, .textarea-input:focus { outline: 2px solid #14b8a6; border-color: #14b8a6; }
+.auth-hero h1 { color: #0f2f2b; letter-spacing: -0.035em; }
+[data-theme='dark'] .auth-hero h1 { color: var(--text); }
+.auth-oddi-note { background: #e0f7f4; border: 1px solid #bfe9e2; color: #0f2f2b; }
+[data-theme='dark'] .auth-oddi-note { background: var(--surface-2); color: var(--text); border-color: var(--border-strong); }
+.auth-oddi-icon { background: #0f766e; color: #fff; border-radius: 50%; }
+/* Trilha: continuar escuro + lista editorial */
+.trail-continue-btn {
+  background: #0f2f2b !important; color: #ecfdf9 !important;
+  border: 1px solid #0f2f2b !important; border-radius: 18px !important;
+  box-shadow: 0 7px 0 #bfe9e2 !important; padding: 16px 18px !important;
+  display: flex; align-items: center; gap: 12px; text-align: left; width: 100%;
+}
+.trail-continue-btn svg { background: #2dd4bf; color: #06302a; border-radius: 50%; padding: 9px; width: 38px; height: 38px; box-shadow: 0 5px 0 #0f766e; flex: none; }
+.trail-continue-btn .tcb-meta { margin-left: auto; color: #99f6e4; font-weight: 800; }
+.unit-card { background: transparent; border: 0; box-shadow: none; }
+.unit-banner { background: transparent !important; border: 0 !important; padding: 18px 4px 8px !important; }
+.unit-banner-icon { background: linear-gradient(135deg,#2dd4bf,#0f766e) !important; color: #fff !important; border-radius: 50% !important; }
+.unit-banner-kicker { color: #0f766e !important; letter-spacing: .08em; }
+.roadmap-list { background: transparent; padding: 6px 2px 14px; gap: 10px; }
+.roadmap-row, .roadmap-milestone-row { grid-template-columns: minmax(0,1fr); }
+.roadmap-rail { display: none; }
+.roadmap-card, .roadmap-milestone-card {
+  position: relative; text-align: left; width: 100%;
+  background: #fff; color: #0f2f2b; border: 1px solid #d3efe9; border-radius: 18px;
+  box-shadow: 0 4px 0 #dcf3ee; padding: 14px 92px 14px 16px; cursor: pointer;
+  display: flex; flex-direction: column; gap: 6px;
+}
+[data-theme='dark'] .roadmap-card, [data-theme='dark'] .roadmap-milestone-card {
+  background: var(--surface); color: var(--text); border-color: var(--border); box-shadow: 0 4px 0 rgba(0,0,0,.35);
+}
+.roadmap-card.is-next, .roadmap-milestone-card.is-next { border-color: #14b8a6; box-shadow: 0 5px 0 #a7e8dd; }
+.roadmap-card.done { opacity: .92; }
+.lesson-art {
+  position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+  width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 30px; border: 3px solid #e0f7f4; box-shadow: 0 6px 16px rgba(15,118,110,.18);
+}
+.lesson-seals { display: flex; flex-wrap: wrap; gap: 6px; }
+.lesson-seal { background: #e0f7f4; color: #0f766e; border-radius: 999px; padding: 2px 9px; font-size: .72rem; font-weight: 800; }
+[data-theme='dark'] .lesson-seal { background: var(--surface-2); color: #5eead4; }
+.rm-topic-chip { background: #e0f7f4 !important; color: #0f766e !important; border: 0 !important; }
+.rm-next-pill { background: #14b8a6 !important; color: #fff !important; }
+.rm-cta, .milestone-cta { color: #0f766e; font-weight: 900; }
+.level-mini-bar, .daily-bar, .mission-bar { background: #d3efe9; }
+.level-mini-fill, .daily-bar-fill { background: linear-gradient(90deg,#2dd4bf,#0f766e) !important; }
+/* Lição e exercícios */
+.grammar-guide-card, .grammar-example, .correction-card, .feedback-panel, .flashcard {
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.option-btn { background: var(--surface); border: 1px solid var(--border-strong); color: var(--text); box-shadow: 0 4px 0 #dcf3ee; border-radius: 16px; }
+[data-theme='dark'] .option-btn { box-shadow: 0 4px 0 rgba(0,0,0,.35); }
+.option-btn:hover { border-color: #14b8a6; }
+.audio-controls-row .btn, .pron-practice-bar .btn { min-height: 44px; }
+.corr-diff-card { border-color: #bfe9e2; }
+/* Chat/Dante, revisão, social, progresso, configurações */
+.chat-panel, .chat-composer, .live-stage-card, .live-config-card, .league-row, .badge-card, .goal-ring-card, .buddy-pair-card, .forum-post {
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.live-msg.ai, .chat-msg-ai { background: #e0f7f4; color: #0f2f2b; }
+[data-theme='dark'] .live-msg.ai { background: var(--surface-2); color: var(--text); }
+.live-msg.user { background: #0f766e; color: #fff; }
+.tag-green { background: #e0f7f4; color: #0f766e; }
+.exploration-banner { background: #e0f7f4; border: 1px solid #bfe9e2; color: #0f2f2b; }
+[data-theme='dark'] .exploration-banner { background: var(--surface-2); color: var(--text); }
+.sandbox-banner { background: #0f2f2b; color: #ecfdf9; }
+@media (max-width: 640px) {
+  .roadmap-card, .roadmap-milestone-card { padding-right: 84px; }
+  .lesson-art { width: 56px; height: 56px; font-size: 26px; right: 12px; }
+  .trail-continue-btn { padding: 14px !important; }
+}
