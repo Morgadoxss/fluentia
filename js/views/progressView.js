@@ -20,8 +20,8 @@ import {
   setPlacementResult,
   exportProgressJson,
   resetAllProgress,
-} from '../services/storage.js?v=20261221o';
-import { escapeHtml, speakText } from '../services/speech.js?v=20261221o';
+} from '../services/storage.js?v=20261221x';
+import { escapeHtml, speakText } from '../services/speech.js?v=20261221x';
 import { REGIONS } from '../services/socialService.js?v=20261221o';
 import {
   isOnline,
@@ -200,7 +200,7 @@ export function renderProgressView(root, { showToast, navigate }) {
           ['Vocabulário', state.skills.vocabulary],
           ['Escuta (Listening)', state.skills.listening],
           ['Fala (Speaking)', state.skills.speaking],
-          ['Pronúncia (ELSA)', state.skills.pronunciation],
+          ['Pronúncia', state.skills.pronunciation],
         ]
           .map(
             ([label, val]) => `

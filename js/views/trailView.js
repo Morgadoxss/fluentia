@@ -28,7 +28,7 @@ import {
   logMistake,
   addVocabToDeck,
   getLevelProgress,
-} from '../services/storage.js?v=20261221o';
+} from '../services/storage.js?v=20261221x';
 import {
   escapeHtml,
   isSameAnswer,
@@ -43,8 +43,8 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221o';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221o';
+} from '../services/speech.js?v=20261221x';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221x';
 import { playSfx } from '../services/sfx.js?v=20261221o';
 import { getDailyPill } from '../data/audioPills.js?v=20261221o';
 
@@ -751,16 +751,38 @@ export function openLessonPlayer(lessonOrId, { showToast, onFinish }) {
     const pill = document.getElementById('pl-autospeak-toggle');
     if (!pill) return;
     pill.classList.toggle('is-loading', busy);
+    const labelEl = pill.querySelector('.audio-switch-label');
+    if (!labelEl) return;
     const autoOn = getState().autoSpeak !== false;
     if (busy) {
-      pill.textContent = '⏳ Áudio...';
+      labelEl.textContent = 'Áudio...';
     } else if (activePlayer?.phase === 'grammar') {
-      pill.textContent = autoOn ? '🔊 Auto: ON' : '🔇 Auto: OFF';
+      labelEl.textContent = autoOn ? 'Áudio automático' : 'Mudo';
     } else {
-      pill.textContent = autoOn ? '🔊 Auto' : '🔇 Mudo';
+      labelEl.textContent = autoOn ? 'Som' : 'Mudo';
     }
   });
   renderPlayer();
+}
+
+function renderAudioSwitch(autoOn, compact = false) {
+  const iconSvg = autoOn
+    ? `<svg class="audio-switch-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`
+    : `<svg class="audio-switch-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
+  const label = compact ? (autoOn ? 'Som' : 'Mudo') : (autoOn ? 'Áudio automático' : 'Mudo');
+  return `
+    <button
+      class="audio-switch-btn ${autoOn ? 'on' : ''} ${compact ? 'compact' : ''}"
+      id="pl-autospeak-toggle"
+      type="button"
+      role="switch"
+      aria-checked="${autoOn}"
+      title="Ativar ou desativar pronúncia automática"
+    >
+      ${iconSvg}
+      <span class="audio-switch-label">${label}</span>
+      <span class="audio-switch-track" aria-hidden="true"><span class="audio-switch-thumb"></span></span>
+    </button>`;
 }
 
 function closeLessonPlayer() {
@@ -789,10 +811,7 @@ function renderPlayer() {
     body.innerHTML = `
       <div class="player-wrap">
         <div class="player-top">
-          <span class="tag tag-blue">${lesson.icon} Guia rápido · estilo Busuu</span>
-          <button class="autospeak-pill ${autoOn ? 'on' : ''}" id="pl-autospeak-toggle" type="button" title="Falar pronúncia automaticamente ao entrar nas telas">
-            ${autoOn ? '🔊 Auto: ON' : '🔇 Auto: OFF'}
-          </button>
+          ${renderAudioSwitch(autoOn, false)}
           <span class="muted" style="margin-left:auto;font-size:0.84rem;">${lesson.exercises.length} exercícios</span>
           <button class="icon-btn" id="pl-close" type="button" aria-label="Fechar lição">✕</button>
         </div>
@@ -1261,9 +1280,7 @@ function renderPlayer() {
       <div class="player-top">
         <button class="icon-btn" id="pl-close" type="button" aria-label="Fechar lição">✕</button>
         <div class="player-progress"><div class="player-progress-fill" style="width:${progressPct}%"></div></div>
-        <button class="autospeak-pill ${state.autoSpeak !== false ? 'on' : ''}" id="pl-autospeak-toggle" type="button" title="Falar pronúncia automaticamente">
-          ${state.autoSpeak !== false ? '🔊 Auto' : '🔇 Mudo'}
-        </button>
+        ${renderAudioSwitch(state.autoSpeak !== false, true)}
         <span class="muted" style="font-weight:700;font-size:0.84rem;">${index + 1}/${lesson.exercises.length}</span>
       </div>
 

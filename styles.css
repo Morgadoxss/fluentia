@@ -904,6 +904,145 @@ button, input, select, textarea { font-family: inherit; }
   50% { opacity: 0.6; }
 }
 
+/* Switch moderno de áudio automático (sem caixa feia) */
+.audio-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+.audio-switch-btn:hover { border-color: var(--primary); color: var(--text); }
+.audio-switch-btn.compact { padding: 4px 6px 4px 8px; gap: 6px; font-size: 0.74rem; }
+.audio-switch-btn.on {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: var(--primary-dark);
+}
+[data-theme='dark'] .audio-switch-btn.on { color: #6ee7b7; }
+.audio-switch-btn.is-loading {
+  border-color: var(--accent-blue);
+  color: var(--accent-blue);
+  animation: pulseAudioLoad 1s ease-in-out infinite;
+}
+.audio-switch-icon { flex-shrink: 0; }
+.audio-switch-track {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.42);
+  flex-shrink: 0;
+  transition: background 0.18s ease;
+}
+.audio-switch-btn.on .audio-switch-track { background: #10b981; }
+.audio-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.audio-switch-btn.on .audio-switch-thumb { transform: translateX(12px); }
+
+/* Cards instantâneos de escolha de voz no modal */
+.voice-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.voice-pick-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.voice-pick-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+.voice-pick-card:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+.voice-pick-card.active {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.14);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+}
+.vp-emoji { font-size: 1.55rem; line-height: 1; flex-shrink: 0; }
+.vp-info { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.vp-info strong { font-size: 0.9rem; line-height: 1.2; }
+.vp-info .muted { font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vp-play {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.voice-pick-card.active .vp-play {
+  background: #10b981;
+  border-color: #10b981;
+  color: #ffffff;
+}
+.advanced-voice-details {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+  padding: 8px 12px;
+}
+.advanced-voice-details summary {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.advanced-voice-details summary::-webkit-details-marker { display: none; }
+.advanced-voice-details summary::after { content: '▾'; margin-left: auto; transition: transform 0.16s ease; }
+.advanced-voice-details[open] summary::after { transform: rotate(180deg); }
+.advanced-voice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 520px) {
+  .voice-pick-grid { grid-template-columns: 1fr; }
+}
+
 .btn-rec-active {
   background: #b91c1c !important;
   border-color: #ef4444 !important;
