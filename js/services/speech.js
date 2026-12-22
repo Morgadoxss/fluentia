@@ -238,10 +238,12 @@ function pickTtsModelsToTry() {
 function formatTtsError(status, detail) {
   const msg = String(detail || '');
   if (status === 429 || /rate limit|too_many_requests|quota/i.test(msg)) {
-    return 'Limite diário gratuito do Gemini TTS atingido (Free Tier) — usando voz do navegador';
+    return 'Limite diário gratuito do Gemini TTS atingido hoje (Free Tier)';
   }
   return `HTTP ${status}${msg ? ` — ${msg.slice(0, 120)}` : ''}`;
 }
+
+const MALE_GEMINI_VOICES = new Set(['Charon', 'Fenrir', 'Puck', 'Achird']);
 
 function getStaticAudioUrl(text, accent = 'en-US') {
   return resolveStaticAudioPath(langPrefixOf(accent), text, speechConfig.studioVoice || 'female');
@@ -1227,6 +1229,39 @@ async function streamGeminiTts(clean, { accent, rate, playbackRate, voice, cache
     if (activeAbort === controller) activeAbort = null;
     emitSpeechBusy(false);
     if (seq !== speechSeqId) return;
+
+    // 1º fallback: nossa Voz Neural de Estúdio (10.474 MP3s · 0ms) em vez do robótico Microsoft Daniel!
+    const prefGender = MALE_GEMINI_VOICES.has(voice) ? 'male' : 'female';
+    const staticUrl = resolveStaticAudioPath(langPrefixOf(accent), clean, prefGender);
+    if (staticUrl) {
+      playStaticStudioAudio(staticUrl, clean, {
+        accent,
+        rate,
+        seq,
+        onStart,
+        onEnd,
+        onStatus: (st) =>
+          onStatus?.({
+            ...st,
+            voice: `${st.voice} (${prefGender === 'male' ? 'Masculina' : 'Feminina'})`,
+            error: reason,
+          }),
+        onFail: () => {
+          if (seq !== speechSeqId) return;
+          speakWithBrowser(clean, {
+            accent,
+            rate,
+            seq,
+            onStart,
+            onEnd,
+            onStatus,
+            fallbackError: reason,
+          });
+        },
+      });
+      return;
+    }
+
     speakWithBrowser(clean, {
       accent,
       rate,
