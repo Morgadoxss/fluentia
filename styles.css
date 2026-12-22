@@ -4780,3 +4780,16 @@ button.unit-banner-left:focus-visible, button.chapter-chevron:focus-visible, .ra
   .sandbox-banner { align-items: stretch; }
   .sandbox-banner-actions .btn { flex: 1; }
 }
+
+/* Fase 1 B2: tipos novos de exercício + prova de saída */
+.skill-exercise { display: flex; flex-direction: column; gap: 12px; }
+.skill-textarea { width: 100%; resize: vertical; min-height: 84px; line-height: 1.5; }
+.skill-question { display: flex; flex-direction: column; gap: 4px; }
+.dialogue-lines { display: flex; flex-direction: column; gap: 8px; }
+.dialogue-line { padding: 10px 12px; border: 1px solid var(--border, rgba(127,127,127,.25)); border-radius: 12px; background: var(--surface-2); line-height: 1.5; }
+.reading-passage { padding: 14px 16px; border: 1px solid var(--border, rgba(127,127,127,.25)); border-radius: 14px; background: var(--surface-2); line-height: 1.65; font-size: 1.02rem; }
+.exit-exam-card .level-mini-bar { max-width: 420px; }
+@media (max-width: 640px) {
+  .exit-exam-card .btn { flex: 1 1 100%; }
+  .skill-textarea { min-height: 72px; }
+}

@@ -16,10 +16,22 @@ import {
   buildChapterPracticeLesson,
   buildLevelInfinitePractice,
   buildWeaknessDrillLesson,
+  buildCompleteSkillPractice,
+  buildBandExitExamLesson,
+  getBandProgress,
+  CEFR_BANDS,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261222a';
-import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222a';
+} from '../data/curriculum.js?v=20261222b';
+import {
+  evaluateChoiceQuestions,
+  evaluateOpenResponse,
+  scoreDictation,
+  scoreExitExam,
+  EXIT_EXAM_PASS_PERCENT,
+} from '../services/learningEngine.js?v=20261222b';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222b';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222b';
 import {
   getState,
   setActiveLanguage,
@@ -36,11 +48,14 @@ import {
   claimDailyMissionChest,
   getOpenMistakesCount,
   isExplorationLevel,
-} from '../services/storage.js?v=20261222a';
+  recordExitExamResult,
+  getExitExamResult,
+  getReviewQueueForLang,
+} from '../services/storage.js?v=20261222b';
 import {
   downloadChapterAudioPack,
   getChapterOfflineState,
-} from '../services/offlineManager.js?v=20261222a';
+} from '../services/offlineManager.js?v=20261222b';
 import {
   escapeHtml,
   isSameAnswer,
@@ -55,11 +70,11 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261222a';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261222a';
-import { playSfx } from '../services/sfx.js?v=20261222a';
-import { getDailyPill } from '../data/audioPills.js?v=20261222a';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261222a';
+} from '../services/speech.js?v=20261222b';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261222b';
+import { playSfx } from '../services/sfx.js?v=20261222b';
+import { getDailyPill } from '../data/audioPills.js?v=20261222b';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222b';
 
 function normWordToken(w) {
   return String(w || '')
@@ -210,6 +225,11 @@ function exerciseTypeLabel(type) {
     listening: 'Escuta (Listening)',
     speaking: 'Fala (Speaking)',
     'error-hunt': 'Caça ao erro',
+    dialogue: 'Diálogo (ouvir antes de ler)',
+    reading: 'Leitura e compreensão',
+    dictation: 'Ditado',
+    'free-writing': 'Escrita livre',
+    'open-speaking': 'Fala espontânea',
   };
   return map[type] || 'Exercício';
 }
@@ -259,6 +279,8 @@ export function renderTrailView(root, { showToast, navigate }) {
   const enPct = enStats.lessonsCount ? Math.round((enDone / enStats.lessonsCount) * 100) : 0;
   const esPct = esStats.lessonsCount ? Math.round((esDone / esStats.lessonsCount) * 100) : 0;
   const openMistakesCount = getOpenMistakesCount(lang, state);
+  const levelBands = CEFR_BANDS.filter((b) => b.levelId === state.activeLevel);
+  const reviewQueue = getReviewQueueForLang(lang, state);
 
   root.innerHTML = `
     <div class="trail-workspace">
@@ -384,6 +406,40 @@ export function renderTrailView(root, { showToast, navigate }) {
               <button class="btn btn-primary btn-sm" id="exploration-back" type="button">Voltar para ${escapeHtml(trackMeta.name)}</button>
             </div>
           </section>` : ''}
+
+        <section class="card exit-exam-card" aria-label="Faixas, treino completo e prova de saída" style="margin-bottom:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <h3 style="margin:0;">Faixas ${levelBands.map((b) => b.id).join(' e ')} · prova de saída</h3>
+              <p class="muted" style="font-size:0.84rem;margin-top:4px;max-width:640px;">
+                A faixa só é considerada concluída com as lições feitas <strong>e</strong> nota mínima de ${EXIT_EXAM_PASS_PERCENT}% na prova cumulativa.
+                Nada fica travado: exploração livre continua aberta${exploring ? ' (sem XP fora da sua trilha)' : ''}.
+                ${reviewQueue.dueTodayCount ? `Você tem <strong>${reviewQueue.dueTodayCount} revisão(ões) vencendo hoje</strong> na aba Revisão.` : 'Nenhuma revisão vencendo hoje.'}
+              </p>
+            </div>
+            <button class="btn btn-primary btn-sm" id="btn-skill-practice" type="button">Treino completo: diálogo, leitura, ditado, escrita e fala</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">
+            ${levelBands.map((band) => {
+              const bp = getBandProgress(band.id, lang, state.completedLessons);
+              const exam = getExitExamResult(band.id, lang, state);
+              const bandDone = bp.allLessonsDone && exam?.passed;
+              return `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--border, rgba(127,127,127,0.25));border-radius:12px;padding:10px 12px;">
+                  <div style="min-width:220px;flex:1;">
+                    <strong>${escapeHtml(band.label)}</strong>
+                    <span class="tag ${bandDone ? 'tag-green' : ''}" style="margin-left:6px;">${bandDone ? 'Faixa concluída' : exam?.passed ? 'Prova aprovada · faltam lições' : bp.allLessonsDone ? 'Lições feitas · falta a prova' : 'Em andamento'}</span>
+                    <div class="muted" style="font-size:0.82rem;margin-top:4px;">
+                      ${bp.done}/${bp.total} lições (${bp.percent}%)${band.targetLessons ? ` · meta do plano: ${band.targetLessons} lições e ~${band.targetVocabCumulative.toLocaleString('pt-BR')} termos acumulados` : ''}
+                      ${exam ? ` · prova: melhor nota ${exam.bestPercent}% em ${exam.attempts} tentativa(s)` : ' · prova ainda não feita'}
+                    </div>
+                    <div class="level-mini-bar" style="margin-top:6px;"><div class="level-mini-fill" style="width:${bp.percent}%;"></div></div>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" data-exit-exam="${band.id}" type="button">${exam ? 'Refazer prova de saída' : 'Fazer prova de saída'} ${band.id}</button>
+                </div>`;
+            }).join('')}
+          </div>
+        </section>
 
         <div class="chapters-stack path-units-stack">
           ${(() => {
@@ -704,6 +760,38 @@ export function renderTrailView(root, { showToast, navigate }) {
     openLessonPlayer(infiniteLesson, {
       showToast,
       onFinish: () => renderTrailView(root, { showToast, navigate }),
+    });
+  });
+
+  root.querySelector('#btn-skill-practice')?.addEventListener('click', () => {
+    const st = getState();
+    const skillLesson = buildCompleteSkillPractice(state.activeLevel, st.activeLanguage || 'en');
+    if (!skillLesson || !skillLesson.exercises.length) return;
+    openLessonPlayer(skillLesson, {
+      showToast,
+      onFinish: () => renderTrailView(root, { showToast, navigate }),
+    });
+  });
+
+  root.querySelectorAll('[data-exit-exam]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const st = getState();
+      const bandId = btn.dataset.exitExam;
+      const bp = getBandProgress(bandId, lang, st.completedLessons);
+      if (!bp.allLessonsDone || exploring) {
+        const reason = exploring
+          ? 'Você está em exploração livre fora da sua trilha atual; a prova não gera XP aqui.'
+          : `Ainda faltam ${bp.total - bp.done} lição(ões) da faixa ${bandId}. A nota só conclui a faixa com as lições feitas.`;
+        const proceed = window.confirm(`${reason} Quer fazer a prova mesmo assim para medir onde você está?`);
+        if (!proceed) return;
+      }
+      const prev = getExitExamResult(bandId, lang, st);
+      const examLesson = buildBandExitExamLesson(bandId, lang, (prev?.attempts || 0) + 1);
+      if (!examLesson || !examLesson.exercises.length) return;
+      openLessonPlayer(examLesson, {
+        showToast,
+        onFinish: () => renderTrailView(root, { showToast, navigate }),
+      });
     });
   });
 
@@ -1064,6 +1152,11 @@ export function openLessonPlayer(lessonOrId, { showToast, onFinish, forceRestart
     wordBankOrders: {},
     selectedBlank: '',
     typedAnswer: '',
+    questionAnswers: {},
+    dialogueRevealed: false,
+    openResponseMode: 'voice',
+    exerciseResults: [],
+    checking: false,
     pronResult: null,
     feedbackPronResult: null,
     grammarPronResults: {},
@@ -1320,12 +1413,15 @@ function renderPlayer() {
     const total = lesson.exercises.length;
     const accuracy = Math.round((activePlayer.correctCount / total) * 100);
     const earnedXp = Number(activePlayer.lastEarnedXp) || 0;
-    const passed = accuracy >= 60;
+    const isExitExam = Boolean(lesson.isExitExam);
+    const passPercent = isExitExam ? EXIT_EXAM_PASS_PERCENT : 60;
+    const passed = accuracy >= passPercent;
+    const examReport = isExitExam ? scoreExitExam(activePlayer.exerciseResults || []) : null;
     body.innerHTML = `
       <div class="player-wrap summary-celebrate" style="text-align:center;align-items:center;padding:34px 28px;position:relative;overflow-y:auto;">
         ${passed ? renderConfettiBurst() : ''}
         <div style="font-size:2.4rem;">${iconSvg(passed ? 'trophy' : 'alert', 44)}</div>
-        <h2 style="font-size:1.65rem;">${passed ? 'Lição concluída!' : 'Quase lá — tente novamente'}</h2>
+        <h2 style="font-size:1.65rem;">${isExitExam ? (passed ? `Prova de saída ${lesson.bandId} aprovada!` : `Prova de saída ${lesson.bandId}: ainda não foi desta vez`) : passed ? 'Lição concluída!' : 'Quase lá — tente novamente'}</h2>
         <p class="muted">${escapeHtml(lesson.title)}</p>
 
         <div class="score-row" style="width:100%;max-width:440px;">
@@ -1352,6 +1448,27 @@ function renderPlayer() {
           )}
         </div>
 
+        ${examReport ? `
+          <section class="card" style="width:100%;max-width:560px;text-align:left;">
+            <h3 style="margin-top:0;">Relatório da prova ${escapeHtml(lesson.bandId || '')}</h3>
+            <p class="muted" style="font-size:0.88rem;">${examReport.correct}/${examReport.total} acertos · nota ${examReport.percent}% · mínima ${examReport.passPercent}%</p>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              ${examReport.skills.map((sk) => `
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:0.84rem;font-weight:700;">
+                    <span>${escapeHtml(sk.skill)}</span><span>${sk.correct}/${sk.total} · ${sk.percent}%</span>
+                  </div>
+                  <div class="skill-bar-track"><div class="skill-bar-fill" style="width:${sk.percent}%;background:${sk.percent >= examReport.passPercent ? 'var(--primary)' : 'var(--accent-oddi)'};"></div></div>
+                </div>`).join('')}
+            </div>
+            ${examReport.weakSkills.length ? `<p style="margin-top:12px;font-size:0.9rem;"><strong>O que faltou:</strong> ${examReport.weakSkills.map((sk) => escapeHtml(sk.skill)).join(', ')}.</p>` : '<p style="margin-top:12px;font-size:0.9rem;"><strong>Nenhuma habilidade abaixo da mínima.</strong></p>'}
+            ${examReport.reinforcement.length ? `
+              <p class="muted" style="font-size:0.86rem;margin-top:8px;">Caminho de reforço (lições ligadas aos erros):</p>
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
+                ${examReport.reinforcement.map((r) => `<button class="btn btn-secondary btn-sm" data-reinforce-lesson="${escapeHtml(r.lessonId)}" type="button" style="justify-content:flex-start;">Reforçar: ${escapeHtml(r.title)} (${escapeHtml(r.skill)})</button>`).join('')}
+              </div>` : ''}
+          </section>` : ''}
+
         ${
           activePlayer.mistakeCount > 0
             ? `<span class="tag tag-red">${activePlayer.mistakeCount} erro(s) enviado(s) para Revisão</span>`
@@ -1369,6 +1486,14 @@ function renderPlayer() {
       openLessonPlayer(lesson.id, { showToast: activePlayer.showToast, onFinish: activePlayer.onFinish, forceRestart: true })
     );
     body.querySelector('#pl-finish')?.addEventListener('click', closeLessonPlayer);
+    body.querySelectorAll('[data-reinforce-lesson]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openLessonPlayer(btn.dataset.reinforceLesson, {
+          showToast: activePlayer.showToast,
+          onFinish: activePlayer.onFinish,
+        });
+      });
+    });
     return;
   }
 
@@ -1550,6 +1675,114 @@ function renderPlayer() {
         ${activePlayer.checked ? 'disabled' : ''}
       />
     `;
+  } else if (ex.type === 'dialogue' || ex.type === 'reading') {
+    const isDialogue = ex.type === 'dialogue';
+    const lines = Array.isArray(ex.lines) ? ex.lines : [];
+    const audioSourceNote = (text) =>
+      resolveStaticAudioPath(state.activeLanguage || 'en', text, state.studioVoice || 'female')
+        ? 'Áudio do curso'
+        : 'Voz do aparelho (frase nova, ainda sem áudio gravado do curso)';
+    const questionsHtml = (ex.questions || [])
+      .map((q, qi) => `
+        <div class="skill-question">
+          <strong>${escapeHtml(q.questionPt)}</strong>
+          <div class="option-grid" style="margin-top:8px;">
+            ${(q.options || [])
+              .map((opt, oi) => {
+                let cls = 'option-btn';
+                if (activePlayer.checked) {
+                  if (oi === q.correctIndex) cls += ' correct';
+                  else if (oi === activePlayer.questionAnswers[qi]) cls += ' wrong';
+                } else if (oi === activePlayer.questionAnswers[qi]) {
+                  cls += ' selected';
+                }
+                return `<button class="${cls}" data-question-idx="${qi}" data-question-opt="${oi}" type="button" ${activePlayer.checked ? 'disabled' : ''}><span>${escapeHtml(opt)}</span></button>`;
+              })
+              .join('')}
+          </div>
+        </div>`)
+      .join('');
+    interactionHtml = isDialogue
+      ? `
+      <div class="skill-exercise">
+        <div class="audio-controls-row">
+          <button class="btn btn-blue" id="pl-dialogue-play" type="button">🔊 Ouvir o diálogo inteiro</button>
+          <button class="btn btn-secondary" id="pl-dialogue-play-slow" type="button">🐢 Devagar</button>
+          <button class="btn btn-secondary" id="pl-dialogue-reveal" type="button" ${activePlayer.checked ? 'disabled' : ''}>${activePlayer.dialogueRevealed ? 'Ocultar texto' : 'Mostrar texto (depois de ouvir)'}</button>
+        </div>
+        <span class="muted" style="font-size:0.8rem;">${escapeHtml(audioSourceNote(lines[0]?.text || ''))}. Escute primeiro; o texto é apoio, não muleta.</span>
+        ${
+          activePlayer.dialogueRevealed || activePlayer.checked
+            ? `<div class="dialogue-lines">${lines
+                .map(
+                  (line) => `<div class="dialogue-line"><strong>${escapeHtml(line.speaker)}:</strong> <span>${escapeHtml(line.text)}</span>${activePlayer.checked && line.translationPt ? `<div class="muted" style="font-size:0.82rem;">${escapeHtml(line.translationPt)}</div>` : ''}</div>`
+                )
+                .join('')}</div>`
+            : '<p class="muted">Texto oculto por enquanto — confie no ouvido.</p>'
+        }
+        ${questionsHtml}
+      </div>`
+      : `
+      <div class="skill-exercise">
+        <div class="reading-passage">${escapeHtml(ex.passage || '')}</div>
+        <div class="audio-controls-row">
+          <button class="btn btn-secondary btn-sm" id="pl-reading-listen" type="button">🔊 Ouvir o texto</button>
+          <span class="muted" style="font-size:0.8rem;">${escapeHtml(audioSourceNote(ex.passage || ''))}</span>
+        </div>
+        ${questionsHtml}
+      </div>`;
+  } else if (ex.type === 'dictation') {
+    const hasStaticAudio = Boolean(
+      resolveStaticAudioPath(state.activeLanguage || 'en', ex.audioText || ex.answerEn, state.studioVoice || 'female')
+    );
+    interactionHtml = `
+      <div class="skill-exercise">
+        <div class="audio-controls-row">
+          <button class="btn btn-blue" id="pl-listen-normal" type="button">🔊 Ouvir o ditado</button>
+          <button class="btn btn-secondary" id="pl-listen-slow" type="button">🐢 Devagar (0.75x)</button>
+        </div>
+        <span class="muted" style="font-size:0.8rem;">${hasStaticAudio ? 'Áudio do curso.' : 'Voz do aparelho (frase nova, ainda sem áudio gravado do curso).'} Escreva cada palavra que ouvir; a transcrição aparece depois.</span>
+        <textarea
+          id="pl-text-input"
+          class="text-input skill-textarea"
+          rows="3"
+          placeholder="Escreva exatamente o que você ouviu..."
+          ${activePlayer.checked ? 'disabled' : ''}
+        >${escapeHtml(activePlayer.typedAnswer)}</textarea>
+      </div>`;
+  } else if (ex.type === 'free-writing' || ex.type === 'open-speaking') {
+    const isSpeaking = ex.type === 'open-speaking';
+    const isRecOpen = activePlayer.isRecording && activePlayer.recordingTarget === 'open-speaking';
+    const wordCount = activePlayer.typedAnswer.trim() ? activePlayer.typedAnswer.trim().split(/\s+/).length : 0;
+    interactionHtml = `
+      <div class="skill-exercise">
+        ${
+          isSpeaking
+            ? `<div class="pron-phrase-box">
+                <div class="pron-phrase">${escapeHtml(ex.questionEn || '')}</div>
+                <div class="muted" style="font-size:0.86rem;">${escapeHtml(ex.questionPt || '')}</div>
+                <div class="audio-controls-row" style="justify-content:center;">
+                  <button class="btn btn-secondary btn-sm" id="pl-open-question-listen" type="button">🔊 Ouvir a pergunta</button>
+                  <button class="btn ${isRecOpen ? 'btn-rec-active' : 'btn-oddi'} btn-sm" id="pl-open-record-btn" type="button" ${activePlayer.checked ? 'disabled' : ''}>
+                    ${isRecOpen ? '⏹️ Parar gravação' : isSpeechRecognitionSupported() ? '🎙️ Responder falando' : '🎙️ Mic indisponível neste navegador'}
+                  </button>
+                </div>
+                ${isRecOpen ? `<div class="rec-live-banner"><span class="rec-dot"></span><span>Gravando sua resposta... <strong id="pl-live-transcript">${escapeHtml(activePlayer.liveTranscript ? `"${activePlayer.liveTranscript}"` : 'fale com suas palavras!')}</strong></span></div>` : ''}
+              </div>`
+            : ''
+        }
+        <textarea
+          id="pl-text-input"
+          class="text-input skill-textarea"
+          rows="5"
+          placeholder="${isSpeaking ? 'Sua fala aparece aqui. Se digitar em vez de falar, conta como escrita (sem XP de pronúncia).' : `Escreva em ${state.activeLanguage === 'es' ? 'espanhol' : 'inglês'}, com suas palavras...`}"
+          ${activePlayer.checked ? 'disabled' : ''}
+        >${escapeHtml(activePlayer.typedAnswer)}</textarea>
+        <span class="muted" style="font-size:0.82rem;">
+          ${wordCount}/${ex.minWords || 12} palavras${ex.keywords?.length ? ` · tente usar: ${escapeHtml(ex.keywords.join(', '))}` : ''}
+          ${isSpeaking ? ` · modo atual: ${activePlayer.openResponseMode === 'voice' ? 'falado no microfone' : 'digitado (escrita, sem XP de pronúncia)'}` : ''}
+        </span>
+      </div>`;
   }
 
   const fb = activePlayer.feedback;
@@ -1558,7 +1791,8 @@ function renderPlayer() {
       <div class="feedback-panel ${fb.isCorrect ? 'ok' : 'err'}">
         <div class="feedback-head">
           <span class="feedback-title">${fb.isCorrect ? '✅ Mandou bem!' : '❌ Quase! Veja a correção'}</span>
-          ${fb.score !== undefined ? `<span class="tag ${fb.isCorrect ? 'tag-green' : 'tag-red'}">Pronúncia: ${fb.score}%</span>` : ''}
+          ${fb.score !== undefined && fb.score !== null ? `<span class="tag ${fb.isCorrect ? 'tag-green' : 'tag-red'}">${ex.type === 'dictation' ? 'Palavras certas' : 'Pronúncia'}: ${fb.score}%</span>` : ''}
+          ${fb.engineNote ? `<span class="tag">${escapeHtml(fb.engineNote)}</span>` : ''}
         </div>
 
         <div class="tutor-comment">
@@ -1756,11 +1990,14 @@ function renderPlayer() {
   if (textInput) {
     textInput.addEventListener('input', (e) => {
       activePlayer.typedAnswer = e.target.value;
+      if (ex.type === 'open-speaking' && !activePlayer.isRecording) {
+        activePlayer.openResponseMode = 'typed';
+      }
       const checkBtn = body.querySelector('#pl-check');
       if (checkBtn) checkBtn.disabled = !isExerciseReadyToCheck(ex);
     });
     textInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !activePlayer.checked && isExerciseReadyToCheck(ex)) {
+      if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA' && !activePlayer.checked && isExerciseReadyToCheck(ex)) {
         e.preventDefault();
         verifyCurrentExercise();
       }
@@ -1802,6 +2039,56 @@ function renderPlayer() {
     });
   });
 
+  body.querySelectorAll('[data-question-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activePlayer.questionAnswers[Number(btn.dataset.questionIdx)] = Number(btn.dataset.questionOpt);
+      renderPlayer();
+    });
+  });
+
+  const speakSequence = (texts, rate) => {
+    const queue = (texts || []).filter(Boolean);
+    const playNext = (i) => {
+      if (i >= queue.length || !activePlayer) return;
+      speakText(queue[i], {
+        accent: getState().accent,
+        rate,
+        onEnd: () => playNext(i + 1),
+      });
+    };
+    playNext(0);
+  };
+  body.querySelector('#pl-dialogue-play')?.addEventListener('click', () => {
+    speakSequence((ex.lines || []).map((l) => l.text), 0.96);
+  });
+  body.querySelector('#pl-dialogue-play-slow')?.addEventListener('click', () => {
+    speakSequence((ex.lines || []).map((l) => l.text), 0.75);
+  });
+  body.querySelector('#pl-dialogue-reveal')?.addEventListener('click', () => {
+    activePlayer.dialogueRevealed = !activePlayer.dialogueRevealed;
+    renderPlayer();
+  });
+  body.querySelector('#pl-reading-listen')?.addEventListener('click', () => {
+    speakText(ex.passage || '', { accent: getState().accent, rate: 0.94 });
+  });
+  body.querySelector('#pl-open-question-listen')?.addEventListener('click', () => {
+    speakText(ex.questionEn || '', { accent: getState().accent, rate: 0.96 });
+  });
+  body.querySelector('#pl-open-record-btn')?.addEventListener('click', () => {
+    activePlayer.openResponseMode = 'voice';
+    toggleRecordingForTarget('open-speaking', '', {
+      onTranscript: (txt) => {
+        if (!activePlayer) return;
+        activePlayer.typedAnswer = txt;
+        activePlayer.openResponseMode = 'voice';
+        const input = body.querySelector('#pl-text-input');
+        if (input) input.value = txt;
+        const checkBtn = body.querySelector('#pl-check');
+        if (checkBtn) checkBtn.disabled = !isExerciseReadyToCheck(ex);
+      },
+    });
+  });
+
   body.querySelector('#pl-feedback-rec')?.addEventListener('click', () => {
     toggleRecordingForTarget('feedback-practice', ex.answerEn, {
       onScored: (scored) => {
@@ -1814,8 +2101,13 @@ function renderPlayer() {
   const curAccent = getState().accent;
   if (activePlayer.checked && ex.answerEn) {
     triggerAutoSpeakOnce(`ex-done-${lesson.id}-${index}`, ex.answerEn, 0.96);
-  } else if (ex.type === 'listening' || ex.type === 'speaking') {
+  } else if (ex.type === 'listening' || ex.type === 'speaking' || ex.type === 'dictation') {
     triggerAutoSpeakOnce(`ex-start-${lesson.id}-${index}`, ex.audioText || ex.targetPhrase, 0.96);
+  } else if (ex.type === 'dialogue' && ex.lines?.length) {
+    if (getState().autoSpeak !== false && activePlayer.autoSpokenKey !== `ex-start-${lesson.id}-${index}`) {
+      activePlayer.autoSpokenKey = `ex-start-${lesson.id}-${index}`;
+      setTimeout(() => speakSequence(ex.lines.map((l) => l.text), 0.96), 200);
+    }
   }
   if (!activePlayer.checked && ex.answerEn) {
     prefetchSpeech(ex.answerEn, { accent: curAccent, rate: 0.96 });
@@ -1864,6 +2156,13 @@ function isExerciseReadyToCheck(ex) {
     return ex.template && Array.isArray(ex.options)
       ? Boolean(activePlayer.selectedBlank)
       : activePlayer.typedAnswer.trim().length > 0;
+  }
+  if (ex.type === 'dialogue' || ex.type === 'reading') {
+    return (ex.questions || []).every((_, qi) => activePlayer.questionAnswers[qi] !== undefined);
+  }
+  if (ex.type === 'free-writing' || ex.type === 'open-speaking') {
+    const words = activePlayer.typedAnswer.trim() ? activePlayer.typedAnswer.trim().split(/\s+/).length : 0;
+    return words >= Math.max(4, Math.floor((ex.minWords || 12) / 2));
   }
   return activePlayer.typedAnswer.trim().length > 0;
 }
@@ -1923,6 +2222,69 @@ async function verifyCurrentExercise() {
         // segue com feedback padrão
       }
     }
+  } else if (ex.type === 'dialogue' || ex.type === 'reading') {
+    const answers = (ex.questions || []).map((_, qi) => activePlayer.questionAnswers[qi]);
+    const evaluated = evaluateChoiceQuestions(answers, ex.questions || []);
+    isCorrect = evaluated.isCorrect;
+    userText = evaluated.results
+      .map((r, qi) => (r.selectedIndex !== null ? ex.questions[qi]?.options?.[r.selectedIndex] || '' : ''))
+      .filter(Boolean)
+      .join(' · ');
+    tutorComment = isCorrect
+      ? ex.type === 'dialogue'
+        ? 'Você entendeu o diálogo pelo ouvido. É assim que conversa de verdade funciona.'
+        : 'Compreensão de leitura em dia: você entendeu o texto, não só as palavras soltas.'
+      : `Você acertou ${evaluated.correct} de ${evaluated.total}. Releia/escute de novo e compare com a tradução abaixo.`;
+  } else if (ex.type === 'dictation') {
+    userText = activePlayer.typedAnswer.trim();
+    const dictation = scoreDictation(userText, ex.answerEn);
+    score = dictation.accuracy;
+    isCorrect = dictation.accuracy >= 80;
+    tutorComment = isCorrect
+      ? `Ditado forte: ${dictation.correctWords} de ${dictation.totalWords} palavras certas.`
+      : `Você pegou ${dictation.correctWords} de ${dictation.totalWords} palavras. Faltaram: ${dictation.missing.join(', ') || '—'}. Ouça de novo devagar e compare.`;
+  } else if (ex.type === 'free-writing' || ex.type === 'open-speaking') {
+    userText = activePlayer.typedAnswer.trim();
+    const produced = evaluateOpenResponse(userText, { minWords: ex.minWords || 12, keywords: ex.keywords || [] });
+    isCorrect = produced.producedEnough;
+    score = null;
+    let correction = null;
+    try {
+      correction = await aiCheckText(
+        {
+          text: userText,
+          lang: state.activeLanguage || 'en',
+          level: lesson.level,
+          tutorId: state.activeTutor,
+          oddiIntensity: state.oddiIntensity,
+        },
+        state.geminiConfig
+      );
+    } catch {
+      correction = null;
+    }
+    if (correction?.ok) {
+      issues = correction.issues || [];
+      const engineNote =
+        correction.engine === 'gemini'
+          ? 'Correção por IA · sem nota inventada'
+          : 'Correção do motor local do aparelho · sem nota inventada';
+      activePlayer.pendingEngineNote = correction.note ? `${engineNote}. ${correction.note}` : engineNote;
+      tutorComment = correction.tutorComment || '';
+      if (correction.corrected && correction.hasErrors) {
+        tutorComment = `${tutorComment} Versão corrigida: "${correction.corrected}"`.trim();
+      }
+    } else {
+      activePlayer.pendingEngineNote = 'Correção indisponível agora · sem nota inventada';
+      tutorComment = 'Não consegui corrigir agora, então não vou inventar nota nem elogio. Sua produção foi registrada; tente a correção de novo depois.';
+    }
+    if (!produced.meetsLength) {
+      tutorComment = `Produção curta demais: ${produced.wordCount}/${produced.minWords} palavras. ${tutorComment}`.trim();
+    } else if (produced.missingKeywords.length && !produced.producedEnough) {
+      tutorComment = `Faltou usar o vocabulário pedido (${produced.missingKeywords.join(', ')}). ${tutorComment}`.trim();
+    } else if (ex.type === 'open-speaking' && activePlayer.openResponseMode === 'typed') {
+      tutorComment = `Resposta digitada conta como escrita, sem XP de pronúncia. ${tutorComment}`.trim();
+    }
   } else if (ex.type === 'speaking') {
     userText = activePlayer.typedAnswer.trim();
     const pron = scorePronunciation(ex.targetPhrase, userText);
@@ -1963,7 +2325,19 @@ async function verifyCurrentExercise() {
     });
   }
 
-  activePlayer.feedback = { isCorrect, score, issues, tutorComment };
+  activePlayer.feedback = { isCorrect, score, issues, tutorComment, engineNote: activePlayer.pendingEngineNote || '' };
+  activePlayer.pendingEngineNote = '';
+  activePlayer.exerciseResults = [
+    ...(activePlayer.exerciseResults || []),
+    {
+      exerciseId: ex.id,
+      type: ex.type,
+      skill: ex.skill || null,
+      sourceLessonId: ex.sourceLessonId || lesson.id,
+      sourceLessonTitle: ex.sourceLessonTitle || lesson.title,
+      isCorrect,
+    },
+  ];
   if (!lesson.isPractice && index + 1 < lesson.exercises.length) {
     saveLessonProgress(lesson.id, {
       phase: 'exercise',
@@ -1988,16 +2362,30 @@ function advanceExercise() {
     const targetXp = Math.max(15, Math.round(lesson.xp * (accuracy / 100)));
     let earnedXp = 0;
     if (lesson.isPractice) {
-      earnedXp = completePracticeSession(accuracy, { countsForProgress: !isExplorationLevel(lesson.level) });
+      // Prova de saída só rende XP com aprovação (>= 70%) e na trilha atual.
+      const examBlocksXp = lesson.isExitExam && accuracy < EXIT_EXAM_PASS_PERCENT;
+      earnedXp = examBlocksXp
+        ? 0
+        : completePracticeSession(accuracy, { countsForProgress: !isExplorationLevel(lesson.level) });
     } else {
       earnedXp = completeLesson(lesson.id, accuracy, targetXp, { countsForProgress: !isExplorationLevel(lesson.level) });
     }
     activePlayer.lastEarnedXp = earnedXp;
-    activePlayer.passedLesson = accuracy >= 60;
+    const passPercent = lesson.isExitExam ? EXIT_EXAM_PASS_PERCENT : 60;
+    activePlayer.passedLesson = accuracy >= passPercent;
+    if (lesson.isExitExam) {
+      const report = scoreExitExam(activePlayer.exerciseResults || []);
+      recordExitExamResult(lesson.bandId, report, { lang: getState().activeLanguage || 'en' });
+    }
     activePlayer.phase = 'summary';
-    playSfx(accuracy >= 60 ? 'complete' : 'wrong', getState().autoSpeak !== false);
-    if (accuracy < 60) {
-      activePlayer.showToast('Acerte pelo menos 60% para concluir e ganhar XP.', 'warn');
+    playSfx(accuracy >= passPercent ? 'complete' : 'wrong', getState().autoSpeak !== false);
+    if (accuracy < passPercent) {
+      activePlayer.showToast(
+        lesson.isExitExam
+          ? `Prova de saída pede ${passPercent}% ou mais. Veja o relatório do que faltou.`
+          : 'Acerte pelo menos 60% para concluir e ganhar XP.',
+        'warn'
+      );
     } else if (earnedXp > 0) {
       activePlayer.showToast(`+${earnedXp} XP conquistados!`, 'ok');
     } else {
@@ -2011,6 +2399,9 @@ function advanceExercise() {
   activePlayer.wordBankSelected = [];
   activePlayer.selectedBlank = '';
   activePlayer.typedAnswer = '';
+  activePlayer.questionAnswers = {};
+  activePlayer.dialogueRevealed = false;
+  activePlayer.openResponseMode = 'voice';
   activePlayer.pronResult = null;
   activePlayer.feedbackPronResult = null;
   activePlayer.checked = false;

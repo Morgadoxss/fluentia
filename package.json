@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node server.mjs",
     "dev": "node server.mjs",
-    "test": "node --test tests/regression.test.mjs"
+    "test": "node --test tests/regression.test.mjs tests/learningEngine.test.mjs",
+    "audit:vocab": "node scripts/audit-vocab.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.7.0"
