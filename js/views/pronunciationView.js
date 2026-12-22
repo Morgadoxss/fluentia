@@ -7,7 +7,7 @@
 import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261222m';
 import { getLevelMeta } from '../data/curriculum.js?v=20261222m';
 import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222m';
-import { getState, recordPronunciationScore, isExplorationLevel } from '../services/storage.js?v=20261222m';
+import { getState, recordPronunciationScore, isExplorationLevel } from '../services/storage.js?v=20261222o';
 import { aiPronunciationCoach, buildLocalPronunciationTips } from '../services/supabaseClient.js?v=20261222m';
 import {
   escapeHtml,

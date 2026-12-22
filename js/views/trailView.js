@@ -22,7 +22,7 @@ import {
   CEFR_BANDS,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261222n';
+} from '../data/curriculum.js?v=20261222o';
 import {
   buildCorrectionDiff,
   evaluateChoiceQuestions,
@@ -30,9 +30,9 @@ import {
   scoreDictation,
   scoreExitExam,
   EXIT_EXAM_PASS_PERCENT,
-} from '../services/learningEngine.js?v=20261222n';
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222n';
-import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222n';
+} from '../services/learningEngine.js?v=20261222o';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222o';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222o';
 import {
   getState,
   setActiveLanguage,
@@ -52,11 +52,11 @@ import {
   recordExitExamResult,
   getExitExamResult,
   getReviewQueueForLang,
-} from '../services/storage.js?v=20261222n';
+} from '../services/storage.js?v=20261222o';
 import {
   downloadChapterAudioPack,
   getChapterOfflineState,
-} from '../services/offlineManager.js?v=20261222n';
+} from '../services/offlineManager.js?v=20261222o';
 import {
   escapeHtml,
   isSameAnswer,
@@ -71,11 +71,11 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261222n';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261222n';
-import { playSfx } from '../services/sfx.js?v=20261222n';
-import { getDailyPill } from '../data/audioPills.js?v=20261222n';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261222n';
+} from '../services/speech.js?v=20261222o';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261222o';
+import { playSfx } from '../services/sfx.js?v=20261222o';
+import { getDailyPill } from '../data/audioPills.js?v=20261222o';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222o';
 
 function normWordToken(w) {
   return String(w || '')
@@ -243,10 +243,13 @@ const LESSON_ART = [
   ['linear-gradient(145deg,#fde68a,#d97706)','✈️'],['linear-gradient(145deg,#bae6fd,#0284c7)','🏠'],
   ['linear-gradient(145deg,#fbcfe8,#db2777)','🎬'],['linear-gradient(145deg,#c7d2fe,#4f46e5)','📚'],
 ];
-function lessonArt(lesson) {
+function lessonArt(lesson, pct = 0, ringState = '') {
   const seed = String(lesson.id || lesson.title || '').split('').reduce((a, c) => a + c.charCodeAt(0), 0);
   const [bg, icon] = LESSON_ART[seed % LESSON_ART.length];
-  return `<span class="lesson-art" style="background:${bg}" aria-hidden="true">${icon}</span>`;
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  // Círculo/anel em volta da imagem, com margem visível entre a imagem
+  // e o anel; o anel mostra o progresso da lição em cinza/grafite.
+  return `<span class="lesson-art-ring ${ringState}" style="--ring-pct:${clamped}%" aria-hidden="true"><span class="lesson-art" style="background:${bg}">${icon}</span>${ringState === 'is-done' ? '<span class="lesson-art-check">✓</span>' : ''}</span>`;
 }
 function lessonSeals(lesson) {
   const types = new Set((lesson.exercises || []).map((e) => e.type));
@@ -404,6 +407,7 @@ export function renderTrailView(root, { showToast, navigate }) {
                                     <small>${lesson.exercises.length} exercícios · ~${lesson.durationMin} min · ${done ? `Recorde ${done.bestAccuracy}%` : inProg ? `Em andamento (${savedP.index} de ${lesson.exercises.length} concluídos · próximo: exercício ${savedP.index + 1})` : exploring ? 'Exploração · sem XP' : `+${lesson.xp} XP`}</small>
                                   </span>
                                   <span class="milestone-cta">${done ? 'Revisar' : inProg ? 'Retomar' : isNext ? 'Começar' : 'Abrir'}</span>
+                                  ${lessonArt(lesson, done ? 100 : inProg ? (savedP.index / lesson.exercises.length) * 100 : isNext ? 100 : 0, done ? 'is-done' : isNext ? 'is-next' : inProg ? 'is-progress' : '')}
                                 </button>
                               </div>
                             `;
@@ -436,7 +440,7 @@ export function renderTrailView(root, { showToast, navigate }) {
                                   <span class="rm-stats">${lesson.exercises.length} exercícios · ~${lesson.durationMin} min</span>
                                   <span class="rm-cta">${inProg ? 'Retomar' : isNext ? 'Começar' : done ? 'Revisar' : 'Abrir'}</span>
                                 </div>
-                                ${lessonArt(lesson)}
+                                ${lessonArt(lesson, done ? 100 : inProg ? (savedP.index / lesson.exercises.length) * 100 : isNext ? 100 : 0, done ? 'is-done' : isNext ? 'is-next' : inProg ? 'is-progress' : '')}
                               </button>
                             </div>
                           `;

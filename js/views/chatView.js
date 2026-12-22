@@ -18,7 +18,7 @@ import {
   deleteCustomScenario,
   isExplorationLevel,
   fixMojibakeText,
-} from '../services/storage.js?v=20261222m';
+} from '../services/storage.js?v=20261222o';
 import {
   escapeHtml,
   speakText,

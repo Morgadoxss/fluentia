@@ -17,6 +17,7 @@ import { scheduleReview, getReviewQueue } from './learningEngine.js?v=20261222m'
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v4_preview';
+const THEME_GREY_KEY = 'fluentia_theme_v6_grey';
 const GEMINI_SESSION_KEY = 'fluentia_gemini_session';
 const GEMINI_LOCAL_KEY = 'fluentia_gemini_local_v1';
 
@@ -87,6 +88,16 @@ function stripGeminiConfig(obj) {
 
 function getSavedTheme() {
   try {
+    // Visual cinza claro (v20261222o): na primeira abertura desta versão
+    // o claro vale para todo mundo, mesmo com escuro salvo no aparelho.
+    // A migração roda aqui, antes da criação do estado, para nenhum
+    // perfil/sessão reaplicar o escuro depois. Depois, o toggle manda.
+    if (localStorage.getItem(THEME_GREY_KEY) !== '1') {
+      localStorage.setItem(THEME_GREY_KEY, '1');
+      localStorage.setItem(THEME_KEY, 'light');
+      localStorage.setItem('fluentia_theme_v5_preview', '1');
+      return 'light';
+    }
     return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
   } catch {
     return 'light';

@@ -4,8 +4,8 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261222n';
-import { TUTORS, getTutor } from './data/tutors.js?v=20261222n';
+import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261222o';
+import { TUTORS, getTutor } from './data/tutors.js?v=20261222o';
 import {
   getState,
   subscribe,
@@ -18,7 +18,7 @@ import {
   getOpenMistakesCount,
   setBuddyPartner,
   clearSandboxState,
-} from './services/storage.js?v=20261222n';
+} from './services/storage.js?v=20261222o';
 import {
   authGetCurrentUser,
   authLogout,
@@ -26,7 +26,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261222n';
+} from './services/supabaseClient.js?v=20261222o';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -37,17 +37,17 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261222n';
-import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261222n';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261222n';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261222n';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261222n';
-import { renderReviewView } from './views/reviewView.js?v=20261222n';
-import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261222n';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261222n';
-import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261222n';
-import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261222n';
-import { iconSvg } from './utils/icons.js?v=20261222n';
+} from './services/speech.js?v=20261222o';
+import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261222o';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261222o';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261222o';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261222o';
+import { renderReviewView } from './views/reviewView.js?v=20261222o';
+import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261222o';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261222o';
+import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261222o';
+import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261222o';
+import { iconSvg } from './utils/icons.js?v=20261222o';
 
 const GUEST_SESSION_KEY = 'fluentia_guest_active_v1';
 let activeTab = 'trail';
@@ -133,7 +133,7 @@ function renderCurrentView() {
   else if (activeTab === 'progress') renderProgressView(viewRoot, ctx);
 }
 
-const THEME_PREVIEW_KEY = 'fluentia_theme_v5_preview';
+const THEME_PREVIEW_KEY = 'fluentia_theme_v6_grey';
 function syncHud() {
   let state = getState();
   const lang = state.activeLanguage || 'en';
