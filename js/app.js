@@ -37,9 +37,9 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221u';
+} from './services/speech.js?v=20261221v';
 import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221s';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221u';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221v';
 import { renderPronunciationView } from './views/pronunciationView.js?v=20261221o';
 import { renderReviewView } from './views/reviewView.js?v=20261221o';
 import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221o';
@@ -492,7 +492,10 @@ function wireGlobalEvents() {
       onStatus: ({ engine, model, voice, error }) => {
         if (!vfb) return;
         vfb.hidden = false;
-        if (engine === 'studio') {
+        if (engine === 'studio' && error) {
+          vfb.className = 'form-feedback ok';
+          vfb.textContent = `⚡ ${error} — tocando Voz Neural de Estúdio (0ms · ${voice})!`;
+        } else if (engine === 'studio') {
           vfb.className = 'form-feedback ok';
           vfb.textContent = `✅ Voz de Estúdio Instantânea tocando (0ms · ${voice})!`;
         } else if (engine === 'kokoro') {
