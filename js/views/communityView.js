@@ -6,7 +6,7 @@
  * 4) Fórum de Dúvidas (Supabase + RLS com threads e Dica Rápida do Oddi)
  */
 
-import { getAudioPills, getDailyPill } from '../data/audioPills.js?v=20261222f';
+import { getAudioPills, getDailyPill } from '../data/audioPills.js?v=20261222g';
 import {
   LEAGUES,
   REGIONS,
@@ -21,7 +21,7 @@ import {
   createForumPost,
   fetchForumReplies,
   createForumReply,
-} from '../services/socialService.js?v=20261222f';
+} from '../services/socialService.js?v=20261222g';
 import {
   getState,
   updateSettings,
@@ -31,10 +31,10 @@ import {
   claimBuddyWeeklyBonus,
   saveLocalForumPost,
   toggleForumLike,
-} from '../services/storage.js?v=20261222f';
-import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261222f';
-import { playSfx } from '../services/sfx.js?v=20261222f';
-import { iconSvg } from '../utils/icons.js?v=20261222f';
+} from '../services/storage.js?v=20261222g';
+import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261222g';
+import { playSfx } from '../services/sfx.js?v=20261222g';
+import { iconSvg } from '../utils/icons.js?v=20261222g';
 
 let activeSubtab = 'leagues';
 let leagueScope = 'league'; // 'league' | 'region' | 'global'

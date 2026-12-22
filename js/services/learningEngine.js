@@ -415,3 +415,115 @@ export function scoreExitExam(results = []) {
     reinforcement: reinforcement.slice(0, 5),
   };
 }
+
+function normalizeWordToken(word) {
+  return String(word || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, '');
+}
+
+/**
+ * Compara palavra por palavra o que o aluno escreveu/escolheu com a resposta
+ * esperada (LCS), destacando exatamente o que errou, sobrou ou faltou.
+ */
+export function buildCorrectionDiff(userText, targetText) {
+  const userWords = String(userText || '').trim().split(/\s+/).filter(Boolean);
+  const targetWords = String(targetText || '').trim().split(/\s+/).filter(Boolean);
+
+  if (!targetWords.length) {
+    return {
+      userTokens: userWords.map((text) => ({ text, status: 'wrong' })),
+      targetTokens: [],
+      wrongCount: userWords.length,
+      missingCount: 0,
+      isExactMatch: userWords.length === 0,
+      isReorderOnly: false,
+      summaryPt: '',
+    };
+  }
+
+  if (!userWords.length) {
+    return {
+      userTokens: [],
+      targetTokens: targetWords.map((text) => ({ text, status: 'missing' })),
+      wrongCount: 0,
+      missingCount: targetWords.length,
+      isExactMatch: false,
+      isReorderOnly: false,
+      summaryPt: 'Você deixou a resposta em branco.',
+    };
+  }
+
+  const uNorm = userWords.map(normalizeWordToken);
+  const tNorm = targetWords.map(normalizeWordToken);
+  const m = uNorm.length;
+  const n = tNorm.length;
+
+  // Programação dinâmica LCS para alinhar palavras mesmo com inserções/omissões
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i -= 1) {
+    for (let j = n - 1; j >= 0; j -= 1) {
+      if (uNorm[i] && uNorm[i] === tNorm[j]) dp[i][j] = dp[i + 1][j + 1] + 1;
+      else dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+
+  const userTokens = [];
+  const targetTokens = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (uNorm[i] && uNorm[i] === tNorm[j]) {
+      userTokens.push({ text: userWords[i], status: 'ok' });
+      targetTokens.push({ text: targetWords[j], status: 'ok' });
+      i += 1;
+      j += 1;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      userTokens.push({ text: userWords[i], status: 'wrong' });
+      i += 1;
+    } else {
+      targetTokens.push({ text: targetWords[j], status: 'missing' });
+      j += 1;
+    }
+  }
+  while (i < m) {
+    userTokens.push({ text: userWords[i], status: 'wrong' });
+    i += 1;
+  }
+  while (j < n) {
+    targetTokens.push({ text: targetWords[j], status: 'missing' });
+    j += 1;
+  }
+
+  const wrongCount = userTokens.filter((t) => t.status === 'wrong').length;
+  const missingCount = targetTokens.filter((t) => t.status === 'missing').length;
+  const isExactMatch = wrongCount === 0 && missingCount === 0;
+
+  const sortedU = [...uNorm].filter(Boolean).sort().join(' ');
+  const sortedT = [...tNorm].filter(Boolean).sort().join(' ');
+  const isReorderOnly = !isExactMatch && sortedU === sortedT;
+
+  let summaryPt = '';
+  if (isReorderOnly) {
+    summaryPt = 'As palavras estão certas, só a ordem ficou diferente.';
+  } else if (wrongCount > 0 && missingCount > 0) {
+    summaryPt = `${wrongCount} ${wrongCount === 1 ? 'palavra errada/extra' : 'palavras erradas/extras'} · ${missingCount} ${missingCount === 1 ? 'faltou/trocou' : 'faltaram/trocaram'}`;
+  } else if (missingCount > 0) {
+    summaryPt = `${missingCount === 1 ? 'Faltou 1 palavra' : `Faltaram ${missingCount} palavras`}`;
+  } else if (wrongCount > 0) {
+    summaryPt = `${wrongCount === 1 ? '1 palavra a mais ou errada' : `${wrongCount} palavras a mais ou erradas`}`;
+  }
+
+  return {
+    userTokens,
+    targetTokens,
+    wrongCount,
+    missingCount,
+    isExactMatch,
+    isReorderOnly,
+    summaryPt,
+  };
+}
+

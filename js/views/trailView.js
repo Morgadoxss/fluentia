@@ -22,16 +22,17 @@ import {
   CEFR_BANDS,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261222f';
+} from '../data/curriculum.js?v=20261222g';
 import {
+  buildCorrectionDiff,
   evaluateChoiceQuestions,
   evaluateOpenResponse,
   scoreDictation,
   scoreExitExam,
   EXIT_EXAM_PASS_PERCENT,
-} from '../services/learningEngine.js?v=20261222f';
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222f';
-import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222f';
+} from '../services/learningEngine.js?v=20261222g';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222g';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222g';
 import {
   getState,
   setActiveLanguage,
@@ -51,11 +52,11 @@ import {
   recordExitExamResult,
   getExitExamResult,
   getReviewQueueForLang,
-} from '../services/storage.js?v=20261222f';
+} from '../services/storage.js?v=20261222g';
 import {
   downloadChapterAudioPack,
   getChapterOfflineState,
-} from '../services/offlineManager.js?v=20261222f';
+} from '../services/offlineManager.js?v=20261222g';
 import {
   escapeHtml,
   isSameAnswer,
@@ -70,11 +71,11 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261222f';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261222f';
-import { playSfx } from '../services/sfx.js?v=20261222f';
-import { getDailyPill } from '../data/audioPills.js?v=20261222f';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261222f';
+} from '../services/speech.js?v=20261222g';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261222g';
+import { playSfx } from '../services/sfx.js?v=20261222g';
+import { getDailyPill } from '../data/audioPills.js?v=20261222g';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222g';
 
 function normWordToken(w) {
   return String(w || '')
@@ -1723,6 +1724,12 @@ function renderPlayer() {
         </div>
 
         ${
+          !fb.isCorrect && ex.type !== 'free-writing' && ex.type !== 'open-speaking' && ex.type !== 'dialogue' && ex.type !== 'reading'
+            ? renderCorrectionDiffCard(ex, fb)
+            : ''
+        }
+
+        ${
           fb.issues?.length
             ? `<div style="display:flex;flex-direction:column;gap:6px;">
                 ${fb.issues
@@ -2090,6 +2097,85 @@ function isExerciseReadyToCheck(ex) {
   return activePlayer.typedAnswer.trim().length > 0;
 }
 
+function renderCorrectionDiffCard(ex, fb) {
+  const userText = String(fb?.userText || '').trim();
+  const expectedText =
+    ex.type === 'multiple-choice'
+      ? String(ex.options?.[ex.correctIndex] ?? ex.answerEn ?? '').trim()
+      : String(ex.targetPhrase || ex.answerEn || '').trim();
+
+  if (!expectedText) return '';
+
+  // Para múltipla escolha, mostra escolha errada vs opção certa lado a lado (sem misturar idiomas se diferirem)
+  if (ex.type === 'multiple-choice') {
+    const diff = buildCorrectionDiff(userText, expectedText);
+    const useTokenDiff =
+      userText &&
+      diff.userTokens.some((t) => t.status === 'ok') &&
+      !diff.isExactMatch;
+    return `
+      <div class="corr-diff-card">
+        <div class="corr-diff-head">
+          <span class="corr-diff-title">🔎 Onde você errou</span>
+          ${useTokenDiff && diff.summaryPt ? `<span class="corr-diff-summary">${escapeHtml(diff.summaryPt)}</span>` : ''}
+        </div>
+        <div class="corr-diff-row">
+          <span class="corr-diff-label wrong">Sua escolha</span>
+          <div class="corr-diff-tokens">
+            ${
+              useTokenDiff
+                ? diff.userTokens
+                    .map((t) => `<span class="${t.status === 'wrong' ? 'corr-tok-wrong' : 'corr-tok-ok'}">${escapeHtml(t.text)}</span>`)
+                    .join('')
+                : `<span class="corr-tok-wrong">${escapeHtml(userText || '(nada selecionado)')}</span>`
+            }
+          </div>
+        </div>
+        <div class="corr-diff-row">
+          <span class="corr-diff-label correct">Resposta certa</span>
+          <div class="corr-diff-tokens">
+            ${
+              useTokenDiff
+                ? diff.targetTokens
+                    .map((t) => `<span class="${t.status === 'missing' ? 'corr-tok-missing' : 'corr-tok-ok'}">${escapeHtml(t.text)}</span>`)
+                    .join('')
+                : `<span class="corr-tok-missing">${escapeHtml(expectedText)}</span>`
+            }
+          </div>
+        </div>
+      </div>`;
+  }
+
+  const diff = buildCorrectionDiff(userText, expectedText);
+  if (diff.isExactMatch && !fb?.issues?.length) return '';
+
+  const userHtml = diff.userTokens.length
+    ? diff.userTokens
+        .map((t) => `<span class="${t.status === 'wrong' ? 'corr-tok-wrong' : 'corr-tok-ok'}">${escapeHtml(t.text)}</span>`)
+        .join('')
+    : `<span class="corr-diff-blank">(em branco)</span>`;
+
+  const targetHtml = diff.targetTokens
+    .map((t) => `<span class="${t.status === 'missing' ? 'corr-tok-missing' : 'corr-tok-ok'}">${escapeHtml(t.text)}</span>`)
+    .join('');
+
+  return `
+    <div class="corr-diff-card">
+      <div class="corr-diff-head">
+        <span class="corr-diff-title">🔎 Onde você errou</span>
+        ${diff.summaryPt ? `<span class="corr-diff-summary">${escapeHtml(diff.summaryPt)}</span>` : ''}
+      </div>
+      <div class="corr-diff-row">
+        <span class="corr-diff-label wrong">${ex.type === 'speaking' ? 'Você disse' : 'Você escreveu'}</span>
+        <div class="corr-diff-tokens">${userHtml}</div>
+      </div>
+      <div class="corr-diff-row">
+        <span class="corr-diff-label correct">Resposta certa</span>
+        <div class="corr-diff-tokens">${targetHtml}</div>
+      </div>
+    </div>`;
+}
+
 async function verifyCurrentExercise() {
   if (!activePlayer) return;
   const { lesson, index } = activePlayer;
@@ -2248,7 +2334,14 @@ async function verifyCurrentExercise() {
     });
   }
 
-  activePlayer.feedback = { isCorrect, score, issues, tutorComment, engineNote: activePlayer.pendingEngineNote || '' };
+  activePlayer.feedback = {
+    isCorrect,
+    score,
+    issues,
+    tutorComment,
+    userText,
+    engineNote: activePlayer.pendingEngineNote || '',
+  };
   activePlayer.pendingEngineNote = '';
   activePlayer.exerciseResults = [
     ...(activePlayer.exerciseResults || []),
