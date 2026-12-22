@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261221ae" />
+  <link rel="stylesheet" href="./styles.css?v=20261222a" />
 </head>
 <body>
   <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
@@ -140,7 +140,9 @@
 
         <div class="auth-divider"><span>ou</span></div>
         <button class="btn btn-secondary btn-sm auth-guest-btn" id="btn-guest-mode" type="button">Testar agora sem conta</button>
-        <p class="auth-guest-note">Teste rápido: neste modo, o progresso fica só neste navegador.</p>
+        <p class="auth-guest-note">Teste rápido: neste modo, o progresso fica só neste navegador e pode migrar para sua conta depois.</p>
+        <button class="btn-link auth-sandbox-btn" id="btn-sandbox-mode" type="button">Modo de teste descartável</button>
+        <p class="auth-guest-note">Para testar sem tocar em conta real nem no ranking. Dá para resetar ou sair e apagar o teste.</p>
       </div>
     </div>
   </section>
@@ -232,6 +234,14 @@
         </nav>
       </div>
     </header>
+
+    <div id="sandbox-banner" class="sandbox-banner" role="status" hidden>
+      <span><strong>Modo de teste descartável:</strong> progresso separado, fora do ranking e sem mistura com conta real.</span>
+      <span class="sandbox-banner-actions">
+        <button class="btn btn-secondary btn-xs" id="btn-sandbox-reset" type="button">Resetar teste</button>
+        <button class="btn btn-primary btn-xs" id="btn-sandbox-exit" type="button">Sair e apagar teste</button>
+      </span>
+    </div>
 
     <div id="offline-banner" class="offline-banner" role="status" hidden>
       Modo offline ativo — lições e áudios já salvos neste navegador continuam disponíveis.
@@ -383,6 +393,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261221ae"></script>
+  <script type="module" src="./js/app.js?v=20261222a"></script>
 </body>
 </html>
