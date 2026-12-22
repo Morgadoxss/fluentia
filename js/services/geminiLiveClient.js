@@ -18,6 +18,7 @@ export const GEMINI_LIVE_VOICES = [
   { id: 'Kore', label: 'Kore', desc: 'Clara e objetiva' },
   { id: 'Leda', label: 'Leda', desc: 'Jovem e fluida' },
   { id: 'Zephyr', label: 'Zephyr', desc: 'Brilhante e leve' },
+  { id: 'Achird', label: 'Achird', desc: 'Amigável e leve' },
   { id: 'Puck', label: 'Puck', desc: 'Energética e descontraída' },
   { id: 'Charon', label: 'Charon', desc: 'Calma e firme (masculina)' },
   { id: 'Fenrir', label: 'Fenrir', desc: 'Profunda e direta (masculina)' },
@@ -50,6 +51,13 @@ const FOCUS_GUIDES = {
     'Modo Conversa Fluida: priorize manter o papo andando em tempo real; só corrija erros que comprometam a compreensão ou sejam muito marcantes.',
 };
 
+const PACE_GUIDES = {
+  slow:
+    'Ritmo de Fala DEVAGAR (PRIORIDADE): fale BEM devagar, de forma calma, pausada e bem articulada (cerca de 70% da velocidade normal), dando pequenas pausas naturais entre frases para um aluno brasileiro entender cada palavra sem esforço.',
+  normal: 'Ritmo de Fala Normal: velocidade natural e clara de conversa.',
+  fast: 'Ritmo de Fala Rápido: velocidade nativa espontânea do dia a dia.',
+};
+
 export function buildLiveCoachInstruction({
   lang = 'en',
   level = 'iniciante',
@@ -58,6 +66,7 @@ export function buildLiveCoachInstruction({
   scenarioTitle = 'Conversa Livre',
   scenarioDescription = 'Prática espontânea do dia a dia',
   focusMode = 'balanced',
+  speechPace = 'normal',
 } = {}) {
   const isEs = lang === 'es';
   const targetLang = isEs ? 'espanhol' : 'inglês';
@@ -67,6 +76,7 @@ export function buildLiveCoachInstruction({
   const personaDesc = TUTOR_PERSONAS[personaKey] || TUTOR_PERSONAS.maya;
   const levelDesc = LEVEL_GUIDES[level] || LEVEL_GUIDES.iniciante;
   const focusDesc = FOCUS_GUIDES[focusMode] || FOCUS_GUIDES.balanced;
+  const paceDesc = PACE_GUIDES[speechPace] || PACE_GUIDES.normal;
 
   return [
     `Você é um tutor de ${targetLang} em chamada de voz AO VIVO e simultânea com um aluno brasileiro.`,
@@ -74,6 +84,7 @@ export function buildLiveCoachInstruction({
     `Nível do aluno: ${levelDesc}`,
     `Contexto / Cenário: ${scenarioTitle} — ${scenarioDescription}.`,
     `${focusDesc}`,
+    `${paceDesc}`,
     '',
     'REGRAS INVIOLÁVEIS DE HONESTIDADE E PRECISÃO (ANTI-INVENÇÃO):',
     '1. NUNCA invente erros. Se a frase do aluno estiver gramaticalmente correta e natural em ' + targetLang + ', NÃO corrija, NÃO altere por gosto pessoal e NÃO sugira troca artificial — siga a conversa naturalmente (pode elogiar rapidamente de vez em quando).',
@@ -662,6 +673,17 @@ export class GeminiLiveSession {
     } catch {
       return false;
     }
+  }
+
+  setSpeechPace(pace = 'normal') {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.setupDone) return false;
+    const prompt =
+      pace === 'slow'
+        ? '[Ajuste de ritmo] Por favor, a partir de agora fale BEM mais devagar, pausadamente e com pronúncia bem clara. Confirme rapidamente em 1 frase curta e bem devagar.'
+        : pace === 'fast'
+          ? '[Ajuste de ritmo] Pode falar no ritmo nativo mais rápido daqui para frente. Continue normalmente.'
+          : '[Ajuste de ritmo] Pode voltar ao ritmo normal de conversa daqui para frente. Continue normalmente.';
+    return this.sendText(prompt);
   }
 
   _startMeterLoop() {

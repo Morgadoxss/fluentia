@@ -30,9 +30,9 @@ import {
   GEMINI_LIVE_MODEL,
   GEMINI_LIVE_VOICES,
   buildLiveCoachInstruction,
-} from '../services/geminiLiveClient.js?v=20261221t';
+} from '../services/geminiLiveClient.js?v=20261221w';
 
-let chatMode = 'text'; // 'text' (grátis, sem chave) | 'live' (Gemini 4 Live, chave própria opcional)
+let chatMode = 'live'; // 'live' (Gemini 4 Live, 1 clique) | 'text' (Chat texto grátis sem chave)
 let activeScenarioId = ''; // '' -> resolve automaticamente para Conversa Direta Livre ('free' / 'es-free')
 let openTranslations = new Set();
 let isSending = false;
@@ -42,7 +42,26 @@ let callMode = false;
 let callListenTimer = null;
 let showCustomForm = false;
 let showOptionsDrawer = false;
+let showLiveConfig = false;
 let micLangMode = 'pt'; // 'pt' | 'target' — padrão PT-BR facilita falar português ou "não entendi" de primeira!
+
+let liveSpeechPace = (() => {
+  try {
+    const saved = localStorage.getItem('fluentia_speech_pace');
+    return ['slow', 'normal', 'fast'].includes(saved) ? saved : 'normal';
+  } catch {
+    return 'normal';
+  }
+})();
+
+function saveSpeechPace(nextPace) {
+  liveSpeechPace = ['slow', 'normal', 'fast'].includes(nextPace) ? nextPace : 'normal';
+  try {
+    localStorage.setItem('fluentia_speech_pace', liveSpeechPace);
+  } catch {
+    // ignore
+  }
+}
 
 // Estado do estúdio Gemini 4 Live (voz simultânea bidirecional)
 let liveSession = null;
@@ -141,9 +160,14 @@ function renderLiveStatusDom() {
   const muteBtn = document.getElementById('live-btn-mute');
   const intBtn = document.getElementById('live-btn-interrupt');
   const startBtn = document.getElementById('live-btn-start');
+  const slowBtn = document.getElementById('live-btn-slow');
   const stopBtn = document.getElementById('live-btn-stop');
   const configCard = document.getElementById('live-config-card');
   const transcriptCard = document.getElementById('live-transcript-card');
+  const studioGrid = document.getElementById('live-studio-grid');
+  const sidePanel = document.getElementById('live-side-panel');
+  const toggleCfgBtn = document.getElementById('live-toggle-config');
+  const paceLabel = document.getElementById('live-transcript-badge');
   const nudgeForm = document.getElementById('live-nudge-form');
   const nudgeInput = document.getElementById('live-nudge-input');
   const nudgeBtn = document.getElementById('live-nudge-btn');
@@ -153,6 +177,9 @@ function renderLiveStatusDom() {
   const isConnecting = Boolean(liveSession) && liveState === 'connecting';
   const isActive = isLiveConnected || isConnecting;
   const hasKey = Boolean(getState().geminiConfig?.apiKey);
+  const showConfigCard = !isActive && showLiveConfig;
+  const showTranscriptCard = isActive || liveTranscript.length > 0;
+  const hasSidePanel = showConfigCard || showTranscriptCard;
 
   if (stage) stage.dataset.state = liveState;
   if (titleEl) titleEl.textContent = copy.title;
@@ -181,8 +208,20 @@ function renderLiveStatusDom() {
     stopBtn.textContent = isConnecting ? '⏹️ Cancelar' : '⏹️ Encerrar';
   }
   if (startBtn) startBtn.hidden = isActive || !hasKey;
-  if (configCard) configCard.hidden = isActive;
-  if (transcriptCard) transcriptCard.hidden = !isActive && liveTranscript.length === 0;
+  if (slowBtn) {
+    slowBtn.hidden = !hasKey;
+    slowBtn.textContent = liveSpeechPace === 'slow' ? '🐢 Devagar: ON' : '🐢 Falar Devagar';
+    slowBtn.classList.toggle('is-slow-active', liveSpeechPace === 'slow');
+  }
+  if (toggleCfgBtn) {
+    toggleCfgBtn.hidden = isActive;
+    toggleCfgBtn.textContent = showLiveConfig ? '✕ Fechar Ajustes' : '⚙️ Ajustes';
+  }
+  if (configCard) configCard.hidden = !showConfigCard;
+  if (transcriptCard) transcriptCard.hidden = !showTranscriptCard;
+  if (sidePanel) sidePanel.hidden = !hasSidePanel;
+  if (studioGrid) studioGrid.classList.toggle('is-focused', !hasSidePanel);
+  if (paceLabel) paceLabel.textContent = liveSpeechPace === 'slow' ? '🐢 Ritmo devagar' : 'Texto limpo';
   if (nudgeForm) nudgeForm.hidden = !isLiveConnected;
   if (nudgeInput) nudgeInput.disabled = !isLiveConnected;
   if (nudgeBtn) nudgeBtn.disabled = !isLiveConnected;
@@ -206,7 +245,7 @@ function renderLiveTranscriptDom() {
         return `
           <div class="live-msg ai">
             <span class="live-msg-who">Tutor</span>
-            <div class="live-msg-text clickable-sentence">${renderClickableChatWords(m.text)}</div>
+            <div class="live-msg-text">${escapeHtml(m.text)}</div>
           </div>`;
       }
       return `
@@ -220,12 +259,6 @@ function renderLiveTranscriptDom() {
     ? `<div class="live-msg user is-interim"><span class="live-msg-who">Você (falando...)</span><div class="live-msg-text">${escapeHtml(liveInterimUser)}</div></div>`
     : '';
   box.innerHTML = items + interim;
-  box.querySelectorAll('[data-chat-word]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (liveState === 'speaking') return;
-      speakText(btn.dataset.chatWord, { accent: getState().accent, rate: 0.85 });
-    });
-  });
   box.scrollTop = box.scrollHeight;
 }
 
@@ -265,13 +298,15 @@ async function startLiveCall(root, showToast) {
     scenarioTitle: picked.title,
     scenarioDescription: picked.description,
     focusMode: liveFocusMode,
+    speechPace: liveSpeechPace,
   });
 
   const targetLangName = lang === 'es' ? 'espanhol' : 'inglês';
+  const slowOpeningNote = liveSpeechPace === 'slow' ? ' Fale bem devagar e pausado desde a primeira frase.' : '';
   const openingPrompt =
     liveScenarioId === 'free'
-      ? `Cumprimente o aluno brevemente em ${targetLangName} (1 ou 2 frases curtas), diga em 1 linha curta que você vai conversar naturalmente e só corrigir erros reais, e faça uma primeira pergunta leve.`
-      : `Inicie o cenário "${picked.title}" falando naturalmente em ${targetLangName} (1 ou 2 frases curtas) com uma pergunta aberta para o aluno responder.`;
+      ? `Cumprimente o aluno brevemente em ${targetLangName} (1 ou 2 frases curtas), diga em 1 linha curta que você vai conversar naturalmente e só corrigir erros reais, e faça uma primeira pergunta leve.${slowOpeningNote}`
+      : `Inicie o cenário "${picked.title}" falando naturalmente em ${targetLangName} (1 ou 2 frases curtas) com uma pergunta aberta para o aluno responder.${slowOpeningNote}`;
 
   const session = new GeminiLiveSession({
     apiKey,
@@ -512,15 +547,15 @@ export function renderChatView(root, { showToast }) {
   const modeSwitchHtml = `
     <div class="chat-top-bar">
       <div>
-        <h1>Conversação &amp; Voz (${lang === 'es' ? '🇪🇸 Espanhol' : '🇺🇸 Inglês'})</h1>
-        <p class="muted">Converse por voz ou texto em cenários reais com correção imediata — 100% grátis e sem chave. Ou use o modo <strong>${escapeHtml(GEMINI_LIVE_MODEL)}</strong> opcional com sua própria chave.</p>
+        <h1>Conversa Ao Vivo com a IA (${lang === 'es' ? '🇪🇸 Espanhol' : '🇺🇸 Inglês'})</h1>
+        <p class="muted">Clique e fale em tempo real — fale em português quando quiser ou diga <strong>"não entendi"</strong> que o tutor explica na hora.</p>
       </div>
       <div class="chat-mode-switch" role="tablist" aria-label="Modo de conversação">
-        <button class="chat-mode-btn ${chatMode === 'text' ? 'active' : ''}" data-chat-mode="text" role="tab" aria-selected="${chatMode === 'text'}" type="button">
-          💬 Chat &amp; Voz (Grátis)
-        </button>
         <button class="chat-mode-btn ${chatMode === 'live' ? 'active' : ''}" data-chat-mode="live" role="tab" aria-selected="${chatMode === 'live'}" type="button">
-          ⚡ Live (Chave própria)
+          🎙️ Ao Vivo
+        </button>
+        <button class="chat-mode-btn ${chatMode === 'text' ? 'active' : ''}" data-chat-mode="text" role="tab" aria-selected="${chatMode === 'text'}" type="button">
+          💬 Chat Texto (Grátis)
         </button>
       </div>
     </div>
@@ -532,17 +567,20 @@ export function renderChatView(root, { showToast }) {
     const isConnecting = Boolean(liveSession) && liveState === 'connecting';
     const isActive = isLiveConnected || isConnecting;
     const canInterrupt = isLiveConnected && liveState === 'speaking';
+    const showConfigCard = !isActive && showLiveConfig;
     const showTranscriptCard = isActive || liveTranscript.length > 0;
+    const hasSidePanel = showConfigCard || showTranscriptCard;
     const pickedVoice = state.geminiVoice || 'Sulafat';
 
     root.innerHTML = `
       ${modeSwitchHtml}
 
-      <div class="live-studio-grid">
+      <div class="live-studio-grid ${hasSidePanel ? '' : 'is-focused'}" id="live-studio-grid">
         <section class="live-stage-card" aria-label="Estúdio de voz ao vivo">
           <div class="live-stage-badges">
             <span class="tag tag-green">⚡ ${escapeHtml(GEMINI_LIVE_MODEL)} · Simultâneo</span>
             <span class="tag tag-blue">✅ Correção real · zero erros inventados</span>
+            <button class="pill-btn" id="live-toggle-config" type="button" ${isActive ? 'hidden' : ''}>${showLiveConfig ? '✕ Fechar Ajustes' : '⚙️ Ajustes'}</button>
             <span class="live-timer-pill" id="live-timer" ${isActive ? '' : 'hidden'}>${formatCallDuration(liveStartedAt)}</span>
           </div>
 
@@ -563,7 +601,10 @@ export function renderChatView(root, { showToast }) {
 
           <div class="live-controls">
             <button class="btn btn-primary live-cta-btn" id="live-btn-start" type="button" ${isActive || !hasKey ? 'hidden' : ''}>
-              🎙️ Iniciar Conversa Ao Vivo
+              🎙️ Falar Ao Vivo
+            </button>
+            <button class="btn btn-secondary ${liveSpeechPace === 'slow' ? 'is-slow-active' : ''}" id="live-btn-slow" type="button" ${hasKey ? '' : 'hidden'}>
+              ${liveSpeechPace === 'slow' ? '🐢 Devagar: ON' : '🐢 Falar Devagar'}
             </button>
             <button class="btn btn-secondary ${liveMuted ? 'is-muted' : ''}" id="live-btn-mute" type="button" ${isLiveConnected ? '' : 'hidden'}>
               ${liveMuted ? '🎙️ Ativar Mic' : '🔇 Mutar'}
@@ -599,8 +640,8 @@ export function renderChatView(root, { showToast }) {
           }
         </section>
 
-        <aside class="live-side-panel">
-          <div class="card live-config-card" id="live-config-card" ${isActive ? 'hidden' : ''}>
+        <aside class="live-side-panel" id="live-side-panel" ${hasSidePanel ? '' : 'hidden'}>
+          <div class="card live-config-card" id="live-config-card" ${showConfigCard ? '' : 'hidden'}>
             <strong style="font-size:0.9rem;">Configuração da Chamada</strong>
             <div class="live-config-grid">
               <label class="live-field">
@@ -634,6 +675,15 @@ export function renderChatView(root, { showToast }) {
                   ).join('')}
                 </select>
               </label>
+
+              <label class="live-field">
+                <span>Velocidade da Fala</span>
+                <select id="live-pace-select" class="text-input">
+                  <option value="normal" ${liveSpeechPace === 'normal' ? 'selected' : ''}>🗣️ Normal (ritmo natural)</option>
+                  <option value="slow" ${liveSpeechPace === 'slow' ? 'selected' : ''}>🐢 Devagar (claro e pausado)</option>
+                  <option value="fast" ${liveSpeechPace === 'fast' ? 'selected' : ''}>⚡ Rápido (ritmo nativo)</option>
+                </select>
+              </label>
             </div>
 
             <div class="tutor-selector-mini">
@@ -664,7 +714,7 @@ export function renderChatView(root, { showToast }) {
           <div class="card live-transcript-card" id="live-transcript-card" ${showTranscriptCard ? '' : 'hidden'}>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
               <strong style="font-size:0.9rem;">Legenda ao vivo</strong>
-              <span class="muted" style="font-size:0.74rem;">Clique em qualquer palavra para ouvir</span>
+              <span class="tag ${liveSpeechPace === 'slow' ? 'tag-green' : 'tag-blue'}" id="live-transcript-badge">${liveSpeechPace === 'slow' ? '🐢 Ritmo devagar' : 'Texto limpo'}</span>
             </div>
             <div class="live-transcript-box" id="live-transcript-box"></div>
             <form class="live-nudge-form" id="live-nudge-form" ${isLiveConnected ? '' : 'hidden'}>
@@ -686,6 +736,11 @@ export function renderChatView(root, { showToast }) {
       });
     });
 
+    root.querySelector('#live-toggle-config')?.addEventListener('click', () => {
+      showLiveConfig = !showLiveConfig;
+      renderChatView(root, { showToast });
+    });
+
     root.querySelector('#live-scenario-select')?.addEventListener('change', (e) => {
       liveScenarioId = e.target.value;
     });
@@ -695,6 +750,16 @@ export function renderChatView(root, { showToast }) {
     root.querySelector('#live-voice-select')?.addEventListener('change', (e) => {
       updateSettings({ geminiVoice: e.target.value });
       showToast(`Voz selecionada: ${e.target.value}`, 'ok');
+    });
+    root.querySelector('#live-pace-select')?.addEventListener('change', (e) => {
+      saveSpeechPace(e.target.value);
+      renderLiveStatusDom();
+      if (liveSession) {
+        liveSession.setSpeechPace(liveSpeechPace);
+      }
+      const label =
+        liveSpeechPace === 'slow' ? '🐢 Fala devagar ativada' : liveSpeechPace === 'fast' ? '⚡ Fala rápida ativada' : '🗣️ Ritmo normal ativado';
+      showToast(label, 'ok');
     });
 
     root.querySelectorAll('[data-pick-tutor]').forEach((btn) => {
@@ -722,8 +787,9 @@ export function renderChatView(root, { showToast }) {
     });
 
     const handleOrbAction = () => {
-      if (isActive) return;
-      if (hasKey) {
+      if (liveSession) return;
+      const liveHasKey = Boolean(getState().geminiConfig?.apiKey);
+      if (liveHasKey) {
         startLiveCall(root, showToast);
       } else {
         const keyInput = root.querySelector('#live-inline-key');
@@ -744,6 +810,21 @@ export function renderChatView(root, { showToast }) {
     });
 
     root.querySelector('#live-btn-start')?.addEventListener('click', () => startLiveCall(root, showToast));
+    root.querySelector('#live-btn-slow')?.addEventListener('click', () => {
+      saveSpeechPace(liveSpeechPace === 'slow' ? 'normal' : 'slow');
+      const paceSel = root.querySelector('#live-pace-select');
+      if (paceSel) paceSel.value = liveSpeechPace;
+      renderLiveStatusDom();
+      if (liveSession) {
+        liveSession.setSpeechPace(liveSpeechPace);
+      }
+      showToast(
+        liveSpeechPace === 'slow'
+          ? '🐢 Fala devagar ativada!'
+          : '🗣️ Velocidade normal ativada!',
+        'ok'
+      );
+    });
     root.querySelector('#live-btn-mute')?.addEventListener('click', () => {
       if (!liveSession) return;
       liveMuted = !liveMuted;
@@ -804,6 +885,7 @@ export function renderChatView(root, { showToast }) {
           </div>
           <div class="chat-head-controls">
             <button class="pill-btn ${callMode ? 'call-active' : ''}" id="chat-call-mode" type="button" title="Conversa contínua por voz">${callMode ? '📞 Encerrar' : '📞 Voz'}</button>
+            <button class="pill-btn ${liveSpeechPace === 'slow' ? 'call-active' : ''}" id="chat-slow-toggle" type="button" title="Alternar fala devagar">${liveSpeechPace === 'slow' ? '🐢 Devagar: ON' : '🐢 Devagar'}</button>
             <button class="pill-btn ${showOptionsDrawer ? 'call-active' : ''}" id="chat-toggle-drawer" type="button">${showOptionsDrawer ? '✕ Fechar' : '⚙️ Cenários & Tutor'}</button>
             <button class="pill-btn" id="chat-autospeak" type="button" title="Ouvir respostas automaticamente">${state.autoSpeak ? '🔊 Auto: ON' : '🔇 Auto: OFF'}</button>
             <button class="pill-btn" id="chat-clear" type="button" title="Reiniciar conversa">🗑️</button>
@@ -985,6 +1067,12 @@ export function renderChatView(root, { showToast }) {
     renderChatView(root, { showToast });
   });
 
+  root.querySelector('#chat-slow-toggle')?.addEventListener('click', () => {
+    saveSpeechPace(liveSpeechPace === 'slow' ? 'normal' : 'slow');
+    showToast(liveSpeechPace === 'slow' ? '🐢 Fala devagar ativada!' : '🗣️ Velocidade normal ativada!', 'ok');
+    renderChatView(root, { showToast });
+  });
+
   root.querySelector('#chat-mic-lang')?.addEventListener('click', () => {
     micLangMode = micLangMode === 'pt' ? 'target' : 'pt';
     showToast(micLangMode === 'pt' ? '🎙️ Microfone em Português (BR)' : `🎙️ Microfone em ${langName}`);
@@ -1072,7 +1160,7 @@ export function renderChatView(root, { showToast }) {
     if (latestAi?.text) {
       speakText(latestAi.text, {
         accent: latestAi.replyLang === 'pt' ? 'pt-BR' : getState().accent,
-        rate: 0.96,
+        rate: liveSpeechPace === 'slow' ? 0.74 : 0.96,
         onEnd: () => scheduleAutoListen(root, showToast),
       });
     } else {
@@ -1303,7 +1391,7 @@ async function sendChatMessage(text, root, showToast) {
     if (callMode || getState().autoSpeak) {
       speakText(data.reply, {
         accent: data.replyLang === 'pt' ? 'pt-BR' : getState().accent,
-        rate: 0.96,
+        rate: liveSpeechPace === 'slow' ? 0.74 : 0.96,
         onEnd: () => {
           if (callMode) scheduleAutoListen(root, showToast);
         },

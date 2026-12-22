@@ -38,8 +38,8 @@ import {
   getActiveVoiceSummary,
   speakText,
 } from './services/speech.js?v=20261221v';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221s';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221v';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221w';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221w';
 import { renderPronunciationView } from './views/pronunciationView.js?v=20261221o';
 import { renderReviewView } from './views/reviewView.js?v=20261221o';
 import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221o';
