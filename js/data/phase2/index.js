@@ -3,10 +3,10 @@
  * Capítulos novos entram sem renumerar nem remover nada do que já existia;
  * cada lição declara a faixa CEFR em `bandId`.
  */
-import { BATCH_A1_A } from './batchA1a.js?v=20261222c';
-import { BATCH_A1_B } from './batchA1b.js?v=20261222c';
-import { BATCH_A2_A } from './batchA2a.js?v=20261222c';
-import { BATCH_A2_B } from './batchA2b.js?v=20261222c';
+import { BATCH_A1_A } from './batchA1a.js?v=20261222d';
+import { BATCH_A1_B } from './batchA1b.js?v=20261222d';
+import { BATCH_A2_A } from './batchA2a.js?v=20261222d';
+import { BATCH_A2_B } from './batchA2b.js?v=20261222d';
 
 export const PHASE2_LESSONS = [...BATCH_A1_A, ...BATCH_A1_B, ...BATCH_A2_A, ...BATCH_A2_B];
 

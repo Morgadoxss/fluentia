@@ -22,16 +22,16 @@ import {
   CEFR_BANDS,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261222c';
+} from '../data/curriculum.js?v=20261222d';
 import {
   evaluateChoiceQuestions,
   evaluateOpenResponse,
   scoreDictation,
   scoreExitExam,
   EXIT_EXAM_PASS_PERCENT,
-} from '../services/learningEngine.js?v=20261222c';
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222c';
-import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222c';
+} from '../services/learningEngine.js?v=20261222d';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222d';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222d';
 import {
   getState,
   setActiveLanguage,
@@ -51,11 +51,11 @@ import {
   recordExitExamResult,
   getExitExamResult,
   getReviewQueueForLang,
-} from '../services/storage.js?v=20261222c';
+} from '../services/storage.js?v=20261222d';
 import {
   downloadChapterAudioPack,
   getChapterOfflineState,
-} from '../services/offlineManager.js?v=20261222c';
+} from '../services/offlineManager.js?v=20261222d';
 import {
   escapeHtml,
   isSameAnswer,
@@ -70,11 +70,11 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261222c';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261222c';
-import { playSfx } from '../services/sfx.js?v=20261222c';
-import { getDailyPill } from '../data/audioPills.js?v=20261222c';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261222c';
+} from '../services/speech.js?v=20261222d';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261222d';
+import { playSfx } from '../services/sfx.js?v=20261222d';
+import { getDailyPill } from '../data/audioPills.js?v=20261222d';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222d';
 
 function normWordToken(w) {
   return String(w || '')
@@ -297,101 +297,24 @@ export function renderTrailView(root, { showToast, navigate }) {
           </div>
         </div>
 
-        <section class="trail-hero-banner" style="--lvl-color:${levelMeta.color}" aria-label="Próximo passo">
-          <div class="hero-main">
-            <div class="hero-eyebrow">
-              <span class="hero-level-pill">Nível ${levelMeta.order}/5 · ${levelMeta.cefr}</span>
-              ${lvlProg.percent === 100 ? `<span class="tag tag-green">Concluído</span>` : ''}
-            </div>
-            <h2 class="hero-title">${escapeHtml(levelMeta.name)} — ${escapeHtml(levelMeta.certificateTitle)}</h2>
-            <div class="hero-chips">
-              <span>${workload.chaptersCount} capítulos</span>
-              <span>${workload.lessonsCount} lições</span>
-              <span>${workload.exercisesCount} exercícios</span>
-              <span>~${workload.totalMinutes} min</span>
-            </div>
-            ${
-              nextLesson
-                ? `<button class="btn hero-cta-btn" id="hero-start-next" type="button">
-                    ${iconSvg('play', 16)}
-                    <span>${
-                      hasResume
-                        ? `Retomar: ${escapeHtml(nextLesson.title)} (${nextSavedProg.index} de ${nextLesson.exercises.length} concluídos · próximo: exercício ${nextSavedProg.index + 1})`
-                        : isNextLessonDone
-                          ? `Praticar: ${escapeHtml(nextLesson.title)}`
-                          : `Continuar: ${escapeHtml(nextLesson.title)}`
-                    }</span>
-                  </button>`
-                : ''
-            }
+        <div class="trail-compact-bar">
+          ${nextLesson ? `<button class="btn trail-continue-btn" id="hero-start-next" type="button">
+            ${iconSvg('play', 15)}
+            <span class="tcb-main">${isNextLessonDone ? `Praticar: ${escapeHtml(nextLesson.title)}` : `Continuar: ${escapeHtml(nextLesson.title)}`}</span>
+            <span class="tcb-meta">${escapeHtml(levelMeta.name)} ${escapeHtml(levelMeta.cefr)} · ${lvlProg.done}/${lvlProg.total} lições · ${lvlProg.percent}%${hasResume ? ` · exercício ${nextSavedProg.index + 1} de ${nextLesson.exercises.length}` : ''}</span>
+          </button>` : ''}
+          <div class="trail-lang-mini" role="group" aria-label="Idioma do curso">
+            <button class="trail-lang-chip ${lang === 'en' ? 'active' : ''}" data-trail-lang="en" type="button" aria-pressed="${lang === 'en'}">EN · Inglês · ${enStats.lessonsCount} lições · ${enPct}%</button>
+            <button class="trail-lang-chip ${lang === 'es' ? 'active' : ''}" data-trail-lang="es" type="button" aria-pressed="${lang === 'es'}">ES · Espanhol · ${esStats.lessonsCount} lições · ${esPct}%</button>
           </div>
-          <div class="hero-ring-col">
-            <div class="hero-ring-wrap">
-              <svg viewBox="0 0 80 80" width="84" height="84" aria-hidden="true">
-                <circle class="hero-ring-bg" cx="40" cy="40" r="${heroR}"></circle>
-                <circle
-                  class="hero-ring-fill"
-                  cx="40"
-                  cy="40"
-                  r="${heroR}"
-                  stroke-dasharray="${heroC.toFixed(2)}"
-                  stroke-dashoffset="${heroOffset.toFixed(2)}"
-                ></circle>
-              </svg>
-              <span class="hero-ring-label">${lvlProg.percent}%</span>
-            </div>
-            <small class="hero-ring-sub">${lvlProg.done}/${lvlProg.total} lições</small>
+          <div class="trail-level-chips" role="tablist" aria-label="Níveis de ${langName}">
+            ${levels.map((lvl) => {
+              const p = getLevelProgress(lvl.id, lang);
+              const isTrack = lvl.id === (state.trackLevel || state.activeLevel);
+              return `<button class="trail-level-chip ${lvl.id === state.activeLevel ? 'active' : ''}" style="--lvl-color:${lvl.color}" data-level-id="${lvl.id}" type="button" role="tab" aria-selected="${lvl.id === state.activeLevel}" title="${escapeHtml(lvl.name)} (${lvl.cefr}) · ${p.percent}% concluído · ${isTrack ? 'sua trilha' : 'exploração livre'}">${escapeHtml(lvl.name)} <small>${lvl.cefr} · ${p.percent}%${isTrack ? '' : ' · exploração'}</small></button>`;
+            }).join('')}
           </div>
-        </section>
-
-        <section class="course-switch-grid" aria-label="Escolha o idioma do curso">
-          <button class="course-switch-card is-en ${lang === 'en' ? 'active' : ''}" data-trail-lang="en" type="button">
-            <span class="cs-code" aria-hidden="true">EN</span>
-            <div class="cs-body">
-              <div class="cs-top">
-                <strong>Inglês</strong>
-                ${lang === 'en' ? '<span class="cs-active-pill">ATIVO</span>' : '<span class="cs-open-pill">Trocar</span>'}
-              </div>
-              <small>${enStats.chaptersCount} capítulos · ${enStats.lessonsCount} lições · ${enPct}%</small>
-              <span class="cs-bar"><i style="width:${enPct}%"></i></span>
-            </div>
-          </button>
-          <button class="course-switch-card is-es ${lang === 'es' ? 'active' : ''}" data-trail-lang="es" type="button">
-            <span class="cs-code" aria-hidden="true">ES</span>
-            <div class="cs-body">
-              <div class="cs-top">
-                <strong>Espanhol</strong>
-                ${lang === 'es' ? '<span class="cs-active-pill">ATIVO</span>' : '<span class="cs-open-pill">Trocar</span>'}
-              </div>
-              <small>${esStats.chaptersCount} capítulos · ${esStats.lessonsCount} lições · ${esPct}%</small>
-              <span class="cs-bar"><i style="width:${esPct}%"></i></span>
-            </div>
-          </button>
-        </section>
-
-        <div class="levels-pill-bar" role="tablist" aria-label="Níveis de ${langName}">
-          ${levels.map((lvl) => {
-            const p = getLevelProgress(lvl.id, lang);
-            return `
-              <button
-                class="level-pill-tab ${lvl.id === state.activeLevel ? 'active' : ''}"
-                style="--lvl-color:${lvl.color}"
-                data-level-id="${lvl.id}"
-                type="button"
-                role="tab"
-                aria-selected="${lvl.id === state.activeLevel}"
-              >
-                <div class="lpt-head">
-                  <span class="lpt-cefr">${lvl.cefr}</span>
-                </div>
-                <span class="lpt-text">
-                  <strong>${escapeHtml(lvl.name)}</strong>
-                  <small>${p.percent}% concluído${lvl.id !== (state.trackLevel || state.activeLevel) ? ' · exploração livre' : ' · sua trilha'}</small>
-                </span>
-                <span class="lpt-bar"><i style="width:${p.percent}%"></i></span>
-              </button>
-            `;
-          }).join('')}
+          <p class="trail-compact-note muted">${workload.chaptersCount} capítulos · ${workload.lessonsCount} lições · ${workload.exercisesCount} exercícios neste nível${exploring ? ' · exploração livre (XP só na sua trilha)' : ''}</p>
         </div>
 
         ${exploring ? `
@@ -407,7 +330,7 @@ export function renderTrailView(root, { showToast, navigate }) {
             </div>
           </section>` : ''}
 
-        <section class="card exit-exam-card" aria-label="Faixas, treino completo e prova de saída" style="margin-bottom:16px;">
+        <details class="card exit-exam-card" aria-label="Faixas, treino completo e prova de saída" style="margin-bottom:16px;"><summary class="exit-exam-summary">Treino completo e prova de saída</summary>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
             <div>
               <h3 style="margin:0;">Faixas ${levelBands.map((b) => b.id).join(' e ')} · prova de saída</h3>
@@ -439,7 +362,7 @@ export function renderTrailView(root, { showToast, navigate }) {
                 </div>`;
             }).join('')}
           </div>
-        </section>
+        </details>
 
         <div class="chapters-stack path-units-stack">
           ${(() => {
