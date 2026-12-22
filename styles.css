@@ -4944,3 +4944,23 @@ button.unit-banner-left:focus-visible, button.chapter-chevron:focus-visible, .ra
   .trail-level-chip{white-space:nowrap;flex:0 0 auto}
   .trail-topbar h1{font-size:1.25rem}
 }
+
+/* ===== Cartão de exemplo da lição (v20261222k): frase larga, botões em linha própria =====
+   Causa do defeito: .grammar-example era flex em linha; a barra de botões
+   (Ouvir/tartaruga/Repetir) tomava a largura e espremia o texto numa coluna
+   estreita, palavra por palavra, sobrepondo a tradução no celular. */
+.grammar-example{flex-direction:column;align-items:stretch;justify-content:flex-start}
+.grammar-example>div:first-child{width:100%;min-width:0}
+.grammar-example .clickable-sentence{display:flex;width:100%}
+.grammar-example .pt{margin-top:4px;line-height:1.45}
+.pron-practice-bar{width:100%}
+.pron-practice-bar .btn{flex:1 1 118px;min-height:44px;justify-content:center}
+.translation-reveal-en .clickable-sentence{display:flex;width:100%}
+.pron-phrase.clickable-sentence{display:flex;justify-content:center;width:100%}
+.audio-controls-row .btn{min-height:44px}
+@media (max-width:640px){
+  .grammar-guide-card{padding:14px}
+  .pron-practice-bar .btn{flex:1 1 104px}
+  .audio-controls-row .btn{flex:1 1 140px}
+  .pron-phrase-box{padding:16px 14px}
+}
