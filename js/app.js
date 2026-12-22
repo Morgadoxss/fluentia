@@ -43,8 +43,9 @@ import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=202612
 import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261222o';
 import { renderPronunciationView } from './views/pronunciationView.js?v=20261222o';
 import { renderReviewView } from './views/reviewView.js?v=20261222o';
-import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261222o';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261222o';
+import { setCommunitySubtab } from './views/communityView.js?v=20261222o';
+import { openPlacementModal } from './views/progressView.js?v=20261222o';
+import { renderProfileView, setProfileSection } from './views/profileView.js?v=20261222p';
 import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261222o';
 import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261222o';
 import { iconSvg } from './utils/icons.js?v=20261222o';
@@ -109,10 +110,21 @@ function navigate(tab, opts = {}) {
   if (activeTab === 'chat' && tab !== 'chat') {
     stopLiveVoiceSession();
   }
-  activeTab = tab;
-  if (tab === 'social' && opts?.subtab) {
-    setCommunitySubtab(opts.subtab);
+  // Social e Progresso vivem dentro do Perfil; atalhos antigos
+  // (navigate('social') / navigate('progress')) abrem a seção certa.
+  if (tab === 'social' || tab === 'progress') {
+    setProfileSection(tab);
+    if (tab === 'social' && opts?.subtab) {
+      setCommunitySubtab(opts.subtab);
+    }
+    tab = 'profile';
+  } else if (tab === 'profile' && opts?.section) {
+    setProfileSection(opts.section);
+    if (opts.section === 'social' && opts?.subtab) {
+      setCommunitySubtab(opts.subtab);
+    }
   }
+  activeTab = tab;
   if (tab === 'chat' && opts?.mode) {
     setChatMode(opts.mode);
   }
@@ -124,13 +136,15 @@ function navigate(tab, opts = {}) {
 }
 
 function renderCurrentView() {
+  document.querySelectorAll('.nav-item').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === activeTab);
+  });
   const ctx = { showToast, navigate };
   if (activeTab === 'trail') renderTrailView(viewRoot, ctx);
   else if (activeTab === 'chat') renderChatView(viewRoot, ctx);
   else if (activeTab === 'pronunciation') renderPronunciationView(viewRoot, ctx);
   else if (activeTab === 'review') renderReviewView(viewRoot, ctx);
-  else if (activeTab === 'social') renderCommunityView(viewRoot, ctx);
-  else if (activeTab === 'progress') renderProgressView(viewRoot, ctx);
+  else if (activeTab === 'profile') renderProfileView(viewRoot, ctx);
 }
 
 const THEME_PREVIEW_KEY = 'fluentia_theme_v6_grey';
@@ -889,7 +903,18 @@ function openOnboardingModal() {
   renderStep();
 }
 
+function applyHashDeepLink() {
+  const hash = window.location.hash.replace('#', '').toLowerCase();
+  if (hash === 'social' || hash === 'progress') {
+    setProfileSection(hash);
+    activeTab = 'profile';
+  } else if (hash === 'perfil' || hash === 'profile') {
+    activeTab = 'profile';
+  }
+}
+
 function showAppShell() {
+  applyHashDeepLink();
   const boot = document.getElementById('boot-screen');
   if (boot) boot.hidden = true;
   document.getElementById('auth-screen').hidden = true;

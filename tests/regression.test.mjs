@@ -78,3 +78,19 @@ test('acesso usa apenas código por e-mail sem senha', () => {
   assert.doesNotMatch(sb, /export async function (authLogin|authRegister)\b/);
 });
 
+
+test('navegação inferior tem Perfil com Progresso e Social dentro', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  const profile = readFileSync(new URL('../js/views/profileView.js', import.meta.url), 'utf8');
+  const tabs = [...html.matchAll(/data-tab="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(tabs, ['trail', 'chat', 'pronunciation', 'review', 'profile']);
+  assert.match(html, />Perfil</);
+  assert.match(profile, /data-profile-section="progress"/);
+  assert.match(profile, /data-profile-section="social"/);
+  assert.match(profile, /renderProgressView/);
+  assert.match(profile, /renderCommunityView/);
+  // Atalhos antigos continuam abrindo a seção certa dentro do Perfil.
+  assert.match(app, /tab === 'social' \|\| tab === 'progress'/);
+  assert.match(app, /setProfileSection\(tab\)/);
+});
