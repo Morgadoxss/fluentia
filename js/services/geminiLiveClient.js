@@ -1,13 +1,12 @@
 /**
- * Cliente WebSocket em tempo real para a Gemini 4 Live API (`models/gemini-4-live`).
+ * Cliente WebSocket em tempo real para a API de voz ao vivo.
  * Áudio bidirecional simultâneo:
  * - Entrada: microfone PCM 16-bit LE mono 16 kHz via AudioWorklet (com fallback ScriptProcessorNode)
  * - Saída: áudio PCM 16-bit LE mono 24 kHz em fila contínua (gapless) + barge-in instantâneo
  * - Transcrição ao vivo de entrada (aluno) e saída (tutor)
- * - Regras rígidas anti-invenção: nunca corrige frase já correta nem inventa erros
  */
 
-export const GEMINI_LIVE_MODEL = 'gemini-4-live';
+export const GEMINI_LIVE_MODEL = 'gemini-3.8-live';
 
 const LIVE_WS_ENDPOINT =
   'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
@@ -216,22 +215,20 @@ function mapCloseReason(code, reason) {
   if (code === 1000) return '';
   if (code === 1008 || r.includes('idle') || r.includes('timeout') || r.includes('inactivity')) {
     if (r.includes('api key') || r.includes('permission') || r.includes('unauthorized') || r.includes('not found')) {
-      return 'Chave Gemini inválida ou sem permissão para o Gemini 4 Live. Confira sua chave no Google AI Studio.';
+      return 'Chave do Google AI Studio inválida ou sem permissão para conversa por voz ao vivo.';
     }
     return 'A ligação foi encerrada por inatividade (120 s sem áudio) ou limite de sessão. Clique em Iniciar para reconectar.';
   }
   if (code === 1007 || r.includes('invalid argument') || r.includes('api_key') || r.includes('api key')) {
-    return 'Configuração ou chave Gemini recusada pela API Live (HTTP/WS 1007). Verifique sua chave.';
+    return 'Configuração ou chave recusada pelo serviço de voz ao vivo. Confira sua chave no Google AI Studio.';
   }
   if (code === 1011 || r.includes('quota') || r.includes('resource_exhausted') || r.includes('overloaded')) {
-    return 'Servidor Gemini 4 Live temporariamente ocupado ou cota atingida. Tente novamente em instantes.';
+    return 'Serviço de voz ao vivo temporariamente ocupado ou cota atingida. Tente novamente em instantes.';
   }
   if (code === 1006) {
-    return 'Conexão caiu inesperadamente. Verifique sua internet e a validade da chave Gemini.';
+    return 'Conexão caiu inesperadamente. Verifique sua internet e a validade da sua chave.';
   }
-  return reason
-    ? `Conexão Live encerrada (${code}): ${reason}`
-    : `Conexão Live encerrada (código ${code}).`;
+  return `Conexão de voz ao vivo encerrada (código ${code}).`;
 }
 
 function mapMicError(err) {
@@ -336,7 +333,7 @@ export class GeminiLiveSession {
       return;
     }
 
-    // Contexto de saída em 24 kHz (nativo da Gemini 4 Live API)
+    // Contexto de saída em 24 kHz (padrão da API de voz ao vivo)
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     try {
       this.outputCtx = new AudioCtx({ sampleRate: 24000 });
@@ -397,7 +394,7 @@ export class GeminiLiveSession {
 
     ws.onerror = () => {
       if (this.stopped) return;
-      this.onError('Erro na conexão WebSocket com o Gemini 4 Live. Verifique sua chave e rede.');
+      this.onError('Erro na conexão de voz ao vivo. Verifique sua chave e rede.');
     };
 
     ws.onclose = (event) => {

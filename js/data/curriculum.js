@@ -5,38 +5,38 @@
  * explicação didática e vocabulário para o banco de revisão.
  */
 
-import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261221o';
-import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261221o';
-import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261221o';
-import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261221o';
-import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261221o';
-import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261221o';
+import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261221ad';
+import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261221ad';
+import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261221ad';
+import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261221ad';
+import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261221ad';
+import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261221ad';
 import {
   LEVELS_ES,
   CHAPTERS_ES,
   LESSONS_ES,
   PLACEMENT_QUESTIONS_ES,
-} from './curriculumEs.js?v=20261221o';
+} from './curriculumEs.js?v=20261221ad';
 
 export const LANGUAGES = [
   {
     id: 'en',
     name: 'Inglês',
-    flag: '🇺🇸',
+    flag: 'EN',
     shortLabel: 'Inglês',
     accents: [
-      { id: 'en-US', label: '🇺🇸 US', name: 'Americano (US)' },
-      { id: 'en-GB', label: '🇬🇧 UK', name: 'Britânico (UK)' },
+      { id: 'en-US', label: 'US', name: 'Americano (US)' },
+      { id: 'en-GB', label: 'UK', name: 'Britânico (UK)' },
     ],
   },
   {
     id: 'es',
     name: 'Espanhol',
-    flag: '🇪🇸',
+    flag: 'ES',
     shortLabel: 'Espanhol',
     accents: [
-      { id: 'es-ES', label: '🇪🇸 ES', name: 'Espanha (ES)' },
-      { id: 'es-MX', label: '🇲🇽 MX', name: 'América Latina (MX)' },
+      { id: 'es-ES', label: 'ES', name: 'Espanha (ES)' },
+      { id: 'es-MX', label: 'MX', name: 'América Latina (MX)' },
     ],
   },
 ];

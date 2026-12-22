@@ -1,4 +1,4 @@
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221ab';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221ad';
 
 /**
  * Utilitários de sanitização, áudio TTS (Estúdio Estático 0ms + Gemini 3.8 Streaming + Navegador + Kokoro Worker),
@@ -86,6 +86,19 @@ function wordSimilarity(a, b) {
   return Math.max(0, 1 - dist / Math.max(a.length, b.length));
 }
 
+function phoneticSkeleton(word) {
+  return String(word || '')
+    .toLowerCase()
+    .replace(/ph/g, 'f')
+    .replace(/th/g, 't')
+    .replace(/ck/g, 'k')
+    .replace(/qu/g, 'k')
+    .replace(/d/g, 't')
+    .replace(/v/g, 'f')
+    .replace(/z/g, 's')
+    .replace(/(.)\1+/g, '$1');
+}
+
 export function scorePronunciation(targetPhrase, spokenTranscript) {
   const rawTargets = String(targetPhrase || '')
     .trim()
@@ -104,45 +117,79 @@ export function scorePronunciation(targetPhrase, spokenTranscript) {
         status: 'missing',
         similarity: 0,
       })),
-      tipPt: 'Não captamos sua fala. Tente falar mais perto do microfone ou digite para testar.',
+      tipPt: 'Não captamos sua fala. Tente falar mais perto do microfone ou compare por texto.',
     };
   }
 
-  let totalSim = 0;
-  const usedIndexes = new Set();
-  const words = rawTargets.map((raw, idx) => {
-    const cleanTarget = normalizeText(raw).replace(/\s+/g, '');
-    const normTarget = normalizeText(raw);
+  const m = rawTargets.length;
+  const n = spokenWords.length;
+  const cleanTargets = rawTargets.map((raw) => normalizeText(raw).replace(/\s+/g, ''));
+  const skelTargets = cleanTargets.map(phoneticSkeleton);
+  const skelSpoken = spokenWords.map(phoneticSkeleton);
 
-    let bestSim = 0;
-    let bestWord = '';
-    let bestIdx = -1;
+  // Alinhamento monotônico Needleman-Wunsch (impede trocas cruzadas tipo "the" <-> "time")
+  const GAP_PENALTY = -0.12;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  const move = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0)); // 1=diag, 2=up(target skip), 3=left(spoken extra)
 
-    for (let j = 0; j < spokenWords.length; j += 1) {
-      if (usedIndexes.has(j)) continue;
-      const distPenalty = Math.abs(j - idx) > 3 ? 0.12 : 0;
-      const sim = Math.max(
-        wordSimilarity(cleanTarget, spokenWords[j]),
-        wordSimilarity(normTarget.replace(/\s+/g, ''), spokenWords[j])
-      ) - distPenalty;
+  for (let i = 1; i <= m; i += 1) {
+    dp[i][0] = i * GAP_PENALTY;
+    move[i][0] = 2;
+  }
+  for (let j = 1; j <= n; j += 1) {
+    dp[0][j] = j * GAP_PENALTY;
+    move[0][j] = 3;
+  }
 
-      if (sim > bestSim) {
-        bestSim = sim;
-        bestWord = spokenWords[j];
-        bestIdx = j;
+  for (let i = 1; i <= m; i += 1) {
+    for (let j = 1; j <= n; j += 1) {
+      const rawSim = wordSimilarity(cleanTargets[i - 1], spokenWords[j - 1]);
+      const phonSim = wordSimilarity(skelTargets[i - 1], skelSpoken[j - 1]);
+      const matchVal = rawSim * 0.65 + phonSim * 0.35;
+      const diagScore = dp[i - 1][j - 1] + (matchVal - 0.15);
+      const upScore = dp[i - 1][j] + GAP_PENALTY;
+      const leftScore = dp[i][j - 1] + GAP_PENALTY;
+
+      if (diagScore >= upScore && diagScore >= leftScore) {
+        dp[i][j] = diagScore;
+        move[i][j] = 1;
+      } else if (upScore >= leftScore) {
+        dp[i][j] = upScore;
+        move[i][j] = 2;
+      } else {
+        dp[i][j] = leftScore;
+        move[i][j] = 3;
       }
     }
+  }
 
-    if (bestIdx !== -1 && bestSim >= 0.45) {
-      usedIndexes.add(bestIdx);
+  const aligned = new Array(m).fill('');
+  let i = m;
+  let j = n;
+  while (i > 0 || j > 0) {
+    const dir = move[i][j];
+    if (i > 0 && j > 0 && dir === 1) {
+      aligned[i - 1] = spokenWords[j - 1];
+      i -= 1;
+      j -= 1;
+    } else if (i > 0 && (j === 0 || dir === 2)) {
+      aligned[i - 1] = '';
+      i -= 1;
+    } else {
+      j -= 1;
     }
+  }
 
-    const clamped = Math.max(0, Math.min(1, bestSim));
+  let totalSim = 0;
+  const words = rawTargets.map((raw, idx) => {
+    const cleanTarget = cleanTargets[idx];
+    const spokenWord = aligned[idx] || '';
+    const clamped = spokenWord ? Math.max(0, Math.min(1, wordSimilarity(cleanTarget, spokenWord))) : 0;
     totalSim += clamped;
-    const status = clamped >= 0.85 ? 'correct' : clamped >= 0.55 ? 'close' : 'missing';
+    const status = clamped >= 0.85 ? 'correct' : clamped >= 0.5 ? 'close' : 'missing';
     return {
       target: raw,
-      spoken: bestWord,
+      spoken: spokenWord,
       status,
       similarity: Math.round(clamped * 100),
     };
@@ -152,14 +199,20 @@ export function scorePronunciation(targetPhrase, spokenTranscript) {
   const lengthRatio = Math.min(1, spokenWords.length / Math.max(1, rawTargets.length));
   const fluencyScore = Math.round(overallScore * 0.72 + lengthRatio * 100 * 0.28);
 
-  const missed = words.filter((w) => w.status === 'missing').map((w) => w.target.replace(/[¿¡.,!?]/g, ''));
-  const close = words.filter((w) => w.status === 'close').map((w) => w.target.replace(/[¿¡.,!?]/g, ''));
+  const missed = words
+    .filter((w) => w.status === 'missing')
+    .map((w) => w.target.replace(/[¿¡.,!?]/g, '').trim())
+    .filter(Boolean);
+  const close = words
+    .filter((w) => w.status === 'close')
+    .map((w) => w.target.replace(/[¿¡.,!?]/g, '').trim())
+    .filter(Boolean);
 
-  let tipPt = 'Pronúncia excelente! Ritmo natural e palavras muito bem articuladas.';
+  let tipPt = 'Boa clareza nas palavras avaliadas. Tente manter o ritmo em velocidade normal.';
   if (missed.length > 0) {
-    tipPt = `Foque nas palavras em vermelho: ${missed.slice(0, 3).join(', ')}. Ouça no modo devagar e repita!`;
+    tipPt = `Foque nas palavras em vermelho: ${missed.slice(0, 4).join(', ')}. Ouça no modo devagar e repita!`;
   } else if (close.length > 0) {
-    tipPt = `Quase perfeito! Dê uma polida nas palavras em amarelo: ${close.slice(0, 3).join(', ')}.`;
+    tipPt = `Quase lá! Dê uma polida nas palavras em amarelo: ${close.slice(0, 4).join(', ')}.`;
   }
 
   return { overallScore, fluencyScore, words, tipPt };
@@ -239,9 +292,9 @@ function pickTtsModelsToTry() {
 function formatTtsError(status, detail) {
   const msg = String(detail || '');
   if (status === 429 || /rate limit|too_many_requests|quota/i.test(msg)) {
-    return 'Cota grátis do Gemini 3.8 TTS esgotou hoje (10/dia). Troque o motor para "✨ Estúdio HD (0ms)" para vozes naturais ilimitadas!';
+    return 'Limite grátis diário de voz por IA atingido. Troque para "Áudios do curso" para continuar ouvindo sem limite.';
   }
-  return `HTTP ${status}${msg ? ` — ${msg.slice(0, 120)}` : ''}`;
+  return `Falha temporária no serviço de voz (HTTP ${status}).`;
 }
 
 const MALE_GEMINI_VOICES = new Set(['Charon', 'Fenrir', 'Puck', 'Achird']);
@@ -462,7 +515,7 @@ function ensureKokoroWorker() {
     throw new Error('Seu navegador não suporta Web Workers para voz local.');
   }
 
-  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221o', import.meta.url), {
+  const worker = new Worker(new URL('./kokoroWorker.js?v=20261221ad', import.meta.url), {
     type: 'module',
   });
 
@@ -735,28 +788,21 @@ export function getActiveVoiceSummary(accent = 'en-US') {
   const isEs = langPrefixOf(accent) === 'es';
   if (speechConfig.voiceEngine === 'gemini') {
     if (!speechConfig.apiKey) {
-      return '⚠️ Cole sua chave Gemini acima para ouvir as 6 vozes ao vivo (ou escolha "Estúdio Instantânea" grátis!).';
+      return 'Adicione sua chave do Google AI Studio acima para usar a voz por IA (ou escolha "Áudios do curso").';
     }
-    return `✨ Gemini 3.8 ao vivo (${speechConfig.geminiVoice}) · usando exatamente esta voz em ${isEs ? 'Espanhol' : 'Inglês'}.`;
+    return `Voz por IA ativa (${speechConfig.geminiVoice}) em ${isEs ? 'Espanhol' : 'Inglês'}.`;
   }
   if (speechConfig.voiceEngine === 'browser') {
     const best = pickBestBrowserVoice(accent);
-    return `🔊 Navegador (${best ? best.name : 'padrão do sistema'}) — instantânea em qualquer frase.`;
+    return `Voz do navegador: ${best ? best.name : 'padrão do sistema'}.`;
   }
   if (speechConfig.voiceEngine === 'kokoro') {
-    if (isEs) {
-      return `🇪🇸 Kokoro é só para Inglês — escolha "Estúdio Instantânea" ou "Gemini 3.8" para Espanhol.`;
-    }
-    const kv = resolveKokoroVoiceForAccent(accent);
-    if (kokoroState === 'ready') return `💻 Kokoro-82M Offline pronto (${kv}) · só Inglês.`;
-    if (kokoroState === 'loading') return `⏳ Baixando Kokoro-82M... ${kokoroProgress}%`;
-    if (kokoroState === 'error') return `⚠️ Falha no Kokoro (${kokoroError}) — usando navegador.`;
-    return `💻 Kokoro-82M (${kv}) · só Inglês — 1º clique baixa (~90MB) e roda na sua CPU.`;
+    return 'Use "Áudios do curso" para reprodução imediata em Inglês e Espanhol.';
   }
   const label = isEs
-    ? (speechConfig.studioVoice === 'female' ? 'Dalia Feminina (MX Neural)' : 'Alvaro Masculina (ES Neural)')
-    : (speechConfig.studioVoice === 'male' ? 'Andrew Masculina (US Neural)' : 'Ava Feminina (US Neural)');
-  return `✅ Estúdio HD (0ms): ${label}`;
+    ? (speechConfig.studioVoice === 'female' ? 'Dalia (feminina)' : 'Alvaro (masculina)')
+    : (speechConfig.studioVoice === 'male' ? 'Andrew (masculina)' : 'Ava (feminina)');
+  return `Áudios do curso ativos: ${label}.`;
 }
 
 function decodeBase64Bytes(base64) {

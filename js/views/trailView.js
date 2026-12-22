@@ -18,25 +18,28 @@ import {
   buildWeaknessDrillLesson,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261221o';
-import { getTutor, pickTutorReaction } from '../data/tutors.js';
+} from '../data/curriculum.js?v=20261221ad';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261221ad';
 import {
   getState,
   setActiveLanguage,
   updateSettings,
   setDailyPlan,
-  addXp,
   completeLesson,
+  completePracticeSession,
+  saveLessonProgress,
+  getSavedLessonProgress,
   logMistake,
   addVocabToDeck,
   getLevelProgress,
   getDailyMissions,
   claimDailyMissionChest,
-} from '../services/storage.js?v=20261221aa';
+  getOpenMistakesCount,
+} from '../services/storage.js?v=20261221ad';
 import {
   downloadChapterAudioPack,
   getChapterOfflineState,
-} from '../services/offlineManager.js?v=20261221ab';
+} from '../services/offlineManager.js?v=20261221ad';
 import {
   escapeHtml,
   isSameAnswer,
@@ -51,10 +54,69 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221ab';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221x';
-import { playSfx } from '../services/sfx.js?v=20261221o';
-import { getDailyPill } from '../data/audioPills.js?v=20261221o';
+} from '../services/speech.js?v=20261221ad';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221ad';
+import { playSfx } from '../services/sfx.js?v=20261221ad';
+import { getDailyPill } from '../data/audioPills.js?v=20261221ad';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261221ad';
+
+function normWordToken(w) {
+  return String(w || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9áéíóúñçãõàâêîôûü']/gi, '')
+    .trim();
+}
+
+function isSubsequenceInOrder(order, words, answerTokens) {
+  if (answerTokens.length < 3) return false;
+  let ai = 0;
+  for (const idx of order) {
+    if (normWordToken(words[idx]) === answerTokens[ai]) {
+      ai += 1;
+      if (ai === answerTokens.length) return true;
+    }
+  }
+  return false;
+}
+
+export function buildShuffledWordOrder(words = [], answerEn = '') {
+  const n = Array.isArray(words) ? words.length : 0;
+  if (n <= 1) return Array.from({ length: n }, (_, i) => i);
+  const identity = Array.from({ length: n }, (_, i) => i);
+  const answerTokens = String(answerEn || '')
+    .split(/\s+/)
+    .map(normWordToken)
+    .filter(Boolean);
+  const normAnswer = answerTokens.join(' ');
+
+  for (let attempt = 0; attempt < 36; attempt += 1) {
+    const arr = [...identity];
+    for (let i = arr.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    const sameIdentity = arr.every((v, i) => v === i);
+    if (sameIdentity) continue;
+    const prefix = arr
+      .slice(0, answerTokens.length)
+      .map((i) => normWordToken(words[i]))
+      .join(' ');
+    if (normAnswer && prefix === normAnswer) continue;
+    if (isSubsequenceInOrder(arr, words, answerTokens)) continue;
+    return arr;
+  }
+
+  return [...identity].reverse();
+}
+
+function getWordBankOrder(exIndex, ex) {
+  if (!activePlayer) return Array.from({ length: (ex.words || []).length }, (_, i) => i);
+  activePlayer.wordBankOrders = activePlayer.wordBankOrders || {};
+  if (!Array.isArray(activePlayer.wordBankOrders[exIndex]) || activePlayer.wordBankOrders[exIndex].length !== (ex.words || []).length) {
+    activePlayer.wordBankOrders[exIndex] = buildShuffledWordOrder(ex.words || [], ex.answerEn || '');
+  }
+  return activePlayer.wordBankOrders[exIndex];
+}
 
 let activePlayer = null;
 let playerKeyHandler = null;
@@ -155,7 +217,6 @@ export function renderTrailView(root, { showToast, navigate }) {
   const state = getState();
   const lang = state.activeLanguage || 'en';
   const langName = lang === 'es' ? 'Espanhol' : 'Inglês';
-  const langFlag = lang === 'es' ? '🇪🇸' : '🇺🇸';
   const levels = getLevels(lang);
   const levelMeta = getLevelMeta(state.activeLevel, lang);
   const lessons = getLessonsByLevel(state.activeLevel, lang);
@@ -169,11 +230,17 @@ export function renderTrailView(root, { showToast, navigate }) {
     .filter((l) => !state.completedLessons[l.id])
     .reduce((sum, l) => sum + (l.durationMin || 5), 0);
   const estDays = remainingMinutes > 0 ? Math.max(1, Math.ceil((remainingMinutes * 1.45) / activePlan.minutes)) : 0;
-  const nextLesson = lessons.find((l) => !state.completedLessons[l.id]) || lessons[0];
+  const inProgLesson = lessons.find((l) => {
+    const sp = state.inProgressLessons?.[l.id];
+    return !state.completedLessons[l.id] && sp && sp.index > 0 && sp.index < l.exercises.length;
+  });
+  const nextLesson = inProgLesson || lessons.find((l) => !state.completedLessons[l.id]) || lessons[0];
+  const nextSavedProg = nextLesson ? state.inProgressLessons?.[nextLesson.id] : null;
+  const hasResume = Boolean(nextLesson && !state.completedLessons[nextLesson.id] && nextSavedProg && nextSavedProg.index > 0 && nextSavedProg.index < nextLesson.exercises.length);
 
   const dailyPill = getDailyPill(lang);
   const pillDone = Boolean(state.completedPills?.[dailyPill.id]);
-  const dailyPct = Math.min(100, Math.round(((state.dailyXp || 0) / Math.max(1, state.dailyGoal || 50)) * 100));
+  const dailyPct = Math.min(100, Math.round(((state.dailyXp || 0) / Math.max(1, state.dailyGoal || 80)) * 100));
   const ringR = 32;
   const ringC = 2 * Math.PI * ringR;
   const ringOffset = ringC * (1 - dailyPct / 100);
@@ -188,15 +255,15 @@ export function renderTrailView(root, { showToast, navigate }) {
   const esDone = getLevels('es').reduce((acc, l) => acc + getLevelProgress(l.id, 'es').done, 0);
   const enPct = enStats.lessonsCount ? Math.round((enDone / enStats.lessonsCount) * 100) : 0;
   const esPct = esStats.lessonsCount ? Math.round((esDone / esStats.lessonsCount) * 100) : 0;
-  const openMistakesCount = (state.mistakesLog || []).filter((m) => !m.resolved && (m.lang || 'en') === lang).length;
+  const openMistakesCount = getOpenMistakesCount(lang, state);
 
   root.innerHTML = `
     <div class="trail-workspace">
       <div class="trail-stage">
         <div class="trail-topbar">
           <div>
-            <h1>Trilha de ${langFlag} ${langName}</h1>
-            <p class="muted">Evolua passo a passo com o tutor <strong>${escapeHtml(tutor.emoji)} ${escapeHtml(tutor.name)}</strong></p>
+            <h1>Trilha de ${langBadge(lang)} ${langName}</h1>
+            <p class="muted">Tutor ativo: <strong>${escapeHtml(tutor.name)}</strong>${tutor.id === 'oddi' ? ' — direto, corrige vícios sem passar pano' : ''}</p>
           </div>
           <div class="trail-head-badges">
             <span class="trail-stat-chip">${courseStats.chaptersCount} cap</span>
@@ -207,22 +274,22 @@ export function renderTrailView(root, { showToast, navigate }) {
 
         <section class="course-switch-grid" aria-label="Escolha o idioma do curso">
           <button class="course-switch-card is-en ${lang === 'en' ? 'active' : ''}" data-trail-lang="en" type="button">
-            <span class="cs-flag" aria-hidden="true">🇺🇸</span>
+            <span class="cs-code" aria-hidden="true">EN</span>
             <div class="cs-body">
               <div class="cs-top">
-                <strong>Curso de Inglês</strong>
-                ${lang === 'en' ? '<span class="cs-active-pill">ATIVO</span>' : '<span class="cs-open-pill">Trocar →</span>'}
+                <strong>Inglês</strong>
+                ${lang === 'en' ? '<span class="cs-active-pill">ATIVO</span>' : '<span class="cs-open-pill">Trocar</span>'}
               </div>
               <small>${enStats.chaptersCount} capítulos · ${enStats.lessonsCount} lições · ${enPct}%</small>
               <span class="cs-bar"><i style="width:${enPct}%"></i></span>
             </div>
           </button>
           <button class="course-switch-card is-es ${lang === 'es' ? 'active' : ''}" data-trail-lang="es" type="button">
-            <span class="cs-flag" aria-hidden="true">🇪🇸</span>
+            <span class="cs-code" aria-hidden="true">ES</span>
             <div class="cs-body">
               <div class="cs-top">
-                <strong>Curso de Espanhol</strong>
-                ${lang === 'es' ? '<span class="cs-active-pill">ATIVO</span>' : '<span class="cs-open-pill">Estudar agora →</span>'}
+                <strong>Espanhol</strong>
+                ${lang === 'es' ? '<span class="cs-active-pill">ATIVO</span>' : '<span class="cs-open-pill">Trocar</span>'}
               </div>
               <small>${esStats.chaptersCount} capítulos · ${esStats.lessonsCount} lições · ${esPct}%</small>
               <span class="cs-bar"><i style="width:${esPct}%"></i></span>
@@ -243,7 +310,6 @@ export function renderTrailView(root, { showToast, navigate }) {
                 aria-selected="${lvl.id === state.activeLevel}"
               >
                 <div class="lpt-head">
-                  <span class="lpt-icon">${lvl.icon}</span>
                   <span class="lpt-cefr">${lvl.cefr}</span>
                 </div>
                 <span class="lpt-text">
@@ -256,24 +322,30 @@ export function renderTrailView(root, { showToast, navigate }) {
           }).join('')}
         </div>
 
-        <section class="trail-hero-banner" style="--lvl-color:${levelMeta.color}" aria-label="Resumo do nível atual">
+        <section class="trail-hero-banner" style="--lvl-color:${levelMeta.color}" aria-label="Próximo passo">
           <div class="hero-main">
             <div class="hero-eyebrow">
-              <span class="hero-level-pill">${levelMeta.icon} Nível ${levelMeta.order}/5 · ${levelMeta.cefr}</span>
-              ${lvlProg.percent === 100 ? `<span class="tag tag-green">✅ Concluído</span>` : ''}
+              <span class="hero-level-pill">Nível ${levelMeta.order}/5 · ${levelMeta.cefr}</span>
+              ${lvlProg.percent === 100 ? `<span class="tag tag-green">Concluído</span>` : ''}
             </div>
             <h2 class="hero-title">${escapeHtml(levelMeta.name)} — ${escapeHtml(levelMeta.certificateTitle)}</h2>
             <div class="hero-chips">
-              <span>📚 ${workload.chaptersCount} capítulos</span>
-              <span>🎯 ${workload.lessonsCount} lições</span>
-              <span>✍️ ${workload.exercisesCount} exercícios</span>
-              <span>⏱️ ~${workload.totalMinutes} min</span>
+              <span>${workload.chaptersCount} capítulos</span>
+              <span>${workload.lessonsCount} lições</span>
+              <span>${workload.exercisesCount} exercícios</span>
+              <span>~${workload.totalMinutes} min</span>
             </div>
             ${
               nextLesson
                 ? `<button class="btn hero-cta-btn" id="hero-start-next" type="button">
-                    <span>▶</span>
-                    <span>${isNextLessonDone ? 'Praticar agora' : `Continuar: ${escapeHtml(nextLesson.title)}`}</span>
+                    ${iconSvg('play', 16)}
+                    <span>${
+                      hasResume
+                        ? `Retomar: ${escapeHtml(nextLesson.title)} (${nextSavedProg.index}/${nextLesson.exercises.length})`
+                        : isNextLessonDone
+                          ? `Praticar: ${escapeHtml(nextLesson.title)}`
+                          : `Continuar: ${escapeHtml(nextLesson.title)}`
+                    }</span>
                   </button>`
                 : ''
             }
@@ -316,7 +388,7 @@ export function renderTrailView(root, { showToast, navigate }) {
                   <section class="unit-card ${chPct === 100 ? 'completed' : ''} ${isOpen ? 'is-open' : 'is-collapsed'}" style="--lvl-color:${levelMeta.color}">
                     <header class="unit-banner chapter-accordion-toggle" data-toggle-chapter="${ch.id}" role="button" tabindex="0" aria-expanded="${isOpen}">
                       <div class="unit-banner-left">
-                        <div class="unit-banner-icon">${ch.icon}</div>
+                        <div class="unit-banner-icon" aria-hidden="true">${ch.order}</div>
                         <div style="min-width:0;">
                           <div class="unit-banner-kicker">
                             <span>CAPÍTULO ${ch.order}</span>
@@ -332,10 +404,10 @@ export function renderTrailView(root, { showToast, navigate }) {
                           <div class="level-mini-bar"><div class="level-mini-fill" style="width:${chPct}%;"></div></div>
                           <span>${chPct}%</span>
                         </div>
-                        <button class="unit-offline-btn" data-offline-chapter="${ch.id}" type="button" title="Baixar áudios deste capítulo para estudar sem internet">⬇️ Offline</button>
-                        <button class="unit-practice-btn" data-practice-chapter="${ch.id}" type="button">⚡ Treino</button>
+                        <button class="unit-offline-btn" data-offline-chapter="${ch.id}" type="button" title="Salvar áudios deste capítulo para uso offline">${iconSvg('download', 13)} Offline</button>
+                        <button class="unit-practice-btn" data-practice-chapter="${ch.id}" type="button">Treinar</button>
                         <span class="chapter-chevron" aria-hidden="true">
-                          <svg class="chapter-chevron-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                          ${iconSvg('chevronDown', 18, 'chapter-chevron-svg')}
                         </span>
                       </div>
                     </header>
@@ -344,6 +416,8 @@ export function renderTrailView(root, { showToast, navigate }) {
                       ${chLessons
                         .map((lesson, idx) => {
                           const done = state.completedLessons[lesson.id];
+                          const savedP = !done ? state.inProgressLessons?.[lesson.id] : null;
+                          const inProg = Boolean(savedP && savedP.index > 0 && savedP.index < lesson.exercises.length);
                           const isNext = Boolean(nextLesson && nextLesson.id === lesson.id && !done);
                           const isCp = Boolean(lesson.isCheckpoint || lesson.isFinalExam);
                           const isFirst = idx === 0;
@@ -363,13 +437,13 @@ export function renderTrailView(root, { showToast, navigate }) {
                                   data-start-lesson="${lesson.id}"
                                   type="button"
                                 >
-                                  <span class="milestone-icon">${done ? '✅' : lesson.icon}</span>
+                                  <span class="milestone-icon">${done ? iconSvg('check', 18) : iconSvg('trophy', 18)}</span>
                                   <span class="milestone-copy">
                                     <span class="milestone-kicker">${lesson.isFinalExam ? 'PROVA FINAL DO NÍVEL' : 'CHECKPOINT DO CAPÍTULO'}</span>
                                     <strong>${escapeHtml(lesson.title)}</strong>
-                                    <small>${lesson.exercises.length} exercícios · ~${lesson.durationMin} min · ${done ? `Recorde ${done.bestAccuracy}%` : `+${lesson.xp} XP`}</small>
+                                    <small>${lesson.exercises.length} exercícios · ~${lesson.durationMin} min · ${done ? `Recorde ${done.bestAccuracy}%` : inProg ? `Em andamento (${savedP.index}/${lesson.exercises.length})` : `+${lesson.xp} XP`}</small>
                                   </span>
-                                  <span class="milestone-cta">${done ? 'Revisar →' : isNext ? 'Começar →' : 'Abrir →'}</span>
+                                  <span class="milestone-cta">${done ? 'Revisar' : inProg ? 'Retomar' : isNext ? 'Começar' : 'Abrir'}</span>
                                 </button>
                               </div>
                             `;
@@ -385,21 +459,21 @@ export function renderTrailView(root, { showToast, navigate }) {
                                   type="button"
                                   aria-label="${escapeHtml(`Lição ${lesson.order}: ${lesson.title}`)}"
                                 >
-                                  <span class="rm-node-icon">${done ? '✓' : lesson.icon}</span>
+                                  <span class="rm-node-icon">${done ? iconSvg('check', 15) : lesson.order}</span>
                                 </button>
                                 <span class="roadmap-line-bottom ${isLast ? 'is-empty' : ''} ${done ? 'is-lit' : ''}" aria-hidden="true"></span>
                               </div>
                               <button class="roadmap-card ${done ? 'done' : ''} ${isNext ? 'is-next' : ''}" data-start-lesson="${lesson.id}" type="button">
                                 <div class="rm-meta-row">
                                   <span class="rm-lesson-num">Lição ${lesson.order}</span>
-                                  ${isNext ? `<span class="rm-next-pill">PRÓXIMA</span>` : ''}
+                                  ${inProg ? `<span class="rm-next-pill">EM ANDAMENTO (${savedP.index}/${lesson.exercises.length})</span>` : isNext ? `<span class="rm-next-pill">PRÓXIMA</span>` : ''}
                                   <span class="rm-topic-chip">${escapeHtml(lesson.grammarGuide.title)}</span>
-                                  <span class="rm-xp-chip ${done ? 'is-done' : ''}">${done ? `✅ ${done.bestAccuracy}%` : `+${lesson.xp} XP`}</span>
+                                  <span class="rm-xp-chip ${done ? 'is-done' : ''}">${done ? `${done.bestAccuracy}%` : `+${lesson.xp} XP`}</span>
                                 </div>
                                 <strong class="rm-title">${escapeHtml(lesson.title)}</strong>
                                 <div class="rm-foot">
                                   <span class="rm-stats">${lesson.exercises.length} exercícios · ~${lesson.durationMin} min</span>
-                                  <span class="rm-cta">${isNext ? 'Começar agora →' : done ? 'Revisar →' : 'Abrir →'}</span>
+                                  <span class="rm-cta">${inProg ? 'Retomar' : isNext ? 'Começar' : done ? 'Revisar' : 'Abrir'}</span>
                                 </div>
                               </button>
                             </div>
@@ -415,19 +489,7 @@ export function renderTrailView(root, { showToast, navigate }) {
         </div>
       </div>
 
-      <aside class="trail-rail" aria-label="Companheiro de estudo">
-        <section class="rail-live-card">
-          <div class="rail-live-top">
-            <span class="rail-live-badge"><i class="live-dot"></i> 🎙️ Gemini 4 Live · Ao Vivo</span>
-            <div class="soundwave-bars" aria-hidden="true">
-              <span></span><span></span><span></span><span></span><span></span>
-            </div>
-          </div>
-          <h3>Fale ao vivo com a IA</h3>
-          <p>Clique e converse em tempo real. Pode falar em português quando travar — ela explica na hora e só corrige erros reais.</p>
-          <button class="btn rail-live-btn" id="rail-start-live" type="button">🎙️ Falar Ao Vivo Agora</button>
-        </section>
-
+      <aside class="trail-rail" aria-label="Resumo e ferramentas secundárias">
         <section class="rail-card">
           <div class="rail-goal-row">
             <div class="rail-ring-wrap">
@@ -446,30 +508,19 @@ export function renderTrailView(root, { showToast, navigate }) {
             </div>
             <div style="min-width:0;flex:1;">
               <span class="muted" style="font-size:0.74rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;">Meta diária</span>
-              <strong style="display:block;font-size:1.12rem;font-variant-numeric:tabular-nums;">${state.dailyXp || 0} / ${state.dailyGoal || 50} XP</strong>
+              <strong style="display:block;font-size:1.12rem;font-variant-numeric:tabular-nums;">${state.dailyXp || 0} / ${state.dailyGoal || 80} XP</strong>
               <span class="muted" style="font-size:0.78rem;">
                 ${
                   estDays > 0
                     ? `Fecha ${escapeHtml(levelMeta.name)} em ~${estDays} dia(s)`
-                    : `${escapeHtml(levelMeta.name)} 100% concluído!`
+                    : `${escapeHtml(levelMeta.name)} 100% concluído`
                 }
               </span>
             </div>
           </div>
 
-          <div class="rail-next-box">
-            <span class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;">Próxima aula</span>
-            <strong>${nextLesson ? escapeHtml(nextLesson.title) : escapeHtml(levelMeta.name)}</strong>
-          </div>
-
-          ${
-            nextLesson
-              ? `<button class="btn btn-primary" id="plan-start-next" type="button" style="width:100%;">▶ ${state.completedLessons[nextLesson.id] ? 'Praticar agora' : 'Continuar próxima aula'}</button>`
-              : ''
-          }
-
-          <div class="pace-inline rail-pace" role="group" aria-label="Meta diária">
-            <span class="pace-label">⏱️</span>
+          <div class="pace-inline rail-pace" role="group" aria-label="Ritmo diário">
+            <span class="pace-label">Ritmo</span>
             ${STUDY_PLANS.map(
               (plan) => `
               <button
@@ -480,20 +531,12 @@ export function renderTrailView(root, { showToast, navigate }) {
               >${plan.minutes}m</button>`
             ).join('')}
           </div>
-
-          <div class="rail-quick-actions">
-            <button class="btn btn-secondary btn-sm" id="btn-infinite-level" type="button">♾️ Treino Infinito</button>
-            <button class="btn btn-secondary btn-sm" id="trail-open-placement" type="button">🧭 Nivelamento</button>
-          </div>
-          <button class="btn btn-secondary btn-sm rail-blitz-btn" id="rail-blitz-review" type="button">
-            ⚡ Revisão Relâmpago (2 min)${openMistakesCount ? ` · ${openMistakesCount} erro(s)` : ''}
-          </button>
         </section>
 
         <section class="rail-card rail-missions-card" aria-label="Missões diárias">
           <div class="rail-missions-head">
-            <strong>🎯 Missões de Hoje</strong>
-            <span class="tag ${missions.allDone ? 'tag-green' : 'tag-gold'}">${missions.completedCount}/${missions.total}</span>
+            <strong>Missões de hoje</strong>
+            <span class="tag ${missions.allDone ? 'tag-green' : ''}">${missions.completedCount} de ${missions.total} concluídas</span>
           </div>
           <div class="mission-list">
             ${missions.items
@@ -501,7 +544,7 @@ export function renderTrailView(root, { showToast, navigate }) {
                 const mpct = Math.min(100, Math.round((m.current / Math.max(1, m.target)) * 100));
                 return `
                   <button class="mission-row ${m.done ? 'is-done' : ''}" data-mission-tab="${m.actionTab}" type="button">
-                    <span class="mission-icon">${m.done ? '✅' : m.icon}</span>
+                    <span class="mission-icon">${m.done ? iconSvg('check', 14) : iconSvg(m.icon, 14)}</span>
                     <div class="mission-body">
                       <div class="mission-top">
                         <span>${escapeHtml(m.title)}</span>
@@ -515,28 +558,40 @@ export function renderTrailView(root, { showToast, navigate }) {
           </div>
           ${
             missions.claimed
-              ? `<div class="mission-claimed-pill">✅ Baú diário resgatado hoje (+${missions.chestReward} XP)</div>`
-              : `<button class="btn ${missions.allDone ? 'btn-primary' : 'btn-secondary'} btn-sm" id="rail-claim-missions" type="button" style="width:100%;" ${missions.allDone ? '' : 'disabled'}>
-                  ${missions.allDone ? `🎁 Abrir Baú (+${missions.chestReward} XP)` : `Complete ${missions.total - missions.completedCount} para o Baú (+${missions.chestReward} XP)`}
+              ? `<div class="mission-claimed-pill">Bônus diário resgatado (+${missions.chestReward} XP)</div>`
+              : `<button class="btn btn-secondary btn-sm" id="rail-claim-missions" type="button" style="width:100%;" ${missions.allDone ? '' : 'disabled'}>
+                  ${missions.allDone ? `Resgatar bônus (+${missions.chestReward} XP)` : `Conclua as 3 missões (+${missions.chestReward} XP)`}
                 </button>`
           }
         </section>
 
-        <section class="rail-card rail-pill-card">
-          <div class="command-pill-head">
-            <span class="command-pill-icon">${dailyPill.icon}</span>
-            <div style="min-width:0;flex:1;">
-              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:2px;">
-                <span class="tag tag-gold">🎧 Pílula 1 min</span>
-                ${pillDone ? '<span class="tag tag-green">✅ Feita</span>' : '<span class="tag tag-blue">+25 XP</span>'}
-              </div>
-              <strong style="font-size:0.9rem;">${escapeHtml(dailyPill.title)}</strong>
-            </div>
-          </div>
-          <p class="muted" style="font-size:0.8rem;">${escapeHtml(dailyPill.tipPt)}</p>
-          <div class="rail-quick-actions">
-            <button class="btn btn-secondary btn-sm" id="trail-open-daily-pill" type="button">${pillDone ? 'Ouvir de novo' : 'Ouvir 1 min →'}</button>
-            <button class="btn btn-secondary btn-sm" id="rail-open-league" type="button">🏆 Liga Semanal</button>
+        <section class="rail-card rail-tools-card" aria-label="Treinos e ferramentas">
+          <strong style="font-size:0.9rem;">Treinos &amp; ferramentas</strong>
+          <div class="rail-tools-list">
+            <button class="rail-tool-link" id="rail-blitz-review" type="button">
+              ${iconSvg('repeat', 15)}
+              <span>Revisão rápida${openMistakesCount ? ` (${openMistakesCount} erro${openMistakesCount > 1 ? 's' : ''})` : ''}</span>
+            </button>
+            <button class="rail-tool-link" id="btn-infinite-level" type="button">
+              ${iconSvg('target', 15)}
+              <span>Treino misto do nível</span>
+            </button>
+            <button class="rail-tool-link" id="rail-start-live" type="button">
+              ${iconSvg('mic', 15)}
+              <span>Conversar com IA</span>
+            </button>
+            <button class="rail-tool-link" id="trail-open-placement" type="button">
+              ${iconSvg('compass', 15)}
+              <span>Teste de nivelamento</span>
+            </button>
+            <button class="rail-tool-link" id="trail-open-daily-pill" type="button">
+              ${iconSvg('headphones', 15)}
+              <span>Pílula 1 min: ${escapeHtml(dailyPill.title)}${pillDone ? ' (feita)' : ''}</span>
+            </button>
+            <button class="rail-tool-link" id="rail-open-league" type="button">
+              ${iconSvg('trophy', 15)}
+              <span>Ranking semanal</span>
+            </button>
           </div>
         </section>
       </aside>
@@ -548,7 +603,7 @@ export function renderTrailView(root, { showToast, navigate }) {
       const nextLang = btn.dataset.trailLang;
       if (getState().activeLanguage === nextLang) return;
       setActiveLanguage(nextLang);
-      showToast(nextLang === 'es' ? '🇪🇸 Curso de Espanhol ativado!' : '🇺🇸 Curso de Inglês ativado!', 'ok');
+      showToast(nextLang === 'es' ? 'Curso de Espanhol ativado.' : 'Curso de Inglês ativado.', 'ok');
       renderTrailView(root, { showToast, navigate });
     });
   });
@@ -676,7 +731,7 @@ export function renderTrailView(root, { showToast, navigate }) {
         } else if (res.failed === 0) {
           btn.classList.add('is-cached');
           btn.textContent = '✅ Offline';
-          showToast(`Capítulo salvo offline (${res.total} áudios HD prontos)!`, 'ok');
+          showToast(`Capítulo salvo offline (${res.total} áudios prontos).`, 'ok');
         } else {
           btn.textContent = '⬇️ Tentar';
           showToast(`${res.done - res.failed}/${res.total} áudios salvos offline.`, 'warn');
@@ -936,19 +991,23 @@ async function toggleRecordingForTarget(target, targetPhrase, { onTranscript, on
   activePlayer.stopRec = session.stop;
 }
 
-export function openLessonPlayer(lessonOrId, { showToast, onFinish }) {
+export function openLessonPlayer(lessonOrId, { showToast, onFinish, forceRestart = false }) {
   const lesson = typeof lessonOrId === 'string' ? getLessonById(lessonOrId) : lessonOrId;
   if (!lesson) return;
   cleanupActiveAudio(false);
 
+  const saved = !lesson.isPractice && !forceRestart ? getSavedLessonProgress(lesson.id) : null;
+  const shouldResume = Boolean(saved && saved.index > 0 && saved.index < lesson.exercises.length);
+
   activePlayer = {
     lesson,
-    phase: lesson.isPractice ? 'exercise' : 'grammar', // 'grammar' | 'exercise' | 'summary'
-    index: 0,
-    correctCount: 0,
-    mistakeCount: 0,
+    phase: lesson.isPractice || shouldResume ? 'exercise' : 'grammar', // 'grammar' | 'exercise' | 'summary'
+    index: shouldResume ? saved.index : 0,
+    correctCount: shouldResume ? (saved.correctCount || 0) : 0,
+    mistakeCount: shouldResume ? (saved.mistakeCount || 0) : 0,
     selectedIndex: null,
     wordBankSelected: [],
+    wordBankOrders: {},
     selectedBlank: '',
     typedAnswer: '',
     pronResult: null,
@@ -958,6 +1017,8 @@ export function openLessonPlayer(lessonOrId, { showToast, onFinish }) {
     checked: false,
     feedback: null,
     savedVocab: {},
+    lastEarnedXp: 0,
+    passedLesson: true,
     autoSpokenKey: '',
     isRecording: false,
     recordingTarget: '',
@@ -968,6 +1029,10 @@ export function openLessonPlayer(lessonOrId, { showToast, onFinish }) {
     showToast,
     onFinish,
   };
+
+  if (shouldResume && showToast) {
+    showToast(`Retomando do exercício ${saved.index + 1} de ${lesson.exercises.length}.`, 'ok');
+  }
 
   const modal = document.getElementById('lesson-modal');
   modal.hidden = false;
@@ -1012,6 +1077,17 @@ function renderAudioSwitch(autoOn, compact = false) {
 }
 
 function closeLessonPlayer() {
+  if (activePlayer && !activePlayer.lesson?.isPractice && activePlayer.phase === 'exercise') {
+    const nextIdx = activePlayer.checked ? activePlayer.index + 1 : activePlayer.index;
+    if (nextIdx > 0 && nextIdx < activePlayer.lesson.exercises.length) {
+      saveLessonProgress(activePlayer.lesson.id, {
+        phase: 'exercise',
+        index: nextIdx,
+        correctCount: activePlayer.correctCount,
+        mistakeCount: activePlayer.mistakeCount,
+      });
+    }
+  }
   detachPlayerKeyHandler();
   if (activePlayer?.unsubBusy) {
     try { activePlayer.unsubBusy(); } catch { /* ignore */ }
@@ -1042,6 +1118,7 @@ function renderPlayer() {
           <button class="icon-btn" id="pl-close" type="button" aria-label="Fechar lição">✕</button>
         </div>
 
+        <div class="player-body-scroll">
         <h2 style="font-size:1.5rem;">${escapeHtml(lesson.title)}</h2>
 
         <div class="grammar-guide-card">
@@ -1097,12 +1174,13 @@ function renderPlayer() {
           </div>
 
           <div class="br-trap">
-            <strong>🔥 Alerta do ${escapeHtml(tutor.name)} (pegadinha de brasileiro):</strong> ${escapeHtml(g.brTrap)}
+            <strong>Alerta do ${escapeHtml(tutor.name)} (pegadinha de brasileiro):</strong> ${escapeHtml(g.brTrap)}
           </div>
+        </div>
         </div>
 
         <div class="player-footer">
-          <span class="muted">As traduções dos exercícios só aparecem <strong>depois</strong> que você responder!</span>
+          <span class="muted" style="font-size:0.82rem;">Tradução e dica aparecem <strong>depois</strong> que você responder.</span>
           <button class="btn btn-primary" id="pl-start-exercises" type="button">Começar exercícios →</button>
         </div>
       </div>
@@ -1187,17 +1265,18 @@ function renderPlayer() {
   if (phase === 'summary') {
     const total = lesson.exercises.length;
     const accuracy = Math.round((activePlayer.correctCount / total) * 100);
-    const earnedXp = Math.max(15, Math.round(lesson.xp * (0.6 + 0.4 * (accuracy / 100))));
+    const earnedXp = Number(activePlayer.lastEarnedXp) || 0;
+    const passed = accuracy >= 60;
     body.innerHTML = `
-      <div class="player-wrap summary-celebrate" style="text-align:center;align-items:center;padding:34px 28px;position:relative;overflow:hidden;">
-        ${accuracy >= 60 ? renderConfettiBurst() : ''}
-        <div style="font-size:3.5rem;">${accuracy >= 80 ? '🏆' : '💪'}</div>
-        <h2 style="font-size:1.7rem;">Lição Concluída!</h2>
+      <div class="player-wrap summary-celebrate" style="text-align:center;align-items:center;padding:34px 28px;position:relative;overflow-y:auto;">
+        ${passed ? renderConfettiBurst() : ''}
+        <div style="font-size:2.4rem;">${iconSvg(passed ? 'trophy' : 'alert', 44)}</div>
+        <h2 style="font-size:1.65rem;">${passed ? 'Lição concluída!' : 'Quase lá — tente novamente'}</h2>
         <p class="muted">${escapeHtml(lesson.title)}</p>
 
         <div class="score-row" style="width:100%;max-width:440px;">
           <div class="score-box">
-            <span class="muted">XP Ganho</span>
+            <span class="muted">XP ganho</span>
             <strong style="color:var(--primary);">+${earnedXp}</strong>
           </div>
           <div class="score-box">
@@ -1207,28 +1286,34 @@ function renderPlayer() {
         </div>
 
         <div class="tutor-comment" style="max-width:480px;">
-          <strong>${tutor.emoji} ${escapeHtml(tutor.name)}:</strong>
+          <strong>${escapeHtml(tutor.name)}:</strong>
           ${escapeHtml(
-            accuracy >= 80
-              ? pickTutorReaction(tutor.id, 'correct', state.oddiIntensity, lesson.xp)
-              : 'Boa finalização! Os erros dessa lição já foram salvos automaticamente na sua aba de Revisão Inteligente.'
+            !passed
+              ? 'Acerte pelo menos 60% para concluir a lição e ganhar XP. Os erros já foram salvos na aba Revisão.'
+              : earnedXp === 0
+                ? 'Revisão concluída! Como esta lição já tinha sido concluída antes (ou atingiu o limite diário de treino), o XP não acumula de novo.'
+                : accuracy >= 80
+                  ? pickTutorReaction(tutor.id, 'correct', state.oddiIntensity, lesson.xp)
+                  : 'Lição concluída! Os erros foram salvos na aba Revisão.'
           )}
         </div>
 
         ${
           activePlayer.mistakeCount > 0
-            ? `<span class="tag tag-red">🛠️ ${activePlayer.mistakeCount} erro(s) enviado(s) para Revisão Inteligente</span>`
-            : `<span class="tag tag-green">✨ Perfeito! Zero erros nesta lição</span>`
+            ? `<span class="tag tag-red">${activePlayer.mistakeCount} erro(s) enviado(s) para Revisão</span>`
+            : `<span class="tag tag-green">Zero erros nesta lição</span>`
         }
 
         <div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap;justify-content:center;">
-          <button class="btn btn-secondary" id="pl-replay" type="button">🔄 Refazer</button>
+          <button class="btn btn-secondary" id="pl-replay" type="button">Refazer</button>
           <button class="btn btn-primary" id="pl-finish" type="button">Voltar à Trilha →</button>
         </div>
       </div>
     `;
 
-    body.querySelector('#pl-replay')?.addEventListener('click', () => openLessonPlayer(lesson.id, { showToast: activePlayer.showToast, onFinish: activePlayer.onFinish }));
+    body.querySelector('#pl-replay')?.addEventListener('click', () =>
+      openLessonPlayer(lesson.id, { showToast: activePlayer.showToast, onFinish: activePlayer.onFinish, forceRestart: true })
+    );
     body.querySelector('#pl-finish')?.addEventListener('click', closeLessonPlayer);
     return;
   }
@@ -1269,6 +1354,7 @@ function renderPlayer() {
     `;
   } else if (ex.type === 'word-bank') {
     const usedSet = new Set(activePlayer.wordBankSelected);
+    const shuffledOrder = getWordBankOrder(index, ex);
     interactionHtml = `
       <div>
         <div class="word-bank-slot" id="wb-slot">
@@ -1284,11 +1370,11 @@ function renderPlayer() {
           }
         </div>
         <div class="word-bank-pool">
-          ${ex.words
+          ${shuffledOrder
             .map(
-              (word, idx) => `
-                <button class="word-tile ${usedSet.has(idx) ? 'used' : ''}" data-wb-add="${idx}" type="button" ${usedSet.has(idx) || activePlayer.checked ? 'disabled' : ''}>
-                  ${escapeHtml(word)}
+              (wordIdx) => `
+                <button class="word-tile ${usedSet.has(wordIdx) ? 'used' : ''}" data-wb-add="${wordIdx}" type="button" ${usedSet.has(wordIdx) || activePlayer.checked ? 'disabled' : ''}>
+                  ${escapeHtml(ex.words[wordIdx])}
                 </button>
               `
             )
@@ -1444,7 +1530,7 @@ function renderPlayer() {
 
         <!-- TRADUÇÃO + TREINO DE PRONÚNCIA REVELADOS APÓS O EXERCÍCIO -->
         <div class="translation-reveal">
-          <span class="translation-reveal-label">🇧🇷 Tradução &amp; Pronúncia pós-exercício</span>
+          <span class="translation-reveal-label">${langBadge('PT')} Tradução &amp; Pronúncia pós-exercício</span>
           <div class="translation-reveal-pt">${escapeHtml(ex.translationPt)}</div>
           <div class="translation-reveal-en" style="flex-direction:column;align-items:flex-start;gap:8px;">
             <div class="clickable-sentence"><strong>${state.activeLanguage === 'es' ? 'ES' : 'EN'}:</strong> ${renderClickableWords(ex.answerEn)}</div>
@@ -1504,27 +1590,29 @@ function renderPlayer() {
   body.innerHTML = `
     <div class="player-wrap">
       <div class="player-top">
-        <button class="icon-btn" id="pl-close" type="button" aria-label="Fechar lição">✕</button>
+        <button class="icon-btn" id="pl-close" type="button" aria-label="Fechar lição">${iconSvg('x', 16)}</button>
         <div class="player-progress"><div class="player-progress-fill" style="width:${progressPct}%"></div></div>
         ${renderAudioSwitch(state.autoSpeak !== false, true)}
         <span class="muted" style="font-weight:700;font-size:0.84rem;">${index + 1}/${lesson.exercises.length}</span>
       </div>
 
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <span class="tag tag-blue">${exerciseTypeLabel(ex.type)}</span>
-        <span class="tag">${lesson.icon} ${escapeHtml(lesson.title)}</span>
+      <div class="player-body-scroll" id="pl-scroll-body">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span class="tag tag-blue">${exerciseTypeLabel(ex.type)}</span>
+          <span class="tag">${escapeHtml(lesson.title)}</span>
+        </div>
+
+        <div class="exercise-prompt">${escapeHtml(ex.promptPt)}</div>
+
+        ${interactionHtml}
+        ${feedbackHtml}
       </div>
 
-      <div class="exercise-prompt">${escapeHtml(ex.promptPt)}</div>
-
-      ${interactionHtml}
-      ${feedbackHtml}
-
       <div class="player-footer">
-        <button class="btn btn-secondary btn-sm" id="pl-back-grammar" type="button">📚 Ver guia</button>
+        <button class="btn btn-secondary btn-sm" id="pl-back-grammar" type="button">${iconSvg('book', 14)} Ver guia</button>
         ${
           activePlayer.checked
-            ? `<button class="btn btn-primary" id="pl-next" type="button">${index + 1 === lesson.exercises.length ? 'Concluir lição 🎉' : 'Próximo →'}</button>`
+            ? `<button class="btn btn-primary" id="pl-next" type="button">${index + 1 === lesson.exercises.length ? 'Concluir lição' : 'Próximo →'}</button>`
             : `<button class="btn btn-primary" id="pl-check" type="button" ${canCheck ? '' : 'disabled'}>Verificar resposta</button>`
         }
       </div>
@@ -1822,7 +1910,19 @@ async function verifyCurrentExercise() {
   }
 
   activePlayer.feedback = { isCorrect, score, issues, tutorComment };
+  if (!lesson.isPractice && index + 1 < lesson.exercises.length) {
+    saveLessonProgress(lesson.id, {
+      phase: 'exercise',
+      index: index + 1,
+      correctCount: activePlayer.correctCount,
+      mistakeCount: activePlayer.mistakeCount,
+    });
+  }
   renderPlayer();
+  const scrollBody = document.getElementById('pl-scroll-body');
+  if (scrollBody) {
+    scrollBody.scrollTop = scrollBody.scrollHeight;
+  }
 }
 
 function advanceExercise() {
@@ -1831,15 +1931,24 @@ function advanceExercise() {
   const { lesson, index } = activePlayer;
   if (index + 1 >= lesson.exercises.length) {
     const accuracy = Math.round((activePlayer.correctCount / lesson.exercises.length) * 100);
-    const earnedXp = Math.max(15, Math.round(lesson.xp * (0.6 + 0.4 * (accuracy / 100))));
+    const targetXp = Math.max(15, Math.round(lesson.xp * (accuracy / 100)));
+    let earnedXp = 0;
     if (lesson.isPractice) {
-      addXp(earnedXp, { grammar: 3, vocabulary: 3, listening: 3, speaking: 3 });
+      earnedXp = completePracticeSession(accuracy);
     } else {
-      completeLesson(lesson.id, accuracy, earnedXp);
+      earnedXp = completeLesson(lesson.id, accuracy, targetXp);
     }
+    activePlayer.lastEarnedXp = earnedXp;
+    activePlayer.passedLesson = accuracy >= 60;
     activePlayer.phase = 'summary';
-    playSfx('complete', getState().autoSpeak !== false);
-    activePlayer.showToast(`+${earnedXp} XP conquistados!`, 'ok');
+    playSfx(accuracy >= 60 ? 'complete' : 'wrong', getState().autoSpeak !== false);
+    if (accuracy < 60) {
+      activePlayer.showToast('Acerte pelo menos 60% para concluir e ganhar XP.', 'warn');
+    } else if (earnedXp > 0) {
+      activePlayer.showToast(`+${earnedXp} XP conquistados!`, 'ok');
+    } else {
+      activePlayer.showToast('Revisão concluída (sem XP repetido).', 'default');
+    }
     renderPlayer();
     return;
   }

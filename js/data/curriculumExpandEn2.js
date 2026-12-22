@@ -2229,7 +2229,7 @@ export const EXPAND_EN_2 = [
       {
         id: 'nat-cp4-e5',
         type: 'speaking',
-        promptPt: 'Feche o curso inteiro falando como um nativo seguro e espontâneo:',
+        promptPt: 'Feche o curso inteiro falando com naturalidade e confiança:',
         targetPhrase: 'The thing is, at the end of the day, real fluency means sounding unmistakably like yourself.',
         answerEn: 'The thing is, at the end of the day, real fluency means sounding unmistakably like yourself.',
         ipa: '/ðə θɪŋ ɪz æt ði ɛnd əv ðə deɪ rɪəl ˈfluːənsi miːnz ˈsaʊndɪŋ ˌʌnmɪˈsteɪkəbli laɪk jʊrˈsɛlf/',

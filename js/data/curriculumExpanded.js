@@ -1448,7 +1448,7 @@ export const EXTRA_LESSONS = [
       {
         id: 'nat-5-e5',
         type: 'speaking',
-        promptPt: 'Coroação final! Fale como um nativo confiante:',
+        promptPt: 'Coroação final! Fale com naturalidade e confiança:',
         targetPhrase: 'At the end of the day, consistent speaking is a game changer.',
         answerEn: 'At the end of the day, consistent speaking is a game changer.',
         ipa: '/æt ði ɛnd əv ðə deɪ kənˈsɪstənt ˈspiːkɪŋ ɪz ə ɡeɪm ˈtʃeɪndʒər/',

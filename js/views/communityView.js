@@ -6,7 +6,7 @@
  * 4) Fórum de Dúvidas (Supabase + RLS com threads e Dica Rápida do Oddi)
  */
 
-import { getAudioPills, getDailyPill } from '../data/audioPills.js?v=20261221o';
+import { getAudioPills, getDailyPill } from '../data/audioPills.js?v=20261221ad';
 import {
   LEAGUES,
   REGIONS,
@@ -20,7 +20,7 @@ import {
   createForumPost,
   fetchForumReplies,
   createForumReply,
-} from '../services/socialService.js?v=20261221o';
+} from '../services/socialService.js?v=20261221ad';
 import {
   getState,
   updateSettings,
@@ -30,9 +30,10 @@ import {
   claimBuddyWeeklyBonus,
   saveLocalForumPost,
   toggleForumLike,
-} from '../services/storage.js?v=20261221aa';
-import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261221ab';
-import { playSfx } from '../services/sfx.js?v=20261221o';
+} from '../services/storage.js?v=20261221ad';
+import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261221ad';
+import { playSfx } from '../services/sfx.js?v=20261221ad';
+import { iconSvg } from '../utils/icons.js?v=20261221ad';
 
 let activeSubtab = 'leagues';
 let leagueScope = 'league'; // 'league' | 'region' | 'global'
@@ -64,20 +65,20 @@ export function renderCommunityView(root, { showToast }) {
     <section class="view-hero-banner" style="--hero-color:#f59e0b;">
       <div class="hero-main">
         <div class="hero-eyebrow">
-          <span class="hero-level-pill" style="--lvl-color:#f59e0b;">🏆 Hub Social</span>
-          <span class="trail-stat-chip">${getLeagueMeta(state.league).icon} Liga ${getLeagueMeta(state.league).name}</span>
-          <span class="trail-stat-chip">⏳ ${getWeekCountdownLabel()}</span>
+          <span class="hero-level-pill" style="--lvl-color:#f59e0b;">${iconSvg('trophy', 14)} Hub Social</span>
+          <span class="trail-stat-chip">Liga ${getLeagueMeta(state.league).name}</span>
+          <span class="trail-stat-chip">${getWeekCountdownLabel()}</span>
         </div>
         <h1 class="hero-title" style="font-size:1.55rem;">Comunidade, Ligas &amp; Pílulas</h1>
-        <p class="muted" style="font-size:0.88rem;max-width:620px;">Ranking semanal localizado, duplas de estudo com bônus de XP, pílulas de áudio de 1 minuto e fórum (${langLabel}).</p>
+        <p class="muted" style="font-size:0.88rem;max-width:620px;">Ranking semanal com usuários reais, duplas de estudo, pílulas de áudio de 1 minuto e fórum (${langLabel}).</p>
       </div>
     </section>
 
     <div class="subtabs">
-      <button class="subtab-btn ${activeSubtab === 'leagues' ? 'active' : ''}" data-soc-tab="leagues" type="button">🏅 Ligas &amp; Ranking</button>
-      <button class="subtab-btn ${activeSubtab === 'buddies' ? 'active' : ''}" data-soc-tab="buddies" type="button">🤝 Duplas de Amigos</button>
-      <button class="subtab-btn ${activeSubtab === 'pills' ? 'active' : ''}" data-soc-tab="pills" type="button">🎧 Pílulas 1 min</button>
-      <button class="subtab-btn ${activeSubtab === 'forum' ? 'active' : ''}" data-soc-tab="forum" type="button">💬 Fórum</button>
+      <button class="subtab-btn ${activeSubtab === 'leagues' ? 'active' : ''}" data-soc-tab="leagues" type="button">Ligas &amp; Ranking</button>
+      <button class="subtab-btn ${activeSubtab === 'buddies' ? 'active' : ''}" data-soc-tab="buddies" type="button">Duplas</button>
+      <button class="subtab-btn ${activeSubtab === 'pills' ? 'active' : ''}" data-soc-tab="pills" type="button">Pílulas 1 min</button>
+      <button class="subtab-btn ${activeSubtab === 'forum' ? 'active' : ''}" data-soc-tab="forum" type="button">Fórum</button>
     </div>
 
     <div id="social-content"></div>
@@ -117,22 +118,25 @@ function renderLeaguesTab(container, root, showToast) {
       syncEl.textContent = board?.isCloudLive ? '🟢 Online (Supabase)' : '⚪ Modo local / offline';
     }
     if (!listEl) return;
+    const emptyNote = !board?.hasRealPeers
+      ? `<p class="muted" style="font-size:0.83rem;margin-top:10px;">Ranking semanal com estudantes reais da plataforma. Convide amigos ou conclua lições para subir na liga.</p>`
+      : '';
     listEl.innerHTML = entries
       .map(
         (row) => `
         <div class="league-row ${row.isMe ? 'is-me' : ''} zone-${row.zone}">
-          <div class="league-rank">${row.rank <= 3 ? ['🥇', '🥈', '🥉'][row.rank - 1] : `#${row.rank}`}</div>
+          <div class="league-rank">#${row.rank}</div>
           <div class="league-user">
             <strong>${escapeHtml(row.display_name)}${row.isMe ? ' <span class="tag tag-green">Você</span>' : ''}</strong>
-            <span class="muted" style="font-size:0.76rem;">📍 ${escapeHtml(row.region || 'Brasil')} · 🔥 ${row.streak || 1}d</span>
+            <span class="muted" style="font-size:0.76rem;">${escapeHtml(row.region || 'Brasil')} · ${row.streak || 1}d</span>
           </div>
           <div class="league-zone-chip">
-            ${row.zone === 'promo' ? '<span class="tag tag-green">▲ Promoção</span>' : row.zone === 'drop' ? '<span class="tag tag-red">▼ Atenção</span>' : '<span class="tag">Zona segura</span>'}
+            ${row.zone === 'promo' ? '<span class="tag tag-green">Promoção</span>' : row.zone === 'drop' ? '<span class="tag tag-red">Atenção</span>' : '<span class="tag">Ativo</span>'}
           </div>
           <div class="league-xp">${row.weekly_xp || 0} XP</div>
         </div>`
       )
-      .join('');
+      .join('') + emptyNote;
   };
 
   container.innerHTML = `
@@ -578,9 +582,10 @@ function renderForumTab(container, root, showToast) {
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                 <span class="tag tag-blue">${escapeHtml(p.category)}</span>
+                ${p.isExample ? '<span class="tag tag-gold">Exemplo</span>' : ''}
                 <strong style="font-size:0.86rem;">${escapeHtml(p.author_name || 'Estudante')}</strong>
               </div>
-              <span class="muted" style="font-size:0.75rem;">${p.isSeed ? 'Guia comunidade' : new Date(p.created_at).toLocaleDateString('pt-BR')}</span>
+              <span class="muted" style="font-size:0.75rem;">${p.isSeed ? 'Publicação de exemplo' : new Date(p.created_at).toLocaleDateString('pt-BR')}</span>
             </div>
             <h3 style="margin-top:8px;">${escapeHtml(p.title)}</h3>
             <p class="muted" style="margin-top:4px;font-size:0.9rem;">${escapeHtml(p.body)}</p>

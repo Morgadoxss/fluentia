@@ -5,8 +5,8 @@
  * - Baixa pacotes completos de áudios neurais (0ms) por nível para estudar sem internet
  */
 
-import { getLessonsByLevel, getChapterLessons } from '../data/curriculum.js?v=20261221o';
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221ab';
+import { getLessonsByLevel, getChapterLessons } from '../data/curriculum.js?v=20261221ad';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221ad';
 
 export const AUDIO_CACHE_NAME = 'fluentia-audio-v3';
 export const APP_CACHE_PREFIX = 'fluentia-cache-';

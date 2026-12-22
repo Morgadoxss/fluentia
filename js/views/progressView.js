@@ -8,7 +8,7 @@ import {
   getLevels,
   getLevelMeta,
   getPlacementQuestions,
-} from '../data/curriculum.js?v=20261221o';
+} from '../data/curriculum.js?v=20261221ad';
 import {
   getState,
   updateSettings,
@@ -16,19 +16,21 @@ import {
   buyShopItem,
   getLevelProgress,
   getGlobalStats,
+  getComputedSkills,
   getBadges,
   setPlacementResult,
   exportProgressJson,
   resetAllProgress,
-} from '../services/storage.js?v=20261221aa';
-import { escapeHtml, speakText } from '../services/speech.js?v=20261221ab';
-import { REGIONS } from '../services/socialService.js?v=20261221o';
+} from '../services/storage.js?v=20261221ad';
+import { escapeHtml, speakText } from '../services/speech.js?v=20261221ad';
+import { REGIONS } from '../services/socialService.js?v=20261221ad';
 import {
   isOnline,
   getOfflineCacheStats,
   downloadLevelAudioPack,
   clearOfflineAudioCache,
-} from '../services/offlineManager.js?v=20261221ab';
+} from '../services/offlineManager.js?v=20261221ad';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261221ad';
 
 let offlineDownloading = false;
 let offlineProgress = null;
@@ -39,6 +41,7 @@ export function renderProgressView(root, { showToast, navigate }) {
   const langName = lang === 'es' ? 'Espanhol' : 'Inglês';
   const levels = getLevels(lang);
   const stats = getGlobalStats(lang);
+  const skills = getComputedSkills(lang, state);
   const badges = getBadges(lang);
   const dailyPct = Math.min(100, Math.round((state.dailyXp / Math.max(1, state.dailyGoal)) * 100));
   const r = 56;
@@ -50,15 +53,15 @@ export function renderProgressView(root, { showToast, navigate }) {
     <section class="view-hero-banner" style="--hero-color:#8b5cf6;">
       <div class="hero-main">
         <div class="hero-eyebrow">
-          <span class="hero-level-pill" style="--lvl-color:#8b5cf6;">📊 Painel de Evolução</span>
-          <span class="trail-stat-chip">🔥 ${state.streak} dia(s)</span>
+          <span class="hero-level-pill" style="--lvl-color:#8b5cf6;">${iconSvg('chart', 14)} Painel de Evolução</span>
+          <span class="trail-stat-chip">${state.streak} dia(s)</span>
           <span class="trail-stat-chip">${stats.completedCount}/${stats.totalLessons} lições</span>
         </div>
         <h1 class="hero-title" style="font-size:1.55rem;">Progresso, Metas &amp; Offline</h1>
-        <p class="muted" style="font-size:0.88rem;max-width:600px;">Personalize suas metas diárias, use XP na loja, baixe pacotes HD para estudar sem internet e emita certificados.</p>
+        <p class="muted" style="font-size:0.88rem;max-width:600px;">Ajuste suas metas diárias, use XP na loja e salve áudios do curso para estudar offline.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px;">
-          <button class="btn btn-blue btn-sm" id="prog-placement-btn" type="button">🧭 Nivelamento (12 questões)</button>
-          <button class="btn btn-secondary btn-sm" id="prog-export-btn" type="button">⬇️ Exportar JSON</button>
+          <button class="btn btn-blue btn-sm" id="prog-placement-btn" type="button">${iconSvg('compass', 15)} Teste de nivelamento (12 questões)</button>
+          <button class="btn btn-secondary btn-sm" id="prog-export-btn" type="button">${iconSvg('download', 15)} Exportar JSON</button>
         </div>
       </div>
     </section>
@@ -176,21 +179,20 @@ export function renderProgressView(root, { showToast, navigate }) {
       </section>
     </div>
 
-    <h2 style="font-size:1.2rem;margin-bottom:12px;">Escada dos 5 Níveis &amp; Certificados (${langName})</h2>
+    <h2 style="font-size:1.2rem;margin-bottom:12px;">Escada dos 5 Níveis · ${langName} <span class="muted" style="font-size:0.82rem;font-weight:500;">(prévia de certificado)</span></h2>
     <div class="ladder-grid">
       ${levels.map((lvl) => {
         const p = getLevelProgress(lvl.id, lang);
         return `
           <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:8px;border-top:4px solid ${lvl.color};">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:1.3rem;">${lvl.icon}</span>
+              <strong style="font-size:0.9rem;">${escapeHtml(lvl.name)}</strong>
               <span class="tag">${lvl.cefr}</span>
             </div>
-            <strong>${escapeHtml(lvl.name)}</strong>
             <div class="level-mini-bar"><div class="level-mini-fill" style="width:${p.percent}%;background:${lvl.color};"></div></div>
             <span class="muted" style="font-size:0.78rem;">${p.done}/${p.total} lições (${p.percent}%)</span>
             <button class="btn btn-secondary btn-sm" style="margin-top:auto;" data-cert-level="${lvl.id}" type="button">
-              ${p.percent === 100 ? '🏅 Emitir certificado' : '🎓 Ver prévia'}
+              Ver prévia
             </button>
           </div>
         `;
@@ -201,11 +203,11 @@ export function renderProgressView(root, { showToast, navigate }) {
       <section class="card">
         <h3 style="margin-bottom:14px;">Habilidades em ${langName}</h3>
         ${[
-          ['Gramática', state.skills.grammar],
-          ['Vocabulário', state.skills.vocabulary],
-          ['Escuta (Listening)', state.skills.listening],
-          ['Fala (Speaking)', state.skills.speaking],
-          ['Pronúncia', state.skills.pronunciation],
+          ['Gramática', skills.grammar],
+          ['Vocabulário', skills.vocabulary],
+          ['Escuta (Listening)', skills.listening],
+          ['Fala (Speaking)', skills.speaking],
+          ['Pronúncia', skills.pronunciation],
         ]
           .map(
             ([label, val]) => `
@@ -221,7 +223,7 @@ export function renderProgressView(root, { showToast, navigate }) {
 
       <section class="card" style="display:flex;flex-direction:column;gap:12px;">
         <h3>Seu Perfil</h3>
-        <label class="field-label" for="student-name-input">Nome exibido no certificado &amp; ranking</label>
+        <label class="field-label" for="student-name-input">Nome exibido no ranking e na prévia</label>
         <input id="student-name-input" class="text-input" type="text" value="${escapeHtml(state.userName || 'Estudante')}" />
         ${
           state.placementResult
@@ -381,21 +383,20 @@ export function openCertificateModal(levelId) {
   body.innerHTML = `
     <div style="padding:24px;display:flex;flex-direction:column;gap:16px;">
       <div class="certificate-frame">
-        <span style="font-size:0.8rem;font-weight:800;letter-spacing:0.12em;color:#059669;text-transform:uppercase;">Certificado FluentIA</span>
-        <div style="font-size:2.6rem;">${lvl.icon}</div>
+        <span style="font-size:0.78rem;font-weight:800;letter-spacing:0.12em;color:#059669;text-transform:uppercase;">Prévia de certificado · uso pessoal</span>
         <h2 style="font-size:1.7rem;color:#0f172a;">${escapeHtml(lvl.certificateTitle)}</h2>
-        <p style="color:#475569;font-size:0.95rem;">Certificamos que</p>
+        <p style="color:#475569;font-size:0.95rem;">Prévia gerada para</p>
         <div style="font-family:var(--font-display);font-size:1.85rem;font-weight:800;border-bottom:2px solid #10b981;padding:0 24px 4px;">
           ${escapeHtml(state.userName || 'Estudante')}
         </div>
         <p style="color:#475569;font-size:0.9rem;max-width:460px;">
           ${
             prog.percent === 100
-              ? `concluiu com êxito 100% das lições do nível ${escapeHtml(lvl.name)} (${escapeHtml(lvl.cefr)}) com ${state.xp} XP acumulados.`
-              : `está em progresso no nível ${escapeHtml(lvl.name)} (${prog.percent}% concluído — prévia do certificado). Complete todas as lições para selar 100%!`
+              ? `concluiu 100% das lições do nível ${escapeHtml(lvl.name)} (${escapeHtml(lvl.cefr)}) com ${state.xp} XP acumulados. (Prévia visual — sem validade oficial verificada.)`
+              : `está em progresso no nível ${escapeHtml(lvl.name)} (${prog.percent}% concluído — prévia visual para uso pessoal).`
           }
         </p>
-        <span style="font-size:0.82rem;color:#64748b;margin-top:8px;">Emitido em ${dateStr} · FluentIA Language Platform</span>
+        <span style="font-size:0.82rem;color:#64748b;margin-top:8px;">Gerado em ${dateStr} · FluentIA</span>
       </div>
       <div class="modal-actions no-print">
         <button class="btn btn-secondary" id="cert-close" type="button">Fechar</button>
@@ -502,7 +503,7 @@ export function openPlacementModal({ showToast, onDone }) {
         ${
           revealed
             ? `<div class="translation-reveal">
-                <span class="translation-reveal-label">🇧🇷 Tradução revelada</span>
+                <span class="translation-reveal-label">${langBadge('PT')} Tradução revelada</span>
                 <div class="translation-reveal-pt">${escapeHtml(q.translationPt)}</div>
                 <div class="muted" style="font-size:0.86rem;">Correta: <strong>${escapeHtml(q.answerEn)}</strong></div>
               </div>`

@@ -1,4 +1,4 @@
-import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261221t';
+import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261221ad';
 
 /**
  * Motor local inteligente de correção de Espanhol (foco PT-BR -> ES / anti-Portunhol)
@@ -257,7 +257,8 @@ export function analyzeSpanish(
       corrected: '',
       naturalVersion: '',
       hasErrors: false,
-      score: 0,
+      verified: false,
+      score: null,
       issues: [],
       userTranslationPt: '',
       tutorComment: 'Escreva ou fale uma frase em espanhol para eu corrigir.',
@@ -332,23 +333,26 @@ export function analyzeSpanish(
   }
 
   const hasErrors = issues.length > 0;
-  const score = hasErrors ? Math.max(20, 100 - issues.length * 16) : 98;
-  const tutorComment = buildSpanishTutorComment({
-    hasErrors,
-    issuesCount: issues.length,
-    tutorId,
-    oddiIntensity,
-    seed: original,
-  });
+  // Regras locais nunca inventam nota percentual, tradução parcial nem elogio sem validação real da IA.
+  const tutorComment = hasErrors
+    ? buildSpanishTutorComment({
+        hasErrors: true,
+        issuesCount: issues.length,
+        tutorId,
+        oddiIntensity,
+        seed: original,
+      })
+    : '';
 
   return {
     original,
-    corrected,
-    naturalVersion: corrected,
+    corrected: hasErrors ? corrected : '',
+    naturalVersion: '',
     hasErrors,
-    score,
+    verified: hasErrors,
+    score: null,
     issues,
-    userTranslationPt: 'Confira sua frase corrigida acima e clique nas palavras para ouvir a pronúncia nativa.',
+    userTranslationPt: '',
     tutorComment,
   };
 }

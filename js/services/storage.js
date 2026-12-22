@@ -8,9 +8,9 @@ import {
   getLessons,
   getAllVocabItems,
   getLessonsByLevel,
-} from '../data/curriculum.js?v=20261221o';
-import { saveCloudProgress } from './supabaseClient.js?v=20261221x';
-import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261221o';
+} from '../data/curriculum.js?v=20261221ad';
+import { saveCloudProgress } from './supabaseClient.js?v=20261221ad';
+import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261221ad';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v2';
@@ -171,18 +171,23 @@ export function createDefaultState() {
       pronDrills: 0,
       reviews: 0,
       chatTurns: 0,
+      practiceXpCount: 0,
+      chatXpCount: 0,
+      flashcardXpCount: 0,
+      pronXpCount: 0,
       claimedChest: false,
     },
     streak: 1,
     lastStudyDate: todayIso(),
     completedLessons: {},
+    inProgressLessons: {},
     pronunciationScores: {},
     skills: {
-      grammar: 28,
-      vocabulary: 32,
-      listening: 24,
-      speaking: 20,
-      pronunciation: 22,
+      grammar: 0,
+      vocabulary: 0,
+      listening: 0,
+      speaking: 0,
+      pronunciation: 0,
     },
     reviewDeck: buildInitialReviewDeck('en'),
     mistakesLog: [],
@@ -211,6 +216,7 @@ function mergeWithDefaults(parsed) {
     skills: { ...base.skills, ...(parsed?.skills || {}) },
     geminiConfig: { ...base.geminiConfig, ...(parsed?.geminiConfig || {}) },
     completedLessons: { ...(parsed?.completedLessons || {}) },
+    inProgressLessons: { ...(parsed?.inProgressLessons || {}) },
     pronunciationScores: { ...(parsed?.pronunciationScores || {}) },
     chatHistory: { ...(parsed?.chatHistory || {}) },
   };
@@ -257,7 +263,24 @@ function mergeWithDefaults(parsed) {
       pronDrills: 0,
       reviews: 0,
       chatTurns: 0,
+      practiceXpCount: 0,
+      chatXpCount: 0,
+      flashcardXpCount: 0,
+      pronXpCount: 0,
       claimedChest: false,
+    };
+  } else {
+    merged.dailyStats = {
+      date: today,
+      lessons: Math.max(0, Number(merged.dailyStats.lessons) || 0),
+      pronDrills: Math.max(0, Number(merged.dailyStats.pronDrills) || 0),
+      reviews: Math.max(0, Number(merged.dailyStats.reviews) || 0),
+      chatTurns: Math.max(0, Number(merged.dailyStats.chatTurns) || 0),
+      practiceXpCount: Math.max(0, Number(merged.dailyStats.practiceXpCount) || 0),
+      chatXpCount: Math.max(0, Number(merged.dailyStats.chatXpCount) || 0),
+      flashcardXpCount: Math.max(0, Number(merged.dailyStats.flashcardXpCount) || 0),
+      pronXpCount: Math.max(0, Number(merged.dailyStats.pronXpCount) || 0),
+      claimedChest: Boolean(merged.dailyStats.claimedChest),
     };
   }
   if (merged.dailyDate !== today) {
@@ -288,7 +311,32 @@ function loadLocalForUser(userId) {
   }
 }
 
-export function initUserSession(user, serverState = null) {
+export function hasMeaningfulProgress(st) {
+  if (!st || typeof st !== 'object') return false;
+  return (
+    (Number(st.xp) || 0) > 0 ||
+    Object.keys(st.completedLessons || {}).length > 0 ||
+    Object.keys(st.inProgressLessons || {}).length > 0 ||
+    Object.keys(st.pronunciationScores || {}).length > 0 ||
+    (Array.isArray(st.mistakesLog) && st.mistakesLog.length > 0) ||
+    (Number(st.reviewedCardsCount) || 0) > 0 ||
+    (Number(st.chatTurnsCount) || 0) > 0
+  );
+}
+
+export function getGuestLocalState() {
+  return loadLocalForUser('guest_local');
+}
+
+export function clearGuestLocalState() {
+  try {
+    localStorage.removeItem(storageKeyFor('guest_local'));
+  } catch {
+    // ignore
+  }
+}
+
+export function initUserSession(user, serverState = null, { migrateGuest = false } = {}) {
   activeUserId = user?.id || null;
   const localState = activeUserId ? loadLocalForUser(activeUserId) : null;
 
@@ -303,26 +351,45 @@ export function initUserSession(user, serverState = null) {
     chosen = serverState || localState || null;
   }
 
+  let migratedFromGuest = false;
+  if (activeUserId && activeUserId !== 'guest_local') {
+    const hasAccountProgress = hasMeaningfulProgress(chosen);
+    const guestState = getGuestLocalState();
+    if ((migrateGuest || !hasAccountProgress) && guestState && hasMeaningfulProgress(guestState) && !hasAccountProgress) {
+      chosen = {
+        ...guestState,
+        userName: user?.name || guestState.userName || 'Estudante',
+      };
+      migratedFromGuest = true;
+    }
+  }
+
   state = chosen ? mergeWithDefaults(chosen) : createDefaultState();
-  if (user?.name && (!state.userName || state.userName === 'Estudante')) {
+  if (user?.name && (!state.userName || state.userName === 'Estudante' || state.userName === 'Visitante')) {
     state.userName = user.name;
   }
   state.theme = getSavedTheme();
   // Chave Gemini fica SOMENTE na sessão/localStorage do navegador (nunca gravada no servidor)
   state.geminiConfig = loadGeminiFromSession();
-  // Migra engines legados lentos ('kokoro'/'auto') para Estúdio Instantânea (0ms, sem download)
+  // Migra engines legados lentos ('kokoro'/'auto') para áudios do curso (0ms, sem download)
   if (state.voiceEngine === 'kokoro' || state.voiceEngine === 'auto') {
     state.voiceEngine = 'studio';
   }
 
+  const safe = stripGeminiConfig(state);
   try {
     if (activeUserId) {
-      localStorage.setItem(storageKeyFor(activeUserId), JSON.stringify(stripGeminiConfig(state)));
+      localStorage.setItem(storageKeyFor(activeUserId), JSON.stringify(safe));
     }
   } catch {
     // ignore
   }
+  if (migratedFromGuest && activeUserId && activeUserId !== 'guest_local') {
+    clearGuestLocalState();
+    saveCloudProgress(activeUserId, safe).catch(() => {});
+  }
   emit();
+  return { migrated: migratedFromGuest };
 }
 
 export function clearSessionState() {
@@ -546,8 +613,12 @@ export function completeAudioPill(pillId, score = 100) {
       [pillId]: { at: Date.now(), score: Math.max(prev?.score || 0, score) },
     },
   };
-  const earned = addXp(25, { listening: 4, vocabulary: 2 });
-  return earned;
+  if (prev || score < 50) {
+    persist();
+    emit();
+    return 0;
+  }
+  return addXp(20, { listening: 3, vocabulary: 2 });
 }
 
 export function saveCustomScenario(scenario) {
@@ -614,10 +685,25 @@ function ensureTodayStats(s) {
       pronDrills: 0,
       reviews: 0,
       chatTurns: 0,
+      practiceXpCount: 0,
+      chatXpCount: 0,
+      flashcardXpCount: 0,
+      pronXpCount: 0,
       claimedChest: false,
     };
   }
-  return { ...s.dailyStats };
+  return {
+    date: today,
+    lessons: Math.max(0, Number(s.dailyStats.lessons) || 0),
+    pronDrills: Math.max(0, Number(s.dailyStats.pronDrills) || 0),
+    reviews: Math.max(0, Number(s.dailyStats.reviews) || 0),
+    chatTurns: Math.max(0, Number(s.dailyStats.chatTurns) || 0),
+    practiceXpCount: Math.max(0, Number(s.dailyStats.practiceXpCount) || 0),
+    chatXpCount: Math.max(0, Number(s.dailyStats.chatXpCount) || 0),
+    flashcardXpCount: Math.max(0, Number(s.dailyStats.flashcardXpCount) || 0),
+    pronXpCount: Math.max(0, Number(s.dailyStats.pronXpCount) || 0),
+    claimedChest: Boolean(s.dailyStats.claimedChest),
+  };
 }
 
 function bumpDailyStat(field, delta = 1) {
@@ -633,12 +719,20 @@ export function recordDailyActivity(field, delta = 1) {
   emit();
 }
 
+export function getOpenMistakes(lang = state.activeLanguage || 'en', s = state) {
+  return (s.mistakesLog || []).filter((m) => !m.resolved && (m.lang || 'en') === lang);
+}
+
+export function getOpenMistakesCount(lang = state.activeLanguage || 'en', s = state) {
+  return getOpenMistakes(lang, s).length;
+}
+
 export function getDailyMissions(s = state) {
   const ds = ensureTodayStats(s);
   const items = [
     {
       id: 'mission-lesson',
-      icon: '🎯',
+      icon: 'book',
       title: 'Conclua 1 lição',
       current: Math.min(1, ds.lessons || 0),
       target: 1,
@@ -647,8 +741,8 @@ export function getDailyMissions(s = state) {
     },
     {
       id: 'mission-pron',
-      icon: '🎙️',
-      title: 'Faça 2 treinos de pronúncia',
+      icon: 'mic',
+      title: '2 treinos de pronúncia (voz)',
       current: Math.min(2, ds.pronDrills || 0),
       target: 2,
       done: (ds.pronDrills || 0) >= 2,
@@ -656,11 +750,11 @@ export function getDailyMissions(s = state) {
     },
     {
       id: 'mission-practice',
-      icon: '⚡',
-      title: '3 revisões ou falas com IA',
-      current: Math.min(3, (ds.reviews || 0) + (ds.chatTurns || 0)),
+      icon: 'repeat',
+      title: '3 revisões ou erros corrigidos',
+      current: Math.min(3, ds.reviews || 0),
       target: 3,
-      done: (ds.reviews || 0) + (ds.chatTurns || 0) >= 3,
+      done: (ds.reviews || 0) >= 3,
       actionTab: 'review',
     },
   ];
@@ -672,14 +766,56 @@ export function getDailyMissions(s = state) {
     total: items.length,
     allDone,
     claimed: Boolean(ds.claimedChest),
-    chestReward: 50,
+    chestReward: 40,
   };
+}
+
+export function saveLessonProgress(lessonId, progressObj) {
+  if (!lessonId || !progressObj) return;
+  state = {
+    ...state,
+    inProgressLessons: {
+      ...(state.inProgressLessons || {}),
+      [lessonId]: {
+        phase: progressObj.phase || 'exercise',
+        index: Math.max(0, Number(progressObj.index) || 0),
+        correctCount: Math.max(0, Number(progressObj.correctCount) || 0),
+        mistakeCount: Math.max(0, Number(progressObj.mistakeCount) || 0),
+        updatedAt: Date.now(),
+      },
+    },
+  };
+  persist();
+  emit();
+}
+
+export function getSavedLessonProgress(lessonId) {
+  return state.inProgressLessons?.[lessonId] || null;
+}
+
+export function clearLessonProgress(lessonId) {
+  if (!lessonId || !state.inProgressLessons?.[lessonId]) return;
+  const next = { ...(state.inProgressLessons || {}) };
+  delete next[lessonId];
+  state = { ...state, inProgressLessons: next };
+  persist();
+  emit();
+}
+
+export function completePracticeSession(accuracy) {
+  if (accuracy < 60) return 0;
+  const ds = ensureTodayStats(state);
+  if ((ds.practiceXpCount || 0) >= 2) {
+    return 0;
+  }
+  bumpDailyStat('practiceXpCount', 1);
+  return addXp(15, { grammar: 1, vocabulary: 1 });
 }
 
 export function claimDailyMissionChest() {
   const status = getDailyMissions(state);
-  if (status.claimed) return { ok: false, error: 'Baú diário já resgatado hoje!' };
-  if (!status.allDone) return { ok: false, error: 'Complete as 3 missões de hoje para abrir o baú.' };
+  if (status.claimed) return { ok: false, error: 'Bônus diário já resgatado hoje.' };
+  if (!status.allDone) return { ok: false, error: 'Complete as 3 missões de hoje para resgatar.' };
   const ds = ensureTodayStats(state);
   ds.claimedChest = true;
   state = { ...state, dailyStats: ds };
@@ -688,10 +824,21 @@ export function claimDailyMissionChest() {
 }
 
 export function completeLesson(lessonId, accuracy, earnedXp) {
+  const nextInProg = { ...(state.inProgressLessons || {}) };
+  delete nextInProg[lessonId];
   const prev = state.completedLessons[lessonId];
-  bumpDailyStat('lessons', 1);
+  const isFirstCompletion = !prev || (prev.completions || 0) === 0;
+
+  if (accuracy < 60 && isFirstCompletion) {
+    state = { ...state, inProgressLessons: nextInProg };
+    persist();
+    emit();
+    return 0;
+  }
+
   state = {
     ...state,
+    inProgressLessons: nextInProg,
     completedLessons: {
       ...state.completedLessons,
       [lessonId]: {
@@ -701,29 +848,47 @@ export function completeLesson(lessonId, accuracy, earnedXp) {
       },
     },
   };
-  addXp(earnedXp, {
-    grammar: 4,
-    vocabulary: 4,
-    listening: 3,
-    speaking: 3,
+
+  if (!isFirstCompletion) {
+    // Repetir a mesma lição atualiza recorde, mas não farma XP infinito
+    persist();
+    emit();
+    return 0;
+  }
+
+  bumpDailyStat('lessons', 1);
+  return addXp(Math.max(15, earnedXp), {
+    grammar: 3,
+    vocabulary: 3,
+    listening: 2,
+    speaking: 2,
   });
 }
 
 export function recordPronunciationScore(drillId, score) {
+  const safeScore = Math.max(0, Math.min(100, Math.round(Number(score) || 0)));
   const prev = state.pronunciationScores[drillId] || 0;
-  const improved = score > prev;
+  const improvedEnough = safeScore >= 70 && (prev < 70 || safeScore >= prev + 10);
   bumpDailyStat('pronDrills', 1);
   state = {
     ...state,
     pronunciationScores: {
       ...state.pronunciationScores,
-      [drillId]: Math.max(prev, score),
+      [drillId]: Math.max(prev, safeScore),
     },
   };
-  addXp(score >= 80 ? 15 : 8, {
-    pronunciation: improved ? 5 : 2,
-    speaking: 2,
-  });
+
+  const ds = ensureTodayStats(state);
+  if (improvedEnough && (ds.pronXpCount || 0) < 2) {
+    bumpDailyStat('pronXpCount', 1);
+    return addXp(10, {
+      pronunciation: 3,
+      speaking: 2,
+    });
+  }
+  persist();
+  emit();
+  return 0;
 }
 
 export function addVocabToDeck(item) {
@@ -757,6 +922,9 @@ export function addVocabToDeck(item) {
 
 export function reviewCard(cardId, quality) {
   // quality: 'again' | 'good' | 'easy'
+  const target = state.reviewDeck.find((c) => c.id === cardId);
+  if (!target) return 0;
+  const wasDue = (target.nextReview || 0) <= Date.now();
   const deck = state.reviewDeck.map((c) => {
     if (c.id !== cardId) return c;
     const nextBox =
@@ -776,7 +944,14 @@ export function reviewCard(cardId, quality) {
     reviewDeck: deck,
     reviewedCardsCount: (state.reviewedCardsCount || 0) + 1,
   };
-  addXp(quality === 'again' ? 3 : 6, { vocabulary: 2 });
+  const ds = ensureTodayStats(state);
+  if (quality !== 'again' && wasDue && (ds.flashcardXpCount || 0) < 8) {
+    bumpDailyStat('flashcardXpCount', 1);
+    return addXp(3, { vocabulary: 1 });
+  }
+  persist();
+  emit();
+  return 0;
 }
 
 export function logMistake({ wrong, fix, explanationPt, translationPt = '', source = 'Lição', lang = null }) {
@@ -816,26 +991,35 @@ export function logMistake({ wrong, fix, explanationPt, translationPt = '', sour
 }
 
 export function resolveMistake(mistakeId) {
+  const existing = (state.mistakesLog || []).find((m) => m.id === mistakeId);
+  if (!existing || existing.resolved) return 0;
   bumpDailyStat('reviews', 1);
   state = {
     ...state,
     mistakesLog: state.mistakesLog.map((m) => (m.id === mistakeId ? { ...m, resolved: true } : m)),
   };
-  addXp(10, { grammar: 3 });
+  return addXp(10, { grammar: 2 });
 }
 
-export function appendChatTurn(scenarioId, turnMessages) {
+export function appendChatTurn(scenarioId, turnMessages, { awardXp = false, countTurn = false } = {}) {
   const prev = state.chatHistory[scenarioId] || [];
-  bumpDailyStat('chatTurns', 1);
+  if (countTurn) bumpDailyStat('chatTurns', 1);
   state = {
     ...state,
     chatHistory: {
       ...state.chatHistory,
       [scenarioId]: [...prev, ...turnMessages].slice(-40),
     },
-    chatTurnsCount: (state.chatTurnsCount || 0) + 1,
+    chatTurnsCount: (state.chatTurnsCount || 0) + (countTurn ? 1 : 0),
   };
-  addXp(12, { speaking: 3, vocabulary: 2, grammar: 1 });
+  const ds = ensureTodayStats(state);
+  if (awardXp && (ds.chatXpCount || 0) < 3) {
+    bumpDailyStat('chatXpCount', 1);
+    return addXp(5, { speaking: 2 });
+  }
+  persist();
+  emit();
+  return 0;
 }
 
 export function clearScenarioChat(scenarioId) {
@@ -863,21 +1047,41 @@ export function getLevelProgress(levelId, lang = state.activeLanguage || 'en') {
   return { done, total: lessons.length, percent };
 }
 
-export function getGlobalStats(lang = state.activeLanguage || 'en') {
+export function getComputedSkills(lang = state.activeLanguage || 'en', s = state) {
+  const stats = getGlobalStats(lang, s);
+  const lessonPct = stats.totalLessons ? (stats.completedCount / stats.totalLessons) * 100 : 0;
+  const deckMasteredPct = stats.totalVocab ? (stats.masteredVocab / stats.totalVocab) * 100 : 0;
+  const resolvedBonus = Math.min(20, stats.resolvedMistakes * 3);
+  const pillsCount = Object.keys(s.completedPills || {}).length;
+  const chatValid = Math.max(0, Number(s.chatTurnsCount) || 0);
+  const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
+
+  return {
+    grammar: stats.completedCount === 0 && stats.resolvedMistakes === 0 ? 0 : clamp(lessonPct * 0.8 + resolvedBonus),
+    vocabulary: stats.completedCount === 0 && stats.masteredVocab === 0 ? 0 : clamp(lessonPct * 0.55 + deckMasteredPct * 0.45),
+    listening: stats.completedCount === 0 && pillsCount === 0 ? 0 : clamp(lessonPct * 0.75 + Math.min(25, pillsCount * 5)),
+    speaking: stats.completedCount === 0 && chatValid === 0 && stats.drillsCount === 0
+      ? 0
+      : clamp(lessonPct * 0.4 + Math.min(35, chatValid * 3) + stats.avgPronunciation * 0.25),
+    pronunciation: stats.drillsCount === 0 ? 0 : clamp(stats.avgPronunciation),
+  };
+}
+
+export function getGlobalStats(lang = state.activeLanguage || 'en', s = state) {
   const langLessons = getLessons(lang);
   const totalLessons = langLessons.length;
-  const completedCount = langLessons.filter((l) => Boolean(state.completedLessons[l.id])).length;
-  const drillEntries = Object.entries(state.pronunciationScores || {}).filter(([id]) =>
+  const completedCount = langLessons.filter((l) => Boolean(s.completedLessons[l.id])).length;
+  const drillEntries = Object.entries(s.pronunciationScores || {}).filter(([id]) =>
     lang === 'es' ? id.startsWith('es-') : !id.startsWith('es-')
   );
   const drillsCount = drillEntries.length;
   const avgPronunciation = drillsCount
-    ? Math.round(drillEntries.reduce((a, [, s]) => a + s, 0) / drillsCount)
+    ? Math.round(drillEntries.reduce((a, [, sc]) => a + sc, 0) / drillsCount)
     : 0;
-  const langMistakes = (state.mistakesLog || []).filter((m) => (m.lang || 'en') === lang);
+  const langMistakes = (s.mistakesLog || []).filter((m) => (m.lang || 'en') === lang);
   const resolvedMistakes = langMistakes.filter((m) => m.resolved).length;
   const openMistakes = langMistakes.filter((m) => !m.resolved).length;
-  const langDeck = (state.reviewDeck || []).filter((c) => (c.lang || 'en') === lang);
+  const langDeck = (s.reviewDeck || []).filter((c) => (c.lang || 'en') === lang);
   const masteredVocab = langDeck.filter((c) => c.mastered).length;
 
   return {

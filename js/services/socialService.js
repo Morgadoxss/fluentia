@@ -4,7 +4,7 @@
  * e cai suavemente para modo local / peers da semana quando offline ou visitante.
  */
 
-import { getSupabase, getBackendMode } from './supabaseClient.js?v=20261221x';
+import { getSupabase, getBackendMode } from './supabaseClient.js?v=20261221ad';
 
 export const LEAGUES = [
   { id: 'bronze', order: 1, icon: '🥉', name: 'Bronze', minPromoXp: 150, rewardXp: 120, color: '#cd7f32' },
@@ -184,22 +184,17 @@ export async function fetchLeagueLeaderboard({ league = 'bronze', scope = 'leagu
     });
   }
 
-  const needed = Math.max(0, 12 - normalized.length);
-  if (needed > 0) {
-    const scopeLabel = scope === 'region' ? region : scope === 'global' ? 'Geral' : 'Brasil';
-    const peers = generateLeaguePeers(weekKey, league, scopeLabel, needed);
-    normalized.push(...peers);
-  }
-
+  // Sem usuários fictícios: exibe apenas contas reais + o próprio usuário.
   normalized.sort((a, b) => (b.weekly_xp || 0) - (a.weekly_xp || 0));
   const total = normalized.length;
   return {
     weekKey,
     isCloudLive: ok,
+    hasRealPeers: normalized.some((r) => !r.isMe),
     entries: normalized.map((item, idx) => ({
       ...item,
       rank: idx + 1,
-      zone: idx < 5 ? 'promo' : idx >= total - 3 && total >= 9 ? 'drop' : 'safe',
+      zone: total >= 6 ? (idx < 3 ? 'promo' : idx >= total - 2 ? 'drop' : 'safe') : 'safe',
     })),
   };
 }
@@ -259,16 +254,7 @@ export async function lookupBuddyByCode(rawCode, currentState) {
     }
   }
 
-  // Fallback local/offline para permitir testar imediatamente mesmo sem amigo cadastrado ainda
-  const rng = makeRng(hashSeed(`${getCurrentWeekKey()}:${code}`));
-  return {
-    code,
-    name: `Dupla ${code.slice(-4)}`,
-    weeklyXp: 80 + Math.floor(rng() * 220),
-    streak: 2 + Math.floor(rng() * 9),
-    joinedAt: Date.now(),
-    cloudSynced: false,
-  };
+  throw new Error('Código não encontrado. Peça para seu amigo criar uma conta e abrir a aba Social primeiro.');
 }
 
 // =========================================================
@@ -279,37 +265,39 @@ export function getSeedForumPosts(lang = 'en') {
     return [
       {
         id: 'seed-es-1',
-        author_name: 'Camila S.',
+        author_name: 'Exemplo FluentIA',
         lang: 'es',
         category: 'gramatica',
         title: 'Quando usar "muy" vs "mucho" sem travar?',
-        body: 'Eu sempre erro na hora de falar rápido! Qual truque vocês usam para lembrar?',
-        likes_count: 14,
+        body: 'Dúvida comum de quem está começando: qual truque usar para lembrar rápido?',
+        likes_count: 0,
         created_at: '2026-12-19T14:20:00Z',
         isSeed: true,
+        isExample: true,
         replies: [
           {
             id: 'seed-es-1-r1',
-            author_name: '🔥 Oddi (Tutor IA)',
+            author_name: 'Oddi (exemplo)',
             body: 'Dica rápida: MUY antes de adjetivo/advérbio ("muy bueno", "muy rápido"). MUCHO com verbo ou substantivo ("trabajo mucho", "mucho café").',
           },
         ],
       },
       {
         id: 'seed-es-2',
-        author_name: 'Rafael T.',
+        author_name: 'Exemplo FluentIA',
         lang: 'es',
         category: 'pronuncia',
         title: 'Como vibrar o RR forte em "perro" e "carro"?',
-        body: 'Toda vez que falo "perro" sai parecendo "pero" ou som de R do português.',
-        likes_count: 9,
+        body: 'Dúvida comum: quando falo "perro", sai parecendo "pero" ou som de R do português.',
+        likes_count: 0,
         created_at: '2026-12-18T18:05:00Z',
         isSeed: true,
+        isExample: true,
         replies: [
           {
             id: 'seed-es-2-r1',
-            author_name: 'Lucas M.',
-            body: 'No Laboratório de Pronúncia daqui do site, treinar "trrr" bem devagar com a ponta da língua atrás dos dentes ajuda demais!',
+            author_name: 'Guia FluentIA',
+            body: 'No Laboratório de Pronúncia, treinar "trrr" devagar com a ponta da língua atrás dos dentes ajuda a soltar a vibração.',
           },
         ],
       },
@@ -318,37 +306,39 @@ export function getSeedForumPosts(lang = 'en') {
   return [
     {
       id: 'seed-en-1',
-      author_name: 'Gabriel R.',
+      author_name: 'Exemplo FluentIA',
       lang: 'en',
       category: 'gramatica',
       title: 'Qual a diferença real entre "make" e "do"?',
-      body: 'Toda reunião eu travo em "make a decision" vs "do a task". Como fixaram isso?',
-      likes_count: 18,
+      body: 'Dúvida comum em reuniões: "make a decision" vs "do a task". Como lembrar?',
+      likes_count: 0,
       created_at: '2026-12-20T11:30:00Z',
       isSeed: true,
+      isExample: true,
       replies: [
         {
           id: 'seed-en-1-r1',
-          author_name: '🔥 Oddi (Tutor IA)',
+          author_name: 'Oddi (exemplo)',
           body: 'Regra de ouro: MAKE cria ou decide algo novo ("make a plan, make coffee, make a mistake"). DO executa ação/tarefa ("do homework, do business, do your best").',
         },
       ],
     },
     {
       id: 'seed-en-2',
-      author_name: 'Beatriz L.',
+      author_name: 'Exemplo FluentIA',
       lang: 'en',
       category: 'pronuncia',
       title: 'Como parar de falar "i-stop" e "e-speak"?',
-      body: 'Eu sempre coloco uma vogal antes do S inicial quando falo em voz alta.',
-      likes_count: 12,
+      body: 'Dúvida comum: colocar uma vogal antes do S inicial ao falar em voz alta.',
+      likes_count: 0,
       created_at: '2026-12-19T09:15:00Z',
       isSeed: true,
+      isExample: true,
       replies: [
         {
           id: 'seed-en-2-r1',
-          author_name: 'Ana Clara',
-          body: 'Comece segurando um som de cobrinha: "sssss-top", "sssss-peak". Em 3 dias o hábito some!',
+          author_name: 'Guia FluentIA',
+          body: 'Comece segurando o som de "s": "sssss-top", "sssss-peak" até sair sem a vogal extra.',
         },
       ],
     },

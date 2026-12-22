@@ -6,7 +6,8 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { analyzeEnglish, generateConversationTurn } from './localAiEngine.js?v=20261221t';
+import { analyzeEnglish } from './localAiEngine.js?v=20261221ad';
+import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261221ad';
 
 export const SUPABASE_URL = 'https://igyzounaknumtjqaxhjj.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qgJFyQ2JhUTzqp_tbLfuEQ_L8IlF6ax';
@@ -286,7 +287,7 @@ export async function saveCloudProgress(userId, safeState) {
   }
 }
 
-const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1/interactions';
+const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const GEMINI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
 
 function extractInteractionText(data) {
@@ -351,7 +352,7 @@ async function postInteractionWithResilience(apiKey, requestedModel, bodyBuilder
     lastStatus = res.status;
     const errBody = await res.json().catch(() => ({}));
     lastErrorMessage = String(errBody?.error?.message || errBody?.message || '');
-    if (res.status !== 503) {
+    if (res.status !== 503 && res.status !== 404 && res.status !== 429) {
       break;
     }
   }
@@ -459,17 +460,51 @@ export async function aiChatTurn(payload, geminiConfig) {
       return {
         ok: true,
         ...parsed,
-        correction: { original: payload.message, ...parsed.correction },
+        correction: { original: payload.message, ...parsed.correction, engine: 'gemini' },
         engine: 'gemini',
-        model: usedModel || geminiConfig.model || 'gemini-4-hydrogen',
       };
     } catch {
-      const localFallback = generateConversationTurn(payload);
-      return { ok: true, ...localFallback, fallbackReason: 'Gemini indisponível; usando motor local.' };
+      return {
+        ok: true,
+        unavailable: true,
+        engine: 'unavailable',
+        replyLang: 'pt',
+        reply: 'Não consegui corrigir agora porque a IA está indisponível. Tente de novo em instantes.',
+        replyTranslation: '',
+        correction: null,
+        suggestions: [],
+      };
     }
   }
 
-  return { ok: true, ...generateConversationTurn(payload) };
+  // Sem chave do Google AI Studio: apenas responde dúvidas explícitas em PT-BR; nunca inventa correção, nota ou elogio.
+  const ptHandled = handlePortugueseTurn({
+    message: payload.message,
+    history: payload.history || [],
+    lang: payload.lang || 'en',
+    level: payload.level,
+  });
+  if (ptHandled.handled && ptHandled.replyLang === 'pt') {
+    return {
+      ok: true,
+      ...ptHandled,
+      correction: null,
+      awardXp: false,
+      engine: 'local-help',
+    };
+  }
+
+  return {
+    ok: true,
+    unavailable: true,
+    noKey: true,
+    engine: 'unavailable',
+    replyLang: 'pt',
+    reply: 'Não consegui corrigir agora porque a conversa com IA precisa de uma chave do Google AI Studio. Abra "IA & Voz" no topo para configurar e receber correções reais.',
+    replyTranslation: '',
+    correction: null,
+    suggestions: [],
+  };
 }
 
 export async function aiCheckText(payload, geminiConfig) {
@@ -509,40 +544,42 @@ export async function aiTestGeminiKey(apiKey, model) {
       return {
         ok: true,
         valid: true,
-        model: result.usedModel,
-        note: `Chave válida! O modelo escolhido estava temporariamente sobrecarregado (503), mas ${result.usedModel} respondeu normalmente.`,
+        note: 'Chave válida! A opção escolhida estava ocupada agora, mas respondemos normalmente pela opção rápida.',
       };
     }
-    return { ok: true, valid: true, model: result.usedModel };
+    return { ok: true, valid: true };
   }
   if (result.status === 503) {
     return {
       ok: false,
-      error: 'O servidor do Google Gemini está temporariamente sobrecarregado (HTTP 503). Não é erro da sua chave — tente de novo em instantes ou troque para gemini-3.5-flash-lite.',
+      error: 'O serviço de IA do Google está temporariamente sobrecarregado (HTTP 503). Tente de novo em instantes.',
     };
   }
   if (result.status === 429) {
     return {
       ok: false,
-      error: 'Limite de requisições da chave atingido agora (HTTP 429). Aguarde 1 minuto ou tente gemini-3.5-flash-lite.',
+      error: 'Limite de requisições da sua chave atingido agora (HTTP 429). Aguarde 1 minuto e tente novamente.',
     };
   }
   if (result.status === 400 || result.status === 401 || result.status === 403) {
     return {
       ok: false,
-      error: `Chave recusada pelo Google (HTTP ${result.status}). Confira se a chave está ativa no Google AI Studio.`,
+      error: `Chave recusada pelo Google (HTTP ${result.status}). Confira se ela está ativa no Google AI Studio.`,
     };
   }
   return {
     ok: false,
-    error: `Erro temporário ao testar no Google Gemini (HTTP ${result.status}).`,
+    error: `Não foi possível validar a chave agora (HTTP ${result.status || 'rede'}). Tente novamente em instantes.`,
   };
 }
 
 export function buildLocalPronunciationTips(phrase, wordResults = [], lang = 'en') {
   const tips = [];
   const lower = String(phrase || '').toLowerCase();
-  const weak = (wordResults || []).filter((w) => w.status && w.status !== 'ok').map((w) => w.word);
+  const weak = (wordResults || [])
+    .filter((w) => w && w.status && w.status !== 'correct')
+    .map((w) => String(w.target || w.word || '').replace(/[¿¡.,!?;:"'()]/g, '').trim())
+    .filter(Boolean);
 
   if (lang === 'es') {
     if (/rr/.test(lower) || /^r/m.test(lower)) tips.push('RR vibrante: apoie a ponta da língua atrás dos dentes superiores e sopre curto para vibrar — nunca puxe para o R gutural do português.');
