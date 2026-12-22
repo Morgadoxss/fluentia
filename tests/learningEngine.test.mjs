@@ -11,6 +11,7 @@ import {
   evaluateOpenResponse,
   buildExitExamExercises,
   scoreExitExam,
+  buildCorrectionDiff,
   EXIT_EXAM_PASS_PERCENT,
 } from '../js/services/learningEngine.js';
 
@@ -167,3 +168,37 @@ test('tipos novos estão ligados ao player e à prova de saída', () => {
   assert.match(trail, /data-exit-exam/);
   assert.match(trail, /recordExitExamResult/);
 });
+
+test('buildCorrectionDiff destaca exatamente onde o aluno errou, faltou ou trocou a ordem', () => {
+  const replaced = buildCorrectionDiff('Nice to meet you, I am in Brazil.', 'Nice to meet you, I am from Brazil.');
+  assert.equal(replaced.isExactMatch, false);
+  assert.equal(replaced.wrongCount, 1);
+  assert.equal(replaced.missingCount, 1);
+  assert.deepEqual(
+    replaced.userTokens.filter((t) => t.status === 'wrong').map((t) => t.text),
+    ['in']
+  );
+  assert.deepEqual(
+    replaced.targetTokens.filter((t) => t.status === 'missing').map((t) => t.text),
+    ['from']
+  );
+
+  const missing = buildCorrectionDiff('Nice to meet you Brazil', 'Nice to meet you, I am from Brazil.');
+  assert.equal(missing.wrongCount, 0);
+  assert.deepEqual(
+    missing.targetTokens.filter((t) => t.status === 'missing').map((t) => t.text),
+    ['I', 'am', 'from']
+  );
+
+  const reorder = buildCorrectionDiff('I am from Brazil, nice to meet you', 'Nice to meet you, I am from Brazil.');
+  assert.equal(reorder.isReorderOnly, true);
+  assert.match(reorder.summaryPt, /ordem/i);
+
+  const blank = buildCorrectionDiff('', 'Nice to meet you.');
+  assert.equal(blank.missingCount, 4);
+  assert.match(blank.summaryPt, /branco/i);
+
+  const exactNoPunct = buildCorrectionDiff('nice to meet you i am from brazil', 'Nice to meet you, I am from Brazil.');
+  assert.equal(exactNoPunct.isExactMatch, true);
+});
+

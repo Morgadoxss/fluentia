@@ -6,26 +6,26 @@
  * explicação didática e vocabulário para o banco de revisão.
  */
 
-import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261222f';
-import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261222f';
-import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261222f';
-import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261222f';
-import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261222f';
-import { PHASE2_LESSONS, PHASE2_CHAPTERS } from './phase2/index.js?v=20261222f';
-import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261222f';
+import { EXTRA_LESSONS } from './curriculumExpanded.js?v=20261222g';
+import { CHAPTER_LESSONS_A } from './curriculumChaptersA.js?v=20261222g';
+import { CHAPTER_LESSONS_B } from './curriculumChaptersB.js?v=20261222g';
+import { EXPAND_EN_1 } from './curriculumExpandEn1.js?v=20261222g';
+import { EXPAND_EN_2 } from './curriculumExpandEn2.js?v=20261222g';
+import { PHASE2_LESSONS, PHASE2_CHAPTERS } from './phase2/index.js?v=20261222g';
+import { expandLessonsToBusuuScale } from './lessonExpander.js?v=20261222g';
 import {
   LEVELS_ES,
   CHAPTERS_ES,
   LESSONS_ES,
   PLACEMENT_QUESTIONS_ES,
-} from './curriculumEs.js?v=20261222f';
+} from './curriculumEs.js?v=20261222g';
 import {
   CEFR_BANDS,
   bandForLesson,
   bandMeta,
   auditVocabulary,
   buildExitExamExercises,
-} from '../services/learningEngine.js?v=20261222f';
+} from '../services/learningEngine.js?v=20261222g';
 
 export { CEFR_BANDS, bandForLesson, bandMeta };
 

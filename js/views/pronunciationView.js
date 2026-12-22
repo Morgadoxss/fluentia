@@ -4,11 +4,11 @@
  * (normal e devagar), mapa de calor palavra por palavra e avaliação 0-100%.
  */
 
-import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261222f';
-import { getLevelMeta } from '../data/curriculum.js?v=20261222f';
-import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222f';
-import { getState, recordPronunciationScore, isExplorationLevel } from '../services/storage.js?v=20261222f';
-import { aiPronunciationCoach, buildLocalPronunciationTips } from '../services/supabaseClient.js?v=20261222f';
+import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261222g';
+import { getLevelMeta } from '../data/curriculum.js?v=20261222g';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261222g';
+import { getState, recordPronunciationScore, isExplorationLevel } from '../services/storage.js?v=20261222g';
+import { aiPronunciationCoach, buildLocalPronunciationTips } from '../services/supabaseClient.js?v=20261222g';
 import {
   escapeHtml,
   scorePronunciation,
@@ -17,8 +17,8 @@ import {
   startListening,
   startVoiceRecorder,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261222f';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261222f';
+} from '../services/speech.js?v=20261222g';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261222g';
 
 let activeLang = 'en';
 let activeCategory = 'all';
