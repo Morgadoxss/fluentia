@@ -21,14 +21,14 @@ import {
   exportProgressJson,
   resetAllProgress,
 } from '../services/storage.js?v=20261221aa';
-import { escapeHtml, speakText } from '../services/speech.js?v=20261221y';
+import { escapeHtml, speakText } from '../services/speech.js?v=20261221ab';
 import { REGIONS } from '../services/socialService.js?v=20261221o';
 import {
   isOnline,
   getOfflineCacheStats,
   downloadLevelAudioPack,
   clearOfflineAudioCache,
-} from '../services/offlineManager.js?v=20261221aa';
+} from '../services/offlineManager.js?v=20261221ab';
 
 let offlineDownloading = false;
 let offlineProgress = null;

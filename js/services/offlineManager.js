@@ -6,9 +6,9 @@
  */
 
 import { getLessonsByLevel, getChapterLessons } from '../data/curriculum.js?v=20261221o';
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221aa';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261221ab';
 
-export const AUDIO_CACHE_NAME = 'fluentia-audio-v2';
+export const AUDIO_CACHE_NAME = 'fluentia-audio-v3';
 export const APP_CACHE_PREFIX = 'fluentia-cache-';
 
 export function isOnline() {

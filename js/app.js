@@ -36,15 +36,15 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221y';
+} from './services/speech.js?v=20261221ab';
 import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261221w';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221aa';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221aa';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221aa';
-import { renderReviewView } from './views/reviewView.js?v=20261221aa';
-import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221aa';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221aa';
-import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221aa';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221ab';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221ab';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221ab';
+import { renderReviewView } from './views/reviewView.js?v=20261221ab';
+import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221ab';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221ab';
+import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221ab';
 import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221x';
 import { setBuddyPartner } from './services/storage.js?v=20261221aa';
 

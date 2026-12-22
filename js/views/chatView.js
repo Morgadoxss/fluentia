@@ -24,7 +24,7 @@ import {
   stopSpeaking,
   startListening,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221y';
+} from '../services/speech.js?v=20261221ab';
 import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261221x';
 import {
   GeminiLiveSession,
