@@ -1,8 +1,8 @@
-import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222g';
+import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222h';
 
 /**
  * Motor local inteligente de correção de Espanhol (foco PT-BR -> ES / anti-Portunhol)
- * e conversação multi-turno com 4 personalidades (incluindo Modo Oddi).
+ * e conversação multi-turno com 4 personalidades (incluindo Modo Dante).
  */
 
 const PT_WORDS_ES_REGEX =

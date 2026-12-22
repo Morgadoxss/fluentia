@@ -6,8 +6,8 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { analyzeEnglish } from './localAiEngine.js?v=20261222g';
-import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222g';
+import { analyzeEnglish } from './localAiEngine.js?v=20261222h';
+import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222h';
 
 export const SUPABASE_URL = 'https://igyzounaknumtjqaxhjj.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qgJFyQ2JhUTzqp_tbLfuEQ_L8IlF6ax';
@@ -80,26 +80,14 @@ export async function authGetCurrentUser() {
 
 function translateAuthError(err) {
   const msg = String(err?.message || err || '');
-  if (/invalid login/i.test(msg)) {
-    return 'E-mail ou senha incorretos.';
-  }
-  if (/email not confirmed/i.test(msg)) {
-    return 'Confirme seu e-mail antes de entrar (verifique sua caixa de entrada ou spam).';
-  }
-  if (/already registered|already exists|email already/i.test(msg)) {
-    return 'Este e-mail já tem conta cadastrada no FluentIA. Use a aba "Entrar" ou clique em "Esqueci minha senha ou entrar com código no e-mail".';
-  }
-  if (/rate limit|too many requests|429/i.test(msg)) {
-    return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.';
+  if (/rate limit|too many requests|429|only request this after/i.test(msg)) {
+    return 'Aguarde alguns segundos antes de pedir um novo código.';
   }
   if (/signups not allowed for otp/i.test(msg)) {
-    return 'Nenhuma conta encontrada para este e-mail. Use a aba "Criar conta" primeiro.';
+    return 'Não foi possível criar conta por código agora. Tente novamente em instantes.';
   }
   if (/expired|invalid.*token|token.*expired|otp.*expired|otp.*invalid|incorrect/i.test(msg)) {
-    return 'Código inválido ou expirado. Confira todos os dígitos (6 a 8) do e-mail ou peça um novo código.';
-  }
-  if (/password should be at least|weak password/i.test(msg)) {
-    return 'A senha precisa ter pelo menos 8 caracteres.';
+    return 'Código inválido ou expirado. Confira os dígitos do e-mail ou peça um novo código.';
   }
   if (/unable to validate email|invalid email/i.test(msg)) {
     return 'Informe um endereço de e-mail válido.';
@@ -107,73 +95,19 @@ function translateAuthError(err) {
   return msg || 'Não foi possível concluir a autenticação.';
 }
 
-export async function authLogin(email, password) {
+export async function authSendEmailCode(email, { name = '' } = {}) {
   const mode = await getBackendMode();
   if (mode === 'local-server') {
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.ok) throw new Error(data.error || 'E-mail ou senha incorretos.');
-    return { user: data.user };
+    throw new Error('No servidor local, use o modo de teste sem conta.');
   }
-
-  const sb = getSupabase();
-  const { data, error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) {
-    throw new Error(translateAuthError(error));
-  }
-  return { user: mapSupabaseUser(data.user) };
-}
-
-export async function authRegister(name, email, password) {
-  const mode = await getBackendMode();
-  if (mode === 'local-server') {
-    const res = await fetch('/api/auth/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, password }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.ok) throw new Error(data.error || 'Falha ao criar conta.');
-    return { user: data.user, needsEmailConfirm: false };
-  }
-
-  const sb = getSupabase();
-  const redirectUrl = `${window.location.origin}${window.location.pathname}`;
-  const { data, error } = await sb.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { full_name: name },
-      emailRedirectTo: redirectUrl,
-    },
-  });
-  if (error) {
-    throw new Error(translateAuthError(error));
-  }
-  if (!data?.session && Array.isArray(data?.user?.identities) && data.user.identities.length === 0) {
-    throw new Error(
-      'Este e-mail já tem conta cadastrada no FluentIA. Use a aba "Entrar" ou clique em "Entrar com código / Esqueci a senha".'
-    );
-  }
-  if (!data?.session) {
-    return { user: null, needsEmailConfirm: true };
-  }
-  return { user: mapSupabaseUser(data.user), needsEmailConfirm: false };
-}
-
-export async function authSendEmailCode(email) {
-  const mode = await getBackendMode();
-  if (mode === 'local-server') {
-    throw new Error('No servidor local, entre com seu e-mail e senha.');
-  }
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanName = String(name || '').trim();
+  const options = { shouldCreateUser: true };
+  if (cleanName) options.data = { full_name: cleanName };
   const sb = getSupabase();
   const { error } = await sb.auth.signInWithOtp({
-    email,
-    options: { shouldCreateUser: false },
+    email: cleanEmail,
+    options,
   });
   if (error) {
     throw new Error(translateAuthError(error));
@@ -181,11 +115,13 @@ export async function authSendEmailCode(email) {
   return { ok: true };
 }
 
-export async function authVerifyEmailCode(email, code, newPassword = '') {
+export async function authVerifyEmailCode(email, code, { name = '' } = {}) {
   const mode = await getBackendMode();
   if (mode === 'local-server') {
-    throw new Error('No servidor local, entre com seu e-mail e senha.');
+    throw new Error('No servidor local, use o modo de teste sem conta.');
   }
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanName = String(name || '').trim();
   const cleanCode = String(code || '').replace(/\D/g, '');
   if (cleanCode.length < 6 || cleanCode.length > 8) {
     throw new Error('Digite os 6 a 8 dígitos do código recebido no e-mail.');
@@ -194,9 +130,9 @@ export async function authVerifyEmailCode(email, code, newPassword = '') {
   const sb = getSupabase();
   let verifiedData = null;
   let lastErr = null;
-  for (const type of ['email', 'recovery']) {
+  for (const type of ['email', 'signup', 'recovery']) {
     const { data, error } = await sb.auth.verifyOtp({
-      email,
+      email: cleanEmail,
       token: cleanCode,
       type,
     });
@@ -212,23 +148,13 @@ export async function authVerifyEmailCode(email, code, newPassword = '') {
     throw new Error(translateAuthError(lastErr));
   }
 
-  const trimmedPw = String(newPassword || '').trim();
-  let passwordUpdated = false;
-  if (trimmedPw.length > 0) {
-    if (trimmedPw.length < 8) {
-      throw new Error('A nova senha precisa ter pelo menos 8 caracteres.');
-    }
-    const { error: pwErr } = await sb.auth.updateUser({ password: trimmedPw });
-    if (pwErr) {
-      if (!/different from the old password|same password/i.test(String(pwErr.message || ''))) {
-        throw new Error(translateAuthError(pwErr));
-      }
-    } else {
-      passwordUpdated = true;
-    }
+  if (cleanName && cleanName !== verifiedData.user.user_metadata?.full_name) {
+    await sb.auth.updateUser({ data: { full_name: cleanName } }).catch(() => {});
   }
 
-  return { user: mapSupabaseUser(verifiedData.user), passwordUpdated };
+  const mapped = mapSupabaseUser(verifiedData.user);
+  if (cleanName) mapped.name = cleanName;
+  return { user: mapped };
 }
 
 export async function authLogout() {
@@ -445,8 +371,8 @@ export async function aiChatTurn(payload, geminiConfig) {
       const tutorDesc =
         payload.tutorId === 'oddi'
           ? payload.oddiIntensity === 'leve'
-            ? 'Oddi (Modo Leve): direto, engraçado, sarcástico na medida certa sem ofensas pesadas.'
-            : 'Oddi (Sem Filtro): professor brasileiro rígido e hilário, bronca divertida nos erros e elogio sarcástico quando acerta.'
+            ? 'Dante (Modo Leve): direto, engraçado, sarcástico na medida certa sem ofensas pesadas.'
+            : 'Dante (Sem Filtro): professor brasileiro rígido e hilário, bronca divertida nos erros e elogio sarcástico quando acerta.'
           : `Tutor: ${payload.tutorId}`;
       const sys = `Você ensina ${targetLangName} para brasileiros de forma acolhedora e prática. ${tutorDesc}. Nível: ${payload.level}. Cenário: ${payload.scenarioTitle} (${payload.scenarioDescription}). REGRA BILÍNGUE: (a) Se o aluno falar em português normalmente, continue a conversa naturalmente em ${targetLangName} com replyLang: "${payload.lang === 'es' ? 'es' : 'en'}", replyTranslation precisa em PT-BR e hasErrors: false / issues: [] (NUNCA dê bronca por falar em português). (b) Se o aluno disser em português que não entendeu, pedir tradução, perguntar "como fala X?" ou pedir para falar em português, mude IMEDIATAMENTE para português do Brasil com replyLang: "pt", explique com clareza sem pressionar o aluno a falar ${targetLangName}, replyTranslation: "" e hasErrors: false / issues: []. REGRA ANTI-INVENÇÃO: nunca invente erros nem corrija uma frase já gramaticalmente correta e natural em ${targetLangName}; quando a frase estiver válida, retorne hasErrors: false e issues: []. Responda apenas JSON.`;
       const hist = (payload.history || []).slice(-8).map((m) => `${m.role === 'user' ? 'Aluno' : 'IA'}: ${m.text}`).join('\n');

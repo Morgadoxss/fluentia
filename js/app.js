@@ -1,11 +1,11 @@
 /**
  * Ponto de entrada principal do FluentIA.
- * Gerencia navegação, HUD superior, tema, seletor de tutor/Oddi,
+ * Gerencia navegação, HUD superior, tema, seletor de tutor/Dante,
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261222g';
-import { TUTORS, getTutor } from './data/tutors.js?v=20261222g';
+import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261222h';
+import { TUTORS, getTutor } from './data/tutors.js?v=20261222h';
 import {
   getState,
   subscribe,
@@ -18,17 +18,15 @@ import {
   getOpenMistakesCount,
   setBuddyPartner,
   clearSandboxState,
-} from './services/storage.js?v=20261222g';
+} from './services/storage.js?v=20261222h';
 import {
   authGetCurrentUser,
-  authLogin,
-  authRegister,
   authLogout,
   authSendEmailCode,
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261222g';
+} from './services/supabaseClient.js?v=20261222h';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -39,17 +37,17 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261222g';
-import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261222g';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261222g';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261222g';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261222g';
-import { renderReviewView } from './views/reviewView.js?v=20261222g';
-import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261222g';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261222g';
-import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261222g';
-import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261222g';
-import { iconSvg } from './utils/icons.js?v=20261222g';
+} from './services/speech.js?v=20261222h';
+import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261222h';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261222h';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261222h';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261222h';
+import { renderReviewView } from './views/reviewView.js?v=20261222h';
+import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261222h';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261222h';
+import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261222h';
+import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261222h';
+import { iconSvg } from './utils/icons.js?v=20261222h';
 
 const GUEST_SESSION_KEY = 'fluentia_guest_active_v1';
 let activeTab = 'trail';
@@ -159,7 +157,7 @@ function syncHud() {
   const topTutorIcon = document.getElementById('top-tutor-icon');
   if (topTutorIcon) topTutorIcon.innerHTML = iconSvg(tutor.id === 'oddi' ? 'flame' : 'user', 14);
   document.getElementById('top-tutor-label').textContent =
-    tutor.id === 'oddi' ? `Oddi · ${state.oddiIntensity === 'leve' ? 'Leve' : 'Sem Filtro'}` : tutor.name;
+    tutor.id === 'oddi' ? `Dante · ${state.oddiIntensity === 'leve' ? 'Leve' : 'Sem Filtro'}` : tutor.name;
   document.getElementById('top-tutor-pill').classList.toggle('oddi-active', tutor.id === 'oddi');
 
   const sbEmoji = document.getElementById('sidebar-tutor-emoji');
@@ -258,7 +256,7 @@ function openTutorModal() {
     ${
       state.activeTutor === 'oddi'
         ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
-            <strong style="font-size:0.86rem;">Intensidade das broncas do Oddi:</strong>
+            <strong style="font-size:0.86rem;">Intensidade das broncas do Dante:</strong>
             <div class="oddi-intensity-toggle">
               <button class="${state.oddiIntensity === 'leve' ? 'active' : ''}" data-modal-oddi="leve" type="button">😅 Leve (sarcasmo tranquilo)</button>
               <button class="${state.oddiIntensity !== 'leve' ? 'active' : ''}" data-modal-oddi="raiz" type="button">🔥 Raiz (Sem Filtro)</button>
@@ -282,7 +280,7 @@ function openTutorModal() {
     btn.addEventListener('click', () => {
       updateSettings({ oddiIntensity: btn.dataset.modalOddi });
       showToast(
-        btn.dataset.modalOddi === 'raiz' ? '🔥 Oddi Raiz ativado!' : '😅 Oddi Leve ativado!',
+        btn.dataset.modalOddi === 'raiz' ? '🔥 Dante Raiz ativado!' : '😅 Dante Leve ativado!',
         'ok'
       );
       openTutorModal();
@@ -675,12 +673,25 @@ function wireGlobalEvents() {
   });
 }
 
-function showAuthScreen(tab = 'login') {
+function showAuthScreen() {
   const boot = document.getElementById('boot-screen');
   if (boot) boot.hidden = true;
   document.getElementById('auth-screen').hidden = false;
   document.getElementById('app-shell').hidden = true;
-  switchAuthTab(tab);
+  const stepVerify = document.getElementById('otp-step-verify');
+  const sendBtn = document.getElementById('otp-send-btn');
+  const haveCodeBtn = document.getElementById('otp-have-code-btn');
+  const otpFb = document.getElementById('otp-feedback');
+  const otpCode = document.getElementById('otp-code');
+  if (stepVerify) stepVerify.hidden = true;
+  if (sendBtn) {
+    sendBtn.hidden = false;
+    sendBtn.disabled = false;
+    sendBtn.textContent = 'Enviar código no e-mail';
+  }
+  if (haveCodeBtn) haveCodeBtn.hidden = false;
+  if (otpFb) otpFb.hidden = true;
+  if (otpCode) otpCode.value = '';
 }
 
 function openOnboardingModal() {
@@ -813,7 +824,7 @@ function openOnboardingModal() {
           </div>
           <div class="player-progress"><div class="player-progress-fill" style="width:100%"></div></div>
           <h2>Qual estilo de tutor combina com você?</h2>
-          <p class="muted">Você pode trocar quando quiser. O Oddi é direto e sem filtro — só entra se você escolher.</p>
+          <p class="muted">Você pode trocar quando quiser. O Dante é direto e sem filtro — só entra se você escolher.</p>
           <div class="onboard-grid onboard-tutor-grid">
             <button class="onboard-choice ${pickedTutor === 'maya' ? 'active' : ''}" data-ob-tutor="maya" type="button">
               <span class="cs-code">M</span><strong>Acolhedora</strong>
@@ -824,7 +835,7 @@ function openOnboardingModal() {
               <span class="muted">Marcus foca em precisão, trabalho e carreira.</span>
             </button>
             <button class="onboard-choice ${pickedTutor === 'oddi' ? 'active' : ''}" data-ob-tutor="oddi" type="button">
-              <span class="cs-code">O</span><strong>Oddi sem filtro</strong>
+              <span class="cs-code">D</span><strong>Dante sem filtro</strong>
               <span class="muted">Corrige seus vícios sem passar pano, com bronca bem-humorada.</span>
             </button>
             <button class="onboard-choice ${pickedTutor === 'jake' ? 'active' : ''}" data-ob-tutor="jake" type="button">
@@ -889,22 +900,6 @@ function showAppShell() {
   }
 }
 
-function switchAuthTab(tab) {
-  document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
-    const isAct = btn.dataset.authTab === tab;
-    btn.classList.toggle('active', isAct);
-    btn.setAttribute('aria-selected', String(isAct));
-  });
-  document.getElementById('login-form').hidden = tab !== 'login';
-  document.getElementById('register-form').hidden = tab !== 'register';
-  const otpForm = document.getElementById('otp-form');
-  if (otpForm) otpForm.hidden = true;
-  document.getElementById('login-feedback').hidden = true;
-  document.getElementById('register-feedback').hidden = true;
-  const otpFb = document.getElementById('otp-feedback');
-  if (otpFb) otpFb.hidden = true;
-}
-
 async function enterAuthenticatedSession(user, { migrateGuest = false } = {}) {
   setGuestSessionFlag(false);
   currentUser = user;
@@ -917,194 +912,135 @@ async function enterAuthenticatedSession(user, { migrateGuest = false } = {}) {
 }
 
 function wireAuthEvents() {
-  document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => switchAuthTab(btn.dataset.authTab));
-  });
+  const emailInput = document.getElementById('otp-email');
+  const nameInput = document.getElementById('otp-name');
+  const codeInput = document.getElementById('otp-code');
+  const sendBtn = document.getElementById('otp-send-btn');
+  const resendBtn = document.getElementById('otp-resend-btn');
+  const haveCodeBtn = document.getElementById('otp-have-code-btn');
+  const stepVerify = document.getElementById('otp-step-verify');
+  const fb = document.getElementById('otp-feedback');
+  const verifyBtn = document.getElementById('otp-verify-btn');
 
   document.getElementById('btn-hero-start')?.addEventListener('click', () => {
-    switchAuthTab('register');
     const card = document.getElementById('auth-card');
     card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setTimeout(() => document.getElementById('reg-name')?.focus(), 180);
-  });
-
-  document.getElementById('btn-switch-login')?.addEventListener('click', () => {
-    switchAuthTab('login');
+    setTimeout(() => emailInput?.focus(), 180);
   });
 
   document.getElementById('btn-guest-signup')?.addEventListener('click', () => {
     stopLiveVoiceSession();
-    showAuthScreen('register');
-    setTimeout(() => document.getElementById('reg-name')?.focus(), 120);
+    showAuthScreen();
+    setTimeout(() => emailInput?.focus(), 120);
   });
 
-  document.querySelectorAll('[data-toggle-pass]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const input = document.getElementById(btn.dataset.togglePass);
-      if (!input) return;
-      input.type = input.type === 'password' ? 'text' : 'password';
-      btn.textContent = input.type === 'password' ? 'Ver' : 'Ocultar';
-    });
-  });
+  const handleSendOtpCode = async (triggerBtn) => {
+    const email = emailInput?.value.trim() || '';
+    const name = nameInput?.value.trim() || '';
+    if (fb) fb.hidden = true;
 
-  document.getElementById('login-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const email = document.getElementById('login-email').value.trim();
-    const password = document.getElementById('login-password').value;
-    const fb = document.getElementById('login-feedback');
-    const btn = document.getElementById('login-submit');
-    fb.hidden = true;
-    btn.disabled = true;
-    btn.textContent = 'Entrando...';
-
-    try {
-      const data = await authLogin(email, password);
-      await enterAuthenticatedSession(data.user, { migrateGuest: true });
-      showToast(`Bem-vindo de volta, ${data.user.name.split(' ')[0]}!`, 'ok');
-    } catch (err) {
-      fb.hidden = false;
-      fb.textContent = err.message || 'Erro ao conectar.';
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Entrar no FluentIA';
-    }
-  });
-
-  document.getElementById('register-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name = document.getElementById('reg-name').value.trim();
-    const email = document.getElementById('reg-email').value.trim();
-    const password = document.getElementById('reg-password').value;
-    const confirm = document.getElementById('reg-confirm').value;
-    const fb = document.getElementById('register-feedback');
-    const btn = document.getElementById('reg-submit');
-    fb.hidden = true;
-
-    if (password !== confirm) {
-      fb.hidden = false;
-      fb.textContent = 'As senhas não conferem. Digite exatamente a mesma senha.';
+    if (!email || !emailInput?.checkValidity()) {
+      if (fb) {
+        fb.hidden = false;
+        fb.className = 'form-feedback err';
+        fb.textContent = 'Informe um endereço de e-mail válido.';
+      }
+      emailInput?.focus();
       return;
     }
 
-    btn.disabled = true;
-    btn.textContent = 'Criando conta...';
+    const originalLabel = triggerBtn?.textContent || '';
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = 'Enviando código...';
+    }
     try {
-      const data = await authRegister(name, email, password);
-      if (data.needsEmailConfirm) {
+      await authSendEmailCode(email, { name });
+      if (stepVerify) stepVerify.hidden = false;
+      if (sendBtn) sendBtn.hidden = true;
+      if (haveCodeBtn) haveCodeBtn.hidden = true;
+      if (fb) {
         fb.hidden = false;
         fb.className = 'form-feedback ok';
-        fb.textContent = 'Conta criada! Confirme seu e-mail e entre neste navegador — seu progresso do teste local será migrado automaticamente.';
-        return;
+        fb.textContent = `Código enviado para ${email}! Confira sua caixa de entrada ou spam e digite os dígitos abaixo.`;
       }
-      fb.className = 'form-feedback err';
-      await enterAuthenticatedSession(data.user, { migrateGuest: true });
-      showToast(`Conta criada! Bora evoluir, ${data.user.name.split(' ')[0]}!`, 'ok');
+      codeInput?.focus();
     } catch (err) {
-      fb.hidden = false;
-      fb.className = 'form-feedback err';
-      fb.textContent = err.message || 'Erro ao conectar.';
+      if (fb) {
+        fb.hidden = false;
+        fb.className = 'form-feedback err';
+        fb.textContent = err.message || 'Não foi possível enviar o código.';
+      }
     } finally {
-      btn.disabled = false;
-      btn.textContent = 'Criar conta e salvar meu progresso';
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.textContent = triggerBtn === resendBtn ? 'Não chegou? Reenviar código' : originalLabel || 'Enviar código no e-mail';
+      }
     }
-  });
+  };
 
-  document.getElementById('btn-open-otp')?.addEventListener('click', () => {
-    document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
-      btn.classList.remove('active');
-      btn.setAttribute('aria-selected', 'false');
-    });
-    document.getElementById('login-form').hidden = true;
-    document.getElementById('register-form').hidden = true;
-    document.getElementById('otp-form').hidden = false;
-    const loginEmail = document.getElementById('login-email').value.trim();
-    if (loginEmail) document.getElementById('otp-email').value = loginEmail;
-    document.getElementById('otp-step-verify').hidden = true;
-    document.getElementById('otp-feedback').hidden = true;
-    document.getElementById('otp-code').value = '';
-    document.getElementById('otp-new-password').value = '';
-  });
+  sendBtn?.addEventListener('click', () => handleSendOtpCode(sendBtn));
+  resendBtn?.addEventListener('click', () => handleSendOtpCode(resendBtn));
 
-  document.getElementById('btn-back-login')?.addEventListener('click', () => {
-    switchAuthTab('login');
-  });
-
-  document.getElementById('otp-send-btn')?.addEventListener('click', async () => {
-    const emailInput = document.getElementById('otp-email');
-    const email = emailInput.value.trim();
-    const fb = document.getElementById('otp-feedback');
-    const btn = document.getElementById('otp-send-btn');
-    fb.hidden = true;
-
-    if (!email || !emailInput.checkValidity()) {
-      fb.hidden = false;
-      fb.className = 'form-feedback err';
-      fb.textContent = 'Informe um endereço de e-mail válido.';
-      emailInput.focus();
-      return;
-    }
-
-    btn.disabled = true;
-    btn.textContent = 'Enviando código...';
-    try {
-      await authSendEmailCode(email);
-      document.getElementById('otp-step-verify').hidden = false;
-      fb.hidden = false;
-      fb.className = 'form-feedback ok';
-      fb.textContent = `Código enviado para ${email}! Confira sua caixa de entrada ou spam e digite os dígitos abaixo.`;
-      document.getElementById('otp-code').focus();
-    } catch (err) {
-      fb.hidden = false;
-      fb.className = 'form-feedback err';
-      fb.textContent = err.message || 'Não foi possível enviar o código.';
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Reenviar código para meu e-mail';
-    }
+  haveCodeBtn?.addEventListener('click', () => {
+    if (stepVerify) stepVerify.hidden = false;
+    if (sendBtn) sendBtn.hidden = true;
+    if (haveCodeBtn) haveCodeBtn.hidden = true;
+    if (fb) fb.hidden = true;
+    if (!emailInput?.value.trim()) emailInput?.focus();
+    else codeInput?.focus();
   });
 
   document.getElementById('otp-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const email = document.getElementById('otp-email').value.trim();
-    const code = document.getElementById('otp-code').value.replace(/\D/g, '');
-    const newPassword = document.getElementById('otp-new-password').value;
-    const fb = document.getElementById('otp-feedback');
-    const btn = document.getElementById('otp-verify-btn');
-    fb.hidden = true;
+    if (stepVerify?.hidden) {
+      await handleSendOtpCode(sendBtn);
+      return;
+    }
 
+    const email = emailInput?.value.trim() || '';
+    const name = nameInput?.value.trim() || '';
+    const code = (codeInput?.value || '').replace(/\D/g, '');
+    if (fb) fb.hidden = true;
+
+    if (!email || !emailInput?.checkValidity()) {
+      if (fb) {
+        fb.hidden = false;
+        fb.className = 'form-feedback err';
+        fb.textContent = 'Informe um endereço de e-mail válido.';
+      }
+      emailInput?.focus();
+      return;
+    }
     if (code.length < 6 || code.length > 8) {
-      fb.hidden = false;
-      fb.className = 'form-feedback err';
-      fb.textContent = 'Digite os 6 a 8 dígitos do código recebido no e-mail.';
-      document.getElementById('otp-code').focus();
-      return;
-    }
-    if (newPassword.trim().length > 0 && newPassword.trim().length < 8) {
-      fb.hidden = false;
-      fb.className = 'form-feedback err';
-      fb.textContent = 'A nova senha precisa ter pelo menos 8 caracteres.';
-      document.getElementById('otp-new-password').focus();
+      if (fb) {
+        fb.hidden = false;
+        fb.className = 'form-feedback err';
+        fb.textContent = 'Digite os 6 a 8 dígitos do código recebido no e-mail.';
+      }
+      codeInput?.focus();
       return;
     }
 
-    btn.disabled = true;
-    btn.textContent = 'Verificando...';
+    if (verifyBtn) {
+      verifyBtn.disabled = true;
+      verifyBtn.textContent = 'Verificando...';
+    }
     try {
-      const data = await authVerifyEmailCode(email, code, newPassword);
+      const data = await authVerifyEmailCode(email, code, { name });
       await enterAuthenticatedSession(data.user, { migrateGuest: true });
-      showToast(
-        data.passwordUpdated
-          ? 'Senha atualizada e login realizado!'
-          : 'Login realizado com código!',
-        'ok'
-      );
+      showToast(`Bem-vindo, ${data.user.name.split(' ')[0]}!`, 'ok');
     } catch (err) {
-      fb.hidden = false;
-      fb.className = 'form-feedback err';
-      fb.textContent = err.message || 'Código inválido ou expirado.';
+      if (fb) {
+        fb.hidden = false;
+        fb.className = 'form-feedback err';
+        fb.textContent = err.message || 'Código inválido ou expirado.';
+      }
     } finally {
-      btn.disabled = false;
-      btn.textContent = 'Confirmar código e entrar →';
+      if (verifyBtn) {
+        verifyBtn.disabled = false;
+        verifyBtn.textContent = 'Confirmar código e entrar →';
+      }
     }
   });
 
@@ -1123,7 +1059,7 @@ function wireAuthEvents() {
     clearSandboxState();
     currentUser = null;
     clearSessionState();
-    showAuthScreen('register');
+    showAuthScreen();
     showToast('Teste apagado. Sua conta e seu progresso real não foram tocados.');
   });
 
@@ -1133,8 +1069,8 @@ function wireAuthEvents() {
     await authLogout();
     currentUser = null;
     clearSessionState();
-    document.getElementById('login-password').value = '';
-    showAuthScreen('register');
+    if (codeInput) codeInput.value = '';
+    showAuthScreen();
     showToast('Você saiu da sua conta.');
   });
 }
@@ -1192,7 +1128,7 @@ async function bootstrap() {
     enterGuestSession({ silent: true });
     return;
   }
-  showAuthScreen('register');
+  showAuthScreen();
 }
 
 bootstrap();

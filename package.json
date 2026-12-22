@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Plataforma completa de aprendizado de inglês unindo trilha estilo Duolingo, gramática e certificados estilo Busuu, IA sem filtro estilo Oddi, pronúncia estilo ELSA Speak e flashcards Anki, com login e senha.",
+  "description": "Plataforma completa de aprendizado de inglês unindo trilha estilo Duolingo, gramática e certificados estilo Busuu, IA sem filtro estilo Dante, pronúncia estilo ELSA Speak e flashcards Anki, com acesso por código no e-mail.",
   "engines": {
     "node": ">=20.0.0"
   },

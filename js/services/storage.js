@@ -9,11 +9,11 @@ import {
   getLessons,
   getAllVocabItems,
   getLessonsByLevel,
-} from '../data/curriculum.js?v=20261222g';
-import { fixMojibakeText, fixMojibakeDeep, sanitizeChatHistory } from '../utils/textFix.js?v=20261222g';
-import { saveCloudProgress } from './supabaseClient.js?v=20261222g';
-import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261222g';
-import { scheduleReview, getReviewQueue } from './learningEngine.js?v=20261222g';
+} from '../data/curriculum.js?v=20261222h';
+import { fixMojibakeText, fixMojibakeDeep, sanitizeChatHistory } from '../utils/textFix.js?v=20261222h';
+import { saveCloudProgress } from './supabaseClient.js?v=20261222h';
+import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261222h';
+import { scheduleReview, getReviewQueue } from './learningEngine.js?v=20261222h';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v2';
@@ -1283,7 +1283,7 @@ export function getBadges(lang = state.activeLanguage || 'en') {
     { id: 'daily-goal', icon: '⚡', title: 'Meta Batida', desc: 'Alcançou a meta diária de XP.', unlocked: state.dailyXp >= state.dailyGoal, current: Math.min(state.dailyGoal, state.dailyXp), target: state.dailyGoal },
     { id: 'streak-7', icon: '🔥', title: 'Imparável 7d', desc: 'Manteve 7 dias seguidos de ofensiva.', unlocked: (state.streak || 1) >= 7, current: Math.min(7, state.streak || 1), target: 7 },
     { id: 'xp-1000', icon: '💎', title: 'Milhar de XP', desc: 'Acumulou 1.000 XP totais.', unlocked: (state.xp || 0) >= 1000, current: Math.min(1000, state.xp || 0), target: 1000 },
-    { id: 'chat-brave', icon: '💬', title: 'Encarou o Oddi', desc: 'Trocou mensagens na Conversação IA.', unlocked: chatMessages >= 1, current: Math.min(1, chatMessages), target: 1 },
+    { id: 'chat-brave', icon: '💬', title: 'Encarou o Dante', desc: 'Trocou mensagens na Conversação IA.', unlocked: chatMessages >= 1, current: Math.min(1, chatMessages), target: 1 },
     { id: 'chat-10', icon: '🗣️', title: 'Tagarela Bilíngue', desc: 'Enviou 10 turnos no chat com IA.', unlocked: chatMessages >= 10, current: Math.min(10, chatMessages), target: 10 },
     { id: 'elsa-star', icon: '🎙️', title: 'Voz Afiada', desc: 'Marcou 80%+ em um treino de pronúncia.', unlocked: maxPron >= 80, current: Math.min(80, maxPron), target: 80 },
     { id: 'elsa-5', icon: '🎤', title: 'Sotaque Limpo', desc: 'Bateu 80%+ em 5 treinos de pronúncia.', unlocked: highPronCount >= 5, current: Math.min(5, highPronCount), target: 5 },
