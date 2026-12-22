@@ -56,6 +56,9 @@ const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.mp3': 'audio/mpeg',
+  '.png': 'image/png',
 };
 
 const CSP_HEADER = [
@@ -455,6 +458,14 @@ const server = http.createServer(async (req, res) => {
   }
   if (pathname === '/styles.css') {
     return serveFile(req, res, STYLES_FILE, '.css');
+  }
+  if (pathname === '/manifest.json' || pathname === '/sw.js' ||
+      pathname === '/icon-192.png' || pathname === '/icon-512.png') {
+    const ext = pathname.slice(pathname.lastIndexOf('.'));
+    return serveFile(req, res, path.resolve(__dirname, pathname.slice(1)), ext);
+  }
+  if (/^\/audio\/(en|en-m|es|es-f)\/[0-9a-f]{10}\.mp3$/.test(pathname)) {
+    return serveFile(req, res, path.resolve(__dirname, ...pathname.slice(1).split('/')), '.mp3');
   }
 
   if (pathname.startsWith('/js/') && pathname.endsWith('.js')) {

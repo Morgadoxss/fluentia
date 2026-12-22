@@ -6,8 +6,8 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { analyzeEnglish } from './localAiEngine.js?v=20261222d';
-import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222d';
+import { analyzeEnglish } from './localAiEngine.js?v=20261222e';
+import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222e';
 
 export const SUPABASE_URL = 'https://igyzounaknumtjqaxhjj.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qgJFyQ2JhUTzqp_tbLfuEQ_L8IlF6ax';
@@ -87,7 +87,7 @@ function translateAuthError(err) {
     return 'Confirme seu e-mail antes de entrar (verifique sua caixa de entrada ou spam).';
   }
   if (/already registered|already exists|email already/i.test(msg)) {
-    return 'Este e-mail já tem conta cadastrada (mesma conta do Supabase/VagaCerta). Use a aba "Entrar" ou clique em "Esqueci minha senha ou entrar com código no e-mail".';
+    return 'Este e-mail já tem conta cadastrada no FluentIA. Use a aba "Entrar" ou clique em "Esqueci minha senha ou entrar com código no e-mail".';
   }
   if (/rate limit|too many requests|429/i.test(msg)) {
     return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.';
@@ -156,7 +156,7 @@ export async function authRegister(name, email, password) {
   }
   if (!data?.session && Array.isArray(data?.user?.identities) && data.user.identities.length === 0) {
     throw new Error(
-      'Este e-mail já tem conta cadastrada (mesma conta do Supabase/VagaCerta). Use a aba "Entrar" ou clique em "Entrar com código / Esqueci a senha".'
+      'Este e-mail já tem conta cadastrada no FluentIA. Use a aba "Entrar" ou clique em "Entrar com código / Esqueci a senha".'
     );
   }
   if (!data?.session) {

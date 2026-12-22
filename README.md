@@ -1,52 +1,47 @@
-# FluentIA — Inglês com IA, Trilha Gamificada e Modo Oddi
+# FluentIA — Inglês e Espanhol, do básico à fluência funcional
 
-Plataforma web completa de aprendizado de inglês em **português (PT-BR)**, com **sistema de login e senha**, contas isoladas por usuário e pronta para deploy no **Render**:
+Plataforma web de aprendizado de **inglês e espanhol** para brasileiros, em português (PT-BR), com trilha estruturada por nível, áudio natural em todas as lições, tutor de IA direto e revisão espaçada dos erros reais.
 
-- **Login & cadastro seguro**: contas individuais com senha criptografada (`scrypt` + salt aleatório), sessão por cookie `HttpOnly` assinado (`HMAC-SHA256`), rate limit e progresso isolado por usuário.
-- **Trilha gamificada estilo Duolingo**: 5 níveis completos, **32 lições** e **170 exercícios** (60 só no Iniciante, com prova final por módulo!), planos diários de **5, 10, 15, 20 ou 30 minutos**, XP, ofensiva diária e meta configurável.
-- **Curso estruturado estilo Busuu**: guia de gramática antes de cada lição, revisão inteligente de erros capturados e certificado de nível pronto para impressão/PDF.
-- **Conversação com IA + Modo Oddi**: 8 cenários reais por voz e texto com 4 personalidades de tutor — incluindo o **Oddi (Sem Filtro)**, que dá bronca bem-humorada nos erros e cobra pressão real, além de **Maya**, **Marcus** e **Jake**.
-- **Laboratório de Pronúncia estilo ELSA Speak**: 18 treinos focados nas maiores dificuldades de brasileiros (`TH`, `R americano`, `-ED`, vogais, letras mudas e *connected speech*), transcrição IPA, áudio US/UK (normal e devagar) e mapa de calor palavra por palavra.
-- **Revisão Inteligente estilo Anki**: flashcards com repetição espaçada, banco de vocabulário salvo e caderno automático de erros com mini-treino de correção.
-- **Tradução após cada exercício**: para forçar o raciocínio em inglês primeiro e fixar o significado completo logo depois da resposta.
+**No ar:** https://morgadoxss.github.io/fluentia/
 
-## Os 5 Níveis
+## O curso hoje
 
-1. **Iniciante (A1–A2)**
-2. **Intermediário (B1–B2)**
-3. **Avançado (C1)**
-4. **Fluente (C2)**
-5. **Nativo (Nativo+)**
+- **Inglês: 185 lições** em 30 capítulos — Iniciante (A1–A2) completo com 90 lições, mais Intermediário (B1–B2), Avançado (C1), Fluente (C2) e Nativo (Nativo+).
+- **Espanhol: 100 lições** em 20 capítulos, nos mesmos 5 níveis.
+- Cada lição tem objetivo comunicativo, gramática em PT-BR com as armadilhas clássicas de brasileiro, diálogo para ouvir antes de ler, leitura, ditado, escrita livre e fala espontânea, além dos exercícios clássicos.
+- **Áudio do curso em duas vozes** (feminina e masculina, selecionável por perfil) em todas as frases das lições — sem voz robótica do aparelho.
+- **Prova de saída por faixa de nível** (mínimo de 70%), com relatório do que faltou e links de reforço.
+- **Revisão espaçada** (1/3/7/14/30 dias) dos erros e do vocabulário, ofensiva diária, XP e meta configurável.
+- **Modo Oddi**: tutor direto que corrige os vícios de brasileiro sem passar pano, com cenários de conversação por voz e texto.
+- **Laboratório de pronúncia** com transcrição IPA e avaliação palavra por palavra pelo microfone.
+- Contas individuais com progresso isolado por usuário, modo visitante e modo de teste descartável.
+- Meta honesta: conversar, trabalhar e viajar no idioma (B2 funcional) com constância de meses — sem promessa de fluência em dias.
 
 ## Como executar localmente
 
-```powershell
-cd "c:\Users\ffsou\Downloads\Projeto 1\fluentia"
+```bash
 npm install
 npm start
 ```
 
-Depois abra no navegador: **http://127.0.0.1:5190**
+Depois abra **http://127.0.0.1:5190**. Para microfone (SpeechRecognition), use Google Chrome ou Microsoft Edge; sem microfone, tudo continua funcionando com digitação.
 
-> Para melhor experiência com **microfone (SpeechRecognition)**, use Google Chrome ou Microsoft Edge. Em navegadores sem suporte a microfone, todos os exercícios e a conversação continuam funcionando com digitação.
+## Testes
 
-## Deploy no Render
+```bash
+npm test
+npm run audit:vocab
+```
 
-O repositório já inclui `render.yaml` configurado para **Web Service (Node.js)**:
+A suíte confere, entre outras coisas, a integridade byte a byte de todos os áudios empacotados contra os hashes de referência em `tests/fixtures/audio-hashes.json`.
 
-- **Build Command**: `npm install`
-- **Start Command**: `npm start`
-- **Health Check Path**: `/api/health`
-- **Variáveis de ambiente**:
-  - `NODE_ENV=production`
-  - `SESSION_SECRET` (gerada automaticamente pelo Render)
-  - `GEMINI_MODEL=gemini-4-hydrogen`
-  - `GEMINI_API_KEY` *(opcional — ou configurada individualmente no site em "IA Local")*
+## Estrutura
 
-> **Nota do plano gratuito do Render:** serviços `free` hibernam após inatividade e podem resetar arquivos locais (`data/db.json`) em novos deploys. O progresso também fica espelhado no `localStorage` do navegador de cada usuário.
+- `index.html`, `styles.css`, `js/` — o site (publicado no GitHub Pages a partir da branch `gh-pages`).
+- `js/data/audioPacks/` — áudios das lições novas em pacotes por lição e voz; o aluno baixa só o pacote da lição aberta, na voz selecionada.
+- `audio/` — áudios estáticos das lições originais.
+- `server.mjs` + `server/` — servidor local opcional (API de IA, autenticação e progresso), também usado no deploy do Render (`render.yaml`).
 
-## Modo Local Inteligente + Upgrade Opcional Google Gemini
+## IA de conversação
 
-O **FluentIA** já funciona **100% sem chave de API** graças ao motor local (`server/localAiEngine.mjs`), que detecta mais de 50 erros clássicos de brasileiros e conduz conversas multi-turno nos 8 cenários.
-
-Se quiser deixar a conversação e a correção ainda mais livres com o **Google Gemini** (`gemini-4-hydrogen`, `gemini-4-neon` ou `gemini-3.5-flash-lite`), clique em **"IA Local"** no topo do site e cole sua `GEMINI_API_KEY`, ou configure `GEMINI_API_KEY` nas variáveis de ambiente do Render.
+O FluentIA funciona sem chave de API com o motor local de correção. Quem quiser pode conectar a própria chave do Google Gemini nas configurações para conversação e correção mais livres; a chave fica só no navegador do usuário.
