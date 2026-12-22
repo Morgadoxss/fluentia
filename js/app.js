@@ -701,9 +701,16 @@ function wireGlobalEvents() {
   });
 }
 
-function showAuthScreen() {
+// Saída suave da tela de loading: desvanece por cima da tela seguinte.
+function hideBootScreen() {
   const boot = document.getElementById('boot-screen');
-  if (boot) boot.hidden = true;
+  if (!boot || boot.hidden) return;
+  boot.classList.add('is-leaving');
+  setTimeout(() => { boot.hidden = true; boot.classList.remove('is-leaving'); }, 340);
+}
+
+function showAuthScreen() {
+  hideBootScreen();
   document.getElementById('auth-screen').hidden = false;
   document.getElementById('app-shell').hidden = true;
   const stepVerify = document.getElementById('otp-step-verify');
@@ -915,8 +922,7 @@ function applyHashDeepLink() {
 
 function showAppShell() {
   applyHashDeepLink();
-  const boot = document.getElementById('boot-screen');
-  if (boot) boot.hidden = true;
+  hideBootScreen();
   document.getElementById('auth-screen').hidden = true;
   document.getElementById('app-shell').hidden = false;
   syncHud();

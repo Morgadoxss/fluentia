@@ -44,16 +44,28 @@
       }
     } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261222r" />
+  <link rel="stylesheet" href="./styles.css?v=20261222s" />
 </head>
 <body>
   <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
-  <div id="boot-screen" class="boot-screen" aria-label="Carregando FluentIA">
-    <div class="boot-card">
-      <div class="brand-logo boot-logo" aria-hidden="true">F</div>
-      <div class="boot-spinner" aria-hidden="true"></div>
-      <span class="muted" style="font-size:0.88rem;font-weight:600;">Carregando FluentIA...</span>
+  <div id="boot-screen" class="boot-screen" role="status" aria-live="polite" aria-label="Carregando FluentIA">
+    <div class="boot-inner">
+      <div class="boot-logo-ring" aria-hidden="true"><div class="boot-logo">F</div></div>
+      <div class="boot-wordmark">Fluent<span>IA</span></div>
+      <div class="boot-tagline">Inglês &amp; Espanhol</div>
+      <div class="boot-bar" aria-hidden="true"><span></span></div>
+      <p class="boot-status" id="boot-status">Preparando sua trilha…</p>
     </div>
+    <script>
+      // Se demorar, avisa com honestidade em vez de girar em silêncio.
+      setTimeout(function () {
+        var boot = document.getElementById('boot-screen');
+        var status = document.getElementById('boot-status');
+        if (boot && !boot.hidden && status) {
+          status.textContent = 'Ainda carregando… a conexão pode estar lenta. Não feche a aba.';
+        }
+      }, 6000);
+    </script>
   </div>
 
   <!-- Tela de Login / Cadastro -->
@@ -367,6 +379,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261222r"></script>
+  <script type="module" src="./js/app.js?v=20261222s"></script>
 </body>
 </html>

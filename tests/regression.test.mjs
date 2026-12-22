@@ -113,3 +113,20 @@ test('link limpo: sem ?v= visível e atualização automática do service worker
   assert.match(sw, /cache: 'no-cache'/);
   assert.match(sw, /AUDIO_CACHE/);
 });
+
+test('tela de loading em tela cheia, sem caixinha nem texto cortado', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  assert.match(html, /class="boot-inner"/);
+  assert.match(html, /class="boot-wordmark">Fluent<span>IA<\/span>/);
+  assert.match(html, /id="boot-status"/);
+  assert.doesNotMatch(html, /boot-card|boot-spinner|Carregando FluentIA\.\.\./);
+  // Aviso honesto se o carregamento demorar.
+  assert.match(html, /Ainda carregando/);
+  // Splash cobre a tela, respeita o tema e sai suave.
+  assert.match(css, /\.boot-screen\{position:fixed;inset:0/);
+  assert.match(css, /html\[data-theme='dark'\] \.boot-screen/);
+  assert.match(css, /\.boot-screen\.is-leaving\{opacity:0/);
+  assert.match(app, /function hideBootScreen\(\)/);
+});

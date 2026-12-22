@@ -5388,3 +5388,30 @@ html[data-theme='dark'] .profile-tab.active{background:var(--surface-elev);color
   .nav-icon svg{width:18px;height:18px}
   .view-root{padding:10px 12px calc(156px + env(safe-area-inset-bottom))}
 }
+
+/* ================= Tela de loading (v20261222s) =================
+   Splash em tela cheia na identidade cinza/grafite: logo grande com
+   anel e margem, nome, barra fina animada e status legível.
+   Claro/escuro conforme o tema; saída suave ao abrir o app. */
+.boot-screen{position:fixed;inset:0;z-index:2000;min-height:100dvh;display:grid;place-items:center;padding:24px;background:linear-gradient(180deg,#e4e4e7,#f4f4f5 55%,#ffffff);opacity:1;transition:opacity .34s ease}
+html[data-theme='dark'] .boot-screen{background:linear-gradient(180deg,#18181b,#09090b 60%,#000000)}
+.boot-screen.is-leaving{opacity:0;pointer-events:none}
+.boot-inner{display:flex;flex-direction:column;align-items:center;text-align:center;max-width:min(88vw,360px);animation:bootIn .45s ease both}
+@keyframes bootIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.boot-logo-ring{width:116px;height:116px;border-radius:50%;display:grid;place-items:center;background:#ffffff;border:1px solid #d4d4d8;box-shadow:0 0 0 6px #f4f4f5,0 0 0 7px #d4d4d8,0 18px 38px rgba(24,24,27,.16);margin-bottom:22px}
+html[data-theme='dark'] .boot-logo-ring{background:#18181b;border-color:#3f3f46;box-shadow:0 0 0 6px #09090b,0 0 0 7px #3f3f46,0 18px 38px rgba(0,0,0,.55)}
+.boot-logo{width:88px;height:88px;border-radius:26px;display:grid;place-items:center;background:linear-gradient(145deg,#52525b,#27272a 60%,#18181b);color:#ffffff;font-family:var(--font-display,'Plus Jakarta Sans',system-ui,sans-serif);font-size:2.7rem;font-weight:800;line-height:1;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 24px rgba(24,24,27,.28)}
+html[data-theme='dark'] .boot-logo{background:linear-gradient(145deg,#fafafa,#d4d4d8 60%,#a1a1aa);color:#18181b}
+.boot-wordmark{font-family:var(--font-display,'Plus Jakarta Sans',system-ui,sans-serif);font-size:2.15rem;font-weight:800;letter-spacing:-.03em;line-height:1.05;color:#18181b}
+.boot-wordmark span{color:#71717a}
+html[data-theme='dark'] .boot-wordmark{color:#fafafa}
+html[data-theme='dark'] .boot-wordmark span{color:#a1a1aa}
+.boot-tagline{margin-top:7px;font-size:.72rem;font-weight:800;letter-spacing:.24em;text-transform:uppercase;color:#a1a1aa}
+.boot-bar{width:188px;max-width:62vw;height:5px;border-radius:999px;background:#e4e4e7;overflow:hidden;margin-top:34px}
+html[data-theme='dark'] .boot-bar{background:#27272a}
+.boot-bar span{display:block;height:100%;width:42%;border-radius:999px;background:linear-gradient(90deg,#a1a1aa,#27272a);animation:bootBar 1.15s ease-in-out infinite}
+html[data-theme='dark'] .boot-bar span{background:linear-gradient(90deg,#52525b,#fafafa)}
+@keyframes bootBar{0%{transform:translateX(-110%)}55%{transform:translateX(90%)}100%{transform:translateX(250%)}}
+.boot-status{margin:16px 0 0;font-size:.9rem;font-weight:600;line-height:1.45;color:#71717a;max-width:300px}
+html[data-theme='dark'] .boot-status{color:#a1a1aa}
+@media (prefers-reduced-motion:reduce){.boot-inner,.boot-bar span{animation:none}.boot-screen{transition:none}}

@@ -6,17 +6,17 @@
  * - Demais HTML / JS / CSS: network-first com fallback para cache
  */
 
-const CACHE_NAME = 'fluentia-cache-v20261222r';
+const CACHE_NAME = 'fluentia-cache-v20261222s';
 const AUDIO_CACHE = 'fluentia-audio-v3';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=20261222r',
+  './styles.css?v=20261222s',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './js/app.js?v=20261222r',
+  './js/app.js?v=20261222s',
   './js/views/profileView.js?v=20261222p',
   './js/utils/icons.js?v=20261222o',
   './js/utils/textFix.js?v=20261222o',
