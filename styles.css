@@ -2451,26 +2451,56 @@ button, input, select, textarea { font-family: inherit; }
   font-size: 2rem;
 }
 .onboard-plans {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 .onboard-plan {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 12px;
-  border-radius: 12px;
+  align-items: stretch;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 14px;
   border: 1.5px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
   cursor: pointer;
   text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+.onboard-plan:hover {
+  border-color: var(--border-strong);
 }
 .onboard-plan.active {
   border-color: var(--primary);
   background: rgba(16, 185, 129, 0.12);
+}
+.ob-plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ob-plan-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ob-plan-title strong {
+  font-size: 0.98rem;
+}
+.ob-plan-xp {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.ob-plan-desc {
+  font-size: 0.85rem;
+  line-height: 1.45;
 }
 
 /* ======================== MOBILE TOPBAR POLISH ======================== */
