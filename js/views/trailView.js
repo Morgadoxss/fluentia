@@ -18,8 +18,8 @@ import {
   buildWeaknessDrillLesson,
   getStudyPlan,
   getLevelWorkload,
-} from '../data/curriculum.js?v=20261221ad';
-import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261221ad';
+} from '../data/curriculum.js?v=20261221ae';
+import { getTutor, pickTutorReaction } from '../data/tutors.js?v=20261221ae';
 import {
   getState,
   setActiveLanguage,
@@ -35,11 +35,11 @@ import {
   getDailyMissions,
   claimDailyMissionChest,
   getOpenMistakesCount,
-} from '../services/storage.js?v=20261221ad';
+} from '../services/storage.js?v=20261221ae';
 import {
   downloadChapterAudioPack,
   getChapterOfflineState,
-} from '../services/offlineManager.js?v=20261221ad';
+} from '../services/offlineManager.js?v=20261221ae';
 import {
   escapeHtml,
   isSameAnswer,
@@ -54,11 +54,11 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221ad';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261221ad';
-import { playSfx } from '../services/sfx.js?v=20261221ad';
-import { getDailyPill } from '../data/audioPills.js?v=20261221ad';
-import { iconSvg, langBadge } from '../utils/icons.js?v=20261221ad';
+} from '../services/speech.js?v=20261221ae';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261221ae';
+import { playSfx } from '../services/sfx.js?v=20261221ae';
+import { getDailyPill } from '../data/audioPills.js?v=20261221ae';
+import { iconSvg, langBadge } from '../utils/icons.js?v=20261221ae';
 
 function normWordToken(w) {
   return String(w || '')

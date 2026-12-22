@@ -8,9 +8,9 @@ import {
   getLessons,
   getAllVocabItems,
   getLessonsByLevel,
-} from '../data/curriculum.js?v=20261221ad';
-import { saveCloudProgress } from './supabaseClient.js?v=20261221ad';
-import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261221ad';
+} from '../data/curriculum.js?v=20261221ae';
+import { saveCloudProgress } from './supabaseClient.js?v=20261221ae';
+import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261221ae';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v2';
