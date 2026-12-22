@@ -1,4 +1,4 @@
-import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222j';
+import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222l';
 
 /**
  * Motor local inteligente de correção de Espanhol (foco PT-BR -> ES / anti-Portunhol)
