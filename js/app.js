@@ -38,7 +38,7 @@ import {
   speakText,
 } from './services/speech.js?v=20261221y';
 import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261221w';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221y';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221z';
 import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221y';
 import { renderPronunciationView } from './views/pronunciationView.js?v=20261221y';
 import { renderReviewView } from './views/reviewView.js?v=20261221y';
