@@ -9,11 +9,11 @@ import {
   getLessons,
   getAllVocabItems,
   getLessonsByLevel,
-} from '../data/curriculum.js?v=20261222h';
-import { fixMojibakeText, fixMojibakeDeep, sanitizeChatHistory } from '../utils/textFix.js?v=20261222h';
-import { saveCloudProgress } from './supabaseClient.js?v=20261222h';
-import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261222h';
-import { scheduleReview, getReviewQueue } from './learningEngine.js?v=20261222h';
+} from '../data/curriculum.js?v=20261222i';
+import { fixMojibakeText, fixMojibakeDeep, sanitizeChatHistory } from '../utils/textFix.js?v=20261222i';
+import { saveCloudProgress } from './supabaseClient.js?v=20261222i';
+import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261222i';
+import { scheduleReview, getReviewQueue } from './learningEngine.js?v=20261222i';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
 const THEME_KEY = 'fluentia_theme_v2';

@@ -4,8 +4,8 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261222h';
-import { TUTORS, getTutor } from './data/tutors.js?v=20261222h';
+import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261222i';
+import { TUTORS, getTutor } from './data/tutors.js?v=20261222i';
 import {
   getState,
   subscribe,
@@ -18,7 +18,7 @@ import {
   getOpenMistakesCount,
   setBuddyPartner,
   clearSandboxState,
-} from './services/storage.js?v=20261222h';
+} from './services/storage.js?v=20261222i';
 import {
   authGetCurrentUser,
   authLogout,
@@ -26,7 +26,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261222h';
+} from './services/supabaseClient.js?v=20261222i';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -37,17 +37,17 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261222h';
-import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261222h';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261222h';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261222h';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261222h';
-import { renderReviewView } from './views/reviewView.js?v=20261222h';
-import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261222h';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261222h';
-import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261222h';
-import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261222h';
-import { iconSvg } from './utils/icons.js?v=20261222h';
+} from './services/speech.js?v=20261222i';
+import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261222i';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261222i';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261222i';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261222i';
+import { renderReviewView } from './views/reviewView.js?v=20261222i';
+import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261222i';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261222i';
+import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261222i';
+import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261222i';
+import { iconSvg } from './utils/icons.js?v=20261222i';
 
 const GUEST_SESSION_KEY = 'fluentia_guest_active_v1';
 let activeTab = 'trail';
@@ -767,9 +767,14 @@ function openOnboardingModal() {
             ${STUDY_PLANS.map(
               (p) => `
               <button class="onboard-plan ${pickedMinutes === p.minutes ? 'active' : ''}" data-ob-min="${p.minutes}" type="button">
-                <strong>${p.label}/dia</strong>
-                <span class="tag ${p.minutes === 15 ? 'tag-green' : ''}">${escapeHtml(p.tag)}</span>
-                <small class="muted">${p.dailyXp} XP · ${escapeHtml(p.desc)}</small>
+                <div class="ob-plan-head">
+                  <div class="ob-plan-title">
+                    <strong>${p.label}/dia</strong>
+                    <span class="tag ${p.minutes === 15 ? 'tag-green' : ''}">${escapeHtml(p.tag)}</span>
+                  </div>
+                  <span class="ob-plan-xp">${p.dailyXp} XP/dia</span>
+                </div>
+                <span class="ob-plan-desc muted">${escapeHtml(p.desc)}</span>
               </button>`
             ).join('')}
           </div>
