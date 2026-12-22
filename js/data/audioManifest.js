@@ -13,9 +13,9 @@ export function resolveStaticAudioPath(lang, text, studioGender = 'female') {
   const file = STATIC_AUDIO_MAP[audioManifestKey(isEs ? 'es' : 'en', text)];
   if (!file) return null;
   if (isEs) {
-    return `./audio/${studioGender === 'female' ? 'es-f' : 'es'}/${file}?v=hd1`;
+    return `./audio/${studioGender === 'female' ? 'es-f' : 'es'}/${file}?v=hd2`;
   }
-  return `./audio/${studioGender === 'male' ? 'en-m' : 'en'}/${file}?v=hd1`;
+  return `./audio/${studioGender === 'male' ? 'en-m' : 'en'}/${file}?v=hd2`;
 }
 
 export const STATIC_AUDIO_MAP = {

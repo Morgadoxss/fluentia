@@ -7,7 +7,7 @@
 import { getPronunciationCategories, getPronunciationDrills } from '../data/scenarios.js?v=20261221o';
 import { getLevelMeta } from '../data/curriculum.js?v=20261221o';
 import { getTutor, pickTutorReaction } from '../data/tutors.js';
-import { getState, recordPronunciationScore } from '../services/storage.js?v=20261221x';
+import { getState, recordPronunciationScore } from '../services/storage.js?v=20261221aa';
 import { aiPronunciationCoach, buildLocalPronunciationTips } from '../services/supabaseClient.js?v=20261221x';
 import {
   escapeHtml,
@@ -28,6 +28,26 @@ let stopRec = null;
 let activeMediaRec = null;
 let recordedAudioUrl = null;
 let aiCoachState = null;
+let shadowingPhase = ''; // '' | 'listening' | 'recording'
+
+function renderMiniRing(score, color, label) {
+  const safe = Math.max(0, Math.min(100, Number(score) || 0));
+  const r = 27;
+  const c = 2 * Math.PI * r;
+  const off = c * (1 - safe / 100);
+  return `
+    <div class="phoneme-gauge">
+      <div class="phoneme-ring-wrap">
+        <svg viewBox="0 0 68 68" width="68" height="68" aria-hidden="true">
+          <circle cx="34" cy="34" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="6"></circle>
+          <circle cx="34" cy="34" r="${r}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round"
+            stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 34 34)"></circle>
+        </svg>
+        <span class="phoneme-ring-num" style="color:${color};">${safe}%</span>
+      </div>
+      <span class="muted" style="font-size:0.78rem;font-weight:700;">${escapeHtml(label)}</span>
+    </div>`;
+}
 
 function accentLabelFor(accent) {
   if (accent === 'es-MX') return 'América Latina (MX)';
@@ -75,20 +95,38 @@ export function renderPronunciationView(root, { showToast }) {
 
   const lvl = getLevelMeta(drill.level, lang);
   const bestScore = state.pronunciationScores[drill.id] || 0;
+  const drillEntries = drills.map((d) => state.pronunciationScores[d.id]).filter((s) => typeof s === 'number' && s > 0);
+  const avgScore = drillEntries.length ? Math.round(drillEntries.reduce((a, b) => a + b, 0) / drillEntries.length) : 0;
+  const heroR = 30;
+  const heroC = 2 * Math.PI * heroR;
+  const heroOff = heroC * (1 - avgScore / 100);
   prefetchSpeech(drill.phrase, { accent: state.accent });
 
   root.innerHTML = `
-    <div class="page-header">
-      <div>
-        <h1>Laboratório de Pronúncia (${lang === 'es' ? '🇪🇸 Espanhol' : '🇺🇸 Inglês'})</h1>
-        <p>${
+    <section class="view-hero-banner" style="--hero-color:#3b82f6;">
+      <div class="hero-main">
+        <div class="hero-eyebrow">
+          <span class="hero-level-pill" style="--lvl-color:#3b82f6;">🗣️ Laboratório de Pronúncia</span>
+          <span class="trail-stat-chip">Sotaque: ${accentLabelFor(state.accent)}</span>
+        </div>
+        <h1 class="hero-title" style="font-size:1.55rem;">Pronúncia (${lang === 'es' ? '🇪🇸 Espanhol' : '🇺🇸 Inglês'})</h1>
+        <p class="muted" style="font-size:0.88rem;max-width:600px;">${
           lang === 'es'
-            ? 'Domine os sons que mais entregam o Portunhol (RR vibrante, J/G forte, Ñ & LL, B/V/D suave, Z/C e ritmo natural) com nota palavra por palavra.'
-            : 'Domine os sons que mais entregam o sotaque brasileiro (TH, R americano, -ED, vogais curtas/longas, letras mudas e <em>connected speech</em>) com nota palavra por palavra.'
+            ? 'Domine RR vibrante, J/G forte, Ñ & LL, B/V/D suave e ritmo natural com modo Shadowing e análise palavra por palavra.'
+            : 'Domine TH, R americano, -ED, vogais curtas/longas e connected speech com modo Shadowing e análise palavra por palavra.'
         }</p>
       </div>
-      <span class="tag tag-blue">Sotaque ativo: ${accentLabelFor(state.accent)}</span>
-    </div>
+      <div class="hero-ring-col">
+        <div class="hero-ring-wrap">
+          <svg viewBox="0 0 80 80" width="84" height="84" aria-hidden="true">
+            <circle class="hero-ring-bg" cx="40" cy="40" r="${heroR}"></circle>
+            <circle class="hero-ring-fill" cx="40" cy="40" r="${heroR}" style="stroke:#3b82f6;" stroke-dasharray="${heroC.toFixed(2)}" stroke-dashoffset="${heroOff.toFixed(2)}"></circle>
+          </svg>
+          <span class="hero-ring-label">${avgScore}%</span>
+        </div>
+        <small class="hero-ring-sub">${drillEntries.length}/${drills.length} treinos</small>
+      </div>
+    </section>
 
     <div class="filter-pills" role="tablist" aria-label="Categorias de pronúncia">
       ${categories.map(
@@ -132,16 +170,27 @@ export function renderPronunciationView(root, { showToast }) {
           <div class="ipa-text">${escapeHtml(drill.ipa)}</div>
           <div class="audio-controls-row" style="justify-content:center;margin-top:6px;">
             <button class="btn btn-blue btn-sm" id="pron-play-normal" type="button">🔊 Ouvir normal</button>
-            <button class="btn btn-secondary btn-sm" id="pron-play-slow" type="button">🐢 Devagar (0.70x)</button>
-            <button class="btn btn-oddi" id="pron-record-btn" type="button">
-              ${stopRec ? '⏹️ Parar gravação' : isSpeechRecognitionSupported() ? '🎙️ Gravar minha voz' : '🎙️ Mic indisponível'}
+            <button class="btn btn-secondary btn-sm" id="pron-play-slow" type="button">🐢 Devagar</button>
+            <button class="btn btn-primary btn-sm" id="pron-shadow-btn" type="button">
+              ${shadowingPhase === 'listening' ? '🎧 Ouvindo nativo...' : shadowingPhase === 'recording' ? '🎙️ Repita agora...' : '🎧 Modo Shadowing'}
+            </button>
+            <button class="btn btn-oddi btn-sm" id="pron-record-btn" type="button">
+              ${stopRec ? '⏹️ Parar' : isSpeechRecognitionSupported() ? '🎙️ Gravar' : '🎙️ Indisponível'}
             </button>
             ${
               recordedAudioUrl && !stopRec
-                ? `<button class="btn btn-secondary btn-sm" id="pron-play-mine" type="button">▶️ Ouvir minha voz</button>`
+                ? `<button class="btn btn-secondary btn-sm" id="pron-play-mine" type="button">▶️ Minha voz</button>
+                   <button class="btn btn-secondary btn-sm" id="pron-compare-ab" type="button">🔁 Comparar A/B</button>`
                 : ''
             }
           </div>
+          ${
+            shadowingPhase
+              ? `<div class="shadow-status-banner ${shadowingPhase}">
+                  <span>${shadowingPhase === 'listening' ? '🎧 Ouça a pronúncia nativa com atenção — o microfone abre automaticamente ao terminar!' : '🎙️ Sua vez! Repita exatamente no mesmo ritmo e entonação...'}</span>
+                </div>`
+              : ''
+          }
 
           ${
             lastEval
@@ -177,14 +226,25 @@ export function renderPronunciationView(root, { showToast }) {
           lastEval
             ? `
             <div style="display:flex;flex-direction:column;gap:12px;">
-              <div class="score-row">
-                <div class="score-box">
-                  <span class="muted">Precisão geral</span>
-                  <strong style="color:${lastEval.overallScore >= 80 ? 'var(--primary)' : lastEval.overallScore >= 60 ? 'var(--warn)' : 'var(--accent-oddi)'}">${lastEval.overallScore}%</strong>
+              <div class="phoneme-report-card">
+                <div class="phoneme-gauges">
+                  ${renderMiniRing(
+                    lastEval.overallScore,
+                    lastEval.overallScore >= 80 ? '#10b981' : lastEval.overallScore >= 60 ? '#f59e0b' : '#f43f5e',
+                    'Precisão Fonética'
+                  )}
+                  ${renderMiniRing(lastEval.fluencyScore, '#3b82f6', 'Ritmo & Fluência')}
                 </div>
-                <div class="score-box">
-                  <span class="muted">Ritmo &amp; Fluência</span>
-                  <strong>${lastEval.fluencyScore}%</strong>
+                <div class="phoneme-word-grid">
+                  ${(lastEval.words || [])
+                    .map(
+                      (w) => `
+                      <button class="phoneme-chip ${w.status}" data-speak-word="${escapeHtml(w.target.replace(/[¿¡.,!?]/g, ''))}" type="button" title="Ouvir palavra">
+                        <strong>${w.status === 'correct' ? '✅' : w.status === 'close' ? '⚠️' : '❌'} ${escapeHtml(w.target)}</strong>
+                        <small>${w.similarity}%${w.spoken && w.status !== 'correct' ? ` · ouvido: "${escapeHtml(w.spoken)}"` : ''}</small>
+                      </button>`
+                    )
+                    .join('')}
                 </div>
               </div>
 
@@ -244,6 +304,77 @@ export function renderPronunciationView(root, { showToast }) {
   });
   root.querySelector('#pron-play-mine')?.addEventListener('click', () => {
     playRecordedVoice(recordedAudioUrl, showToast);
+  });
+  root.querySelector('#pron-compare-ab')?.addEventListener('click', () => {
+    if (!recordedAudioUrl) return;
+    showToast('🔁 Nativo → Sua voz...', 'ok');
+    speakText(drill.phrase, {
+      accent: getState().accent,
+      rate: 0.96,
+      onEnd: () => {
+        setTimeout(() => playRecordedVoice(recordedAudioUrl, showToast), 260);
+      },
+    });
+  });
+  root.querySelector('#pron-shadow-btn')?.addEventListener('click', () => {
+    if (!isSpeechRecognitionSupported()) {
+      showToast('Seu navegador não suporta microfone nativo para Shadowing. Use Chrome ou Edge!', 'warn');
+      return;
+    }
+    if (shadowingPhase) return;
+    shadowingPhase = 'listening';
+    renderPronunciationView(root, { showToast });
+    speakText(drill.phrase, {
+      accent: getState().accent,
+      rate: 0.95,
+      onEnd: () => {
+        if (shadowingPhase !== 'listening') return;
+        shadowingPhase = 'recording';
+        startVoiceRecorder().then((rec) => {
+          if (rec) activeMediaRec = rec;
+        }).catch(() => {});
+        const session = startListening({
+          accent: getState().accent,
+          onInterim: (txt) => {
+            typedTest = txt;
+            const inp = root.querySelector('#pron-manual-input');
+            if (inp) inp.value = txt;
+          },
+          onFinal: (txt) => {
+            typedTest = txt;
+            const inp = root.querySelector('#pron-manual-input');
+            if (inp) inp.value = txt;
+          },
+          onError: (msg) => {
+            shadowingPhase = '';
+            showToast(msg, 'warn');
+            renderPronunciationView(root, { showToast });
+          },
+          onEnd: async () => {
+            shadowingPhase = '';
+            stopRec = null;
+            if (activeMediaRec) {
+              const url = await activeMediaRec.stop();
+              activeMediaRec = null;
+              if (url) {
+                if (recordedAudioUrl) {
+                  try { URL.revokeObjectURL(recordedAudioUrl); } catch { /* ignore */ }
+                }
+                recordedAudioUrl = url;
+              }
+            }
+            if (typedTest.trim()) evaluate(typedTest);
+            else renderPronunciationView(root, { showToast });
+          },
+        });
+        if (session.supported) {
+          stopRec = session.stop;
+        } else {
+          shadowingPhase = '';
+        }
+        renderPronunciationView(root, { showToast });
+      },
+    });
   });
   root.querySelectorAll('[data-speak-word]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -309,6 +440,7 @@ export function renderPronunciationView(root, { showToast }) {
   });
 
   root.querySelector('#pron-record-btn')?.addEventListener('click', async () => {
+    shadowingPhase = '';
     if (stopRec) {
       stopRec();
       stopRec = null;

@@ -16,7 +16,8 @@ import {
   logMistake,
   saveCustomScenario,
   deleteCustomScenario,
-} from '../services/storage.js?v=20261221x';
+  recordDailyActivity,
+} from '../services/storage.js?v=20261221aa';
 import {
   escapeHtml,
   speakText,
@@ -106,6 +107,7 @@ export function stopLiveVoiceSession({ quiet = false } = {}) {
   if (shouldReward) {
     liveAwardedXp = true;
     try {
+      recordDailyActivity('chatTurns', hadTurns);
       const gained = addXp(15, { speaking: 2, listening: 1 });
       if (!quiet && liveActiveToast) {
         liveActiveToast(`+${gained} XP pela conversa ao vivo (${hadTurns} falas)!`, 'ok');

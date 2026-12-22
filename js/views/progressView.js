@@ -20,7 +20,7 @@ import {
   setPlacementResult,
   exportProgressJson,
   resetAllProgress,
-} from '../services/storage.js?v=20261221x';
+} from '../services/storage.js?v=20261221aa';
 import { escapeHtml, speakText } from '../services/speech.js?v=20261221y';
 import { REGIONS } from '../services/socialService.js?v=20261221o';
 import {
@@ -28,7 +28,7 @@ import {
   getOfflineCacheStats,
   downloadLevelAudioPack,
   clearOfflineAudioCache,
-} from '../services/offlineManager.js?v=20261221o';
+} from '../services/offlineManager.js?v=20261221aa';
 
 let offlineDownloading = false;
 let offlineProgress = null;
@@ -47,16 +47,21 @@ export function renderProgressView(root, { showToast, navigate }) {
   const boostLeftMin = Math.max(0, Math.ceil(((state.xpBoostUntil || 0) - Date.now()) / 60000));
 
   root.innerHTML = `
-    <div class="page-header">
-      <div>
-        <h1>Progresso, Metas &amp; Offline</h1>
-        <p>Personalize metas diárias, use seus XP na loja, baixe áudios para estudar sem internet e emita certificados.</p>
+    <section class="view-hero-banner" style="--hero-color:#8b5cf6;">
+      <div class="hero-main">
+        <div class="hero-eyebrow">
+          <span class="hero-level-pill" style="--lvl-color:#8b5cf6;">📊 Painel de Evolução</span>
+          <span class="trail-stat-chip">🔥 ${state.streak} dia(s)</span>
+          <span class="trail-stat-chip">${stats.completedCount}/${stats.totalLessons} lições</span>
+        </div>
+        <h1 class="hero-title" style="font-size:1.55rem;">Progresso, Metas &amp; Offline</h1>
+        <p class="muted" style="font-size:0.88rem;max-width:600px;">Personalize suas metas diárias, use XP na loja, baixe pacotes HD para estudar sem internet e emita certificados.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px;">
+          <button class="btn btn-blue btn-sm" id="prog-placement-btn" type="button">🧭 Nivelamento (12 questões)</button>
+          <button class="btn btn-secondary btn-sm" id="prog-export-btn" type="button">⬇️ Exportar JSON</button>
+        </div>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn btn-blue btn-sm" id="prog-placement-btn" type="button">🧭 Nivelamento (12 questões)</button>
-        <button class="btn btn-secondary btn-sm" id="prog-export-btn" type="button">⬇️ Exportar JSON</button>
-      </div>
-    </div>
+    </section>
 
     <div class="progress-top-grid">
       <div class="card goal-ring-card">

@@ -165,6 +165,14 @@ export function createDefaultState() {
     dailyMinutes: 15,
     dailyGoal: 80,
     dailyDate: todayIso(),
+    dailyStats: {
+      date: todayIso(),
+      lessons: 0,
+      pronDrills: 0,
+      reviews: 0,
+      chatTurns: 0,
+      claimedChest: false,
+    },
     streak: 1,
     lastStudyDate: todayIso(),
     completedLessons: {},
@@ -242,6 +250,16 @@ function mergeWithDefaults(parsed) {
 
   // Resetar XP diário se virou o dia (com proteção de escudo/streakFreeze!)
   const today = todayIso();
+  if (!merged.dailyStats || merged.dailyStats.date !== today) {
+    merged.dailyStats = {
+      date: today,
+      lessons: 0,
+      pronDrills: 0,
+      reviews: 0,
+      chatTurns: 0,
+      claimedChest: false,
+    };
+  }
   if (merged.dailyDate !== today) {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
@@ -587,8 +605,91 @@ export function toggleForumLike(postId) {
   return Boolean(likes[postId]);
 }
 
+function ensureTodayStats(s) {
+  const today = todayIso();
+  if (!s.dailyStats || s.dailyStats.date !== today) {
+    return {
+      date: today,
+      lessons: 0,
+      pronDrills: 0,
+      reviews: 0,
+      chatTurns: 0,
+      claimedChest: false,
+    };
+  }
+  return { ...s.dailyStats };
+}
+
+function bumpDailyStat(field, delta = 1) {
+  const ds = ensureTodayStats(state);
+  ds[field] = Math.max(0, (ds[field] || 0) + delta);
+  state = { ...state, dailyStats: ds };
+}
+
+export function recordDailyActivity(field, delta = 1) {
+  if (!['lessons', 'pronDrills', 'reviews', 'chatTurns'].includes(field)) return;
+  bumpDailyStat(field, delta);
+  persist();
+  emit();
+}
+
+export function getDailyMissions(s = state) {
+  const ds = ensureTodayStats(s);
+  const items = [
+    {
+      id: 'mission-lesson',
+      icon: '🎯',
+      title: 'Conclua 1 lição',
+      current: Math.min(1, ds.lessons || 0),
+      target: 1,
+      done: (ds.lessons || 0) >= 1,
+      actionTab: 'trail',
+    },
+    {
+      id: 'mission-pron',
+      icon: '🎙️',
+      title: 'Faça 2 treinos de pronúncia',
+      current: Math.min(2, ds.pronDrills || 0),
+      target: 2,
+      done: (ds.pronDrills || 0) >= 2,
+      actionTab: 'pronunciation',
+    },
+    {
+      id: 'mission-practice',
+      icon: '⚡',
+      title: '3 revisões ou falas com IA',
+      current: Math.min(3, (ds.reviews || 0) + (ds.chatTurns || 0)),
+      target: 3,
+      done: (ds.reviews || 0) + (ds.chatTurns || 0) >= 3,
+      actionTab: 'review',
+    },
+  ];
+  const completedCount = items.filter((m) => m.done).length;
+  const allDone = completedCount === items.length;
+  return {
+    items,
+    completedCount,
+    total: items.length,
+    allDone,
+    claimed: Boolean(ds.claimedChest),
+    chestReward: 50,
+  };
+}
+
+export function claimDailyMissionChest() {
+  const status = getDailyMissions(state);
+  if (status.claimed) return { ok: false, error: 'Baú diário já resgatado hoje!' };
+  if (!status.allDone) return { ok: false, error: 'Complete as 3 missões de hoje para abrir o baú.' };
+  const ds = ensureTodayStats(state);
+  ds.claimedChest = true;
+  state = { ...state, dailyStats: ds };
+  const reward = addXp(status.chestReward, { grammar: 1, vocabulary: 1, speaking: 1, pronunciation: 1 });
+  return { ok: true, reward };
+}
+
 export function completeLesson(lessonId, accuracy, earnedXp) {
   const prev = state.completedLessons[lessonId];
+  bumpDailyStat('lessons', 1);
   state = {
     ...state,
     completedLessons: {
@@ -611,6 +712,7 @@ export function completeLesson(lessonId, accuracy, earnedXp) {
 export function recordPronunciationScore(drillId, score) {
   const prev = state.pronunciationScores[drillId] || 0;
   const improved = score > prev;
+  bumpDailyStat('pronDrills', 1);
   state = {
     ...state,
     pronunciationScores: {
@@ -668,6 +770,7 @@ export function reviewCard(cardId, quality) {
       nextReview: Date.now() + delayHours * 3600 * 1000,
     };
   });
+  bumpDailyStat('reviews', 1);
   state = {
     ...state,
     reviewDeck: deck,
@@ -713,6 +816,7 @@ export function logMistake({ wrong, fix, explanationPt, translationPt = '', sour
 }
 
 export function resolveMistake(mistakeId) {
+  bumpDailyStat('reviews', 1);
   state = {
     ...state,
     mistakesLog: state.mistakesLog.map((m) => (m.id === mistakeId ? { ...m, resolved: true } : m)),
@@ -722,6 +826,7 @@ export function resolveMistake(mistakeId) {
 
 export function appendChatTurn(scenarioId, turnMessages) {
   const prev = state.chatHistory[scenarioId] || [];
+  bumpDailyStat('chatTurns', 1);
   state = {
     ...state,
     chatHistory: {

@@ -11,7 +11,7 @@ import {
   classifyMistakeCategory,
   buildWeaknessDrillLesson,
 } from '../data/curriculum.js?v=20261221o';
-import { getState, reviewCard, resolveMistake, addVocabToDeck } from '../services/storage.js?v=20261221x';
+import { getState, reviewCard, resolveMistake, addVocabToDeck } from '../services/storage.js?v=20261221aa';
 import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261221y';
 
 let activeSubtab = 'flashcards';
@@ -43,16 +43,17 @@ export function renderReviewView(root, { showToast }) {
   const currentCard = deck[safeIdx];
 
   root.innerHTML = `
-    <div class="page-header">
-      <div>
-        <h1>Revisão Inteligente &amp; Dicionário (${langFlag} ${langLabel})</h1>
-        <p>Fixe vocabulário com repetição espaçada, ataque seus erros frequentes com treino cirúrgico e pesquise em todo o curso.</p>
+    <section class="view-hero-banner" style="--hero-color:#10b981;">
+      <div class="hero-main">
+        <div class="hero-eyebrow">
+          <span class="hero-level-pill" style="--lvl-color:#10b981;">🧠 Revisão &amp; Memória</span>
+          <span class="trail-stat-chip">📚 ${deck.length} no deck</span>
+          <span class="trail-stat-chip" style="color:${openMistakes.length ? '#fb7185' : '#34d399'};">🛠️ ${openMistakes.length} erro(s) abertos</span>
+        </div>
+        <h1 class="hero-title" style="font-size:1.55rem;">Revisão Inteligente &amp; Dicionário (${langFlag} ${langLabel})</h1>
+        <p class="muted" style="font-size:0.88rem;max-width:620px;">Fixe vocabulário com repetição espaçada, ataque seus erros frequentes com treino cirúrgico e pesquise em todo o curso.</p>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <span class="tag tag-green">📚 ${deck.length} no deck</span>
-        <span class="tag ${openMistakes.length ? 'tag-red' : 'tag-green'}">🛠️ ${openMistakes.length} erro(s) abertos</span>
-      </div>
-    </div>
+    </section>
 
     <div class="subtabs">
       <button class="subtab-btn ${activeSubtab === 'flashcards' ? 'active' : ''}" data-subtab="flashcards" type="button">🃏 Flashcards (${deck.length})</button>
