@@ -13,9 +13,9 @@ export function resolveStaticAudioPath(lang, text, studioGender = 'female') {
   const file = STATIC_AUDIO_MAP[audioManifestKey(isEs ? 'es' : 'en', text)];
   if (!file) return null;
   if (isEs) {
-    return `./audio/${studioGender === 'female' ? 'es-f' : 'es'}/${file}?v=hd2`;
+    return `./audio/${studioGender === 'female' ? 'es-f' : 'es'}/${file}?v=hd3`;
   }
-  return `./audio/${studioGender === 'male' ? 'en-m' : 'en'}/${file}?v=hd2`;
+  return `./audio/${studioGender === 'male' ? 'en-m' : 'en'}/${file}?v=hd3`;
 }
 
 export const STATIC_AUDIO_MAP = {
@@ -86,6 +86,7 @@ export const STATIC_AUDIO_MAP = {
   "en|allergic to": "9a231ba1ca.mp3",
   "en|alleviate": "f5740d2590.mp3",
   "en|allocate to": "0a91a871a2.mp3",
+  "en|almost": "8a780bde73.mp3",
   "en|already": "e4f50a90ef.mp3",
   "en|alright, give me your biggest hot take on remote work in 2026.": "256770e1e6.mp3",
   "en|although": "89383f6471.mp3",
@@ -117,6 +118,7 @@ export const STATIC_AUDIO_MAP = {
   "en|antibiotics require a prescription.": "1f38d2859e.mp3",
   "en|any blockers on your end today?": "69e7eed9dc.mp3",
   "en|anywhere": "5968abaa7a.mp3",
+  "en|apartment": "12ea58e915.mp3",
   "en|appointment": "0bce6c1ee7.mp3",
   "en|approval bottlenecks slow down execution.": "e4125860ae.mp3",
   "en|approve the budget": "741c678536.mp3",
@@ -335,6 +337,7 @@ export const STATIC_AUDIO_MAP = {
   "en|clients expect a transparent timeline from day one.": "fc6128d1c6.mp3",
   "en|climb the stairs": "7fc1f9848a.mp3",
   "en|clunky": "7b9d3f7ed7.mp3",
+  "en|coffee": "9db7bdfea8.mp3",
   "en|coffee at 9 tomorrow? — sounds like a plan!": "f837d5e824.mp3",
   "en|colder than": "f703f4a40d.mp3",
   "en|come across": "cf3f5f78a3.mp3",
@@ -709,6 +712,7 @@ export const STATIC_AUDIO_MAP = {
   "en|further information": "a96a8c77ab.mp3",
   "en|game changer": "e0189eb0f6.mp3",
   "en|gave away": "4f536e1b99.mp3",
+  "en|gente": "a7fd617804.mp3",
   "en|get a receipt": "378af010d0.mp3",
   "en|get off": "713f5e4e6a.mp3",
   "en|get off at the third stop.": "1dd5e76a8d.mp3",
@@ -1630,6 +1634,7 @@ export const STATIC_AUDIO_MAP = {
   "en|many people": "2533751d4b.mp3",
   "en|margin for error": "d213ba8c25.mp3",
   "en|margin gains": "0cd6d393e5.mp3",
+  "en|massive": "754f3fb921.mp3",
   "en|mate": "bcaa34a9c4.mp3",
   "en|mate (uk/au)": "9ae3ad2ee6.mp3",
   "en|maybe perhaps i guess this feature might sort of hurt conversion.": "6e13ceb757.mp3",
@@ -1714,6 +1719,7 @@ export const STATIC_AUDIO_MAP = {
   "en|my sister is 19 years old, she lives in curitiba and enjoys drawing.": "1d5a75ef5f.mp3",
   "en|my throat have pain.": "9acdef6bb1.mp3",
   "en|nail it": "20415ca60d.mp3",
+  "en|near": "d86b900973.mp3",
   "en|near here": "060cd7c55f.mp3",
   "en|near the ocean": "df13600457.mp3",
   "en|nearest pharmacy": "b1e17f8876.mp3",
@@ -2557,6 +2563,7 @@ export const STATIC_AUDIO_MAP = {
   "en|thrive": "f8d765b2ba.mp3",
   "en|throughput": "e9a2c1bd96.mp3",
   "en|throw in the towel": "63894b7e1d.mp3",
+  "en|thursday": "8ce5c4bd18.mp3",
   "en|ticket": "b93304314a.mp3",
   "en|tickets sold out in ten minutes.": "efabdbd870.mp3",
   "en|tight budget": "6d79c0e84c.mp3",
@@ -2604,6 +2611,7 @@ export const STATIC_AUDIO_MAP = {
   "en|trade-off": "a7d43b0ece.mp3",
   "en|traffic is even worse on rainy days than on mondays.": "a96c2508c2.mp3",
   "en|traffic made us miss our flight.": "5d816f104b.mp3",
+  "en|train": "13fe4c5ba7.mp3",
   "en|transparency builds trust far faster than vague promises about safety ever will.": "1ffb76fffd.mp3",
   "en|transparency restores public confidence.": "b08f457491.mp3",
   "en|transparent timeline": "defb2a4747.mp3",
@@ -3051,6 +3059,7 @@ export const STATIC_AUDIO_MAP = {
   "es|aceptamos el nuevo escopo siempre cuando ajustamos el plazo de entrega.": "7239c65944.mp3",
   "es|aceptamos el presupuesto siempre y cuando ajustamos la fecha.": "8955b222cd.mp3",
   "es|aceptamos estas condiciones.": "6b2f15ec54.mp3",
+  "es|aceptará": "93a45e76d3.mp3",
   "es|acepto el plan; ahora bien, pido más plazo.": "8845bd3a02.mp3",
   "es|aclaremos el malentendido.": "3465026ea8.mp3",
   "es|aclaremos las prioridades.": "0089edd2b3.mp3",
@@ -3215,6 +3224,7 @@ export const STATIC_AUDIO_MAP = {
   "es|centrémonos en lo prioritario.": "46cea29749.mp3",
   "es|cerca de": "5752ab820d.mp3",
   "es|cercana": "8b3569a4e2.mp3",
+  "es|cerramos": "b527a9bfcd.mp3",
   "es|cerramos el acuerdo el viernes.": "410e0f0982.mp3",
   "es|cerrar la brecha digital sigue siendo un desafío pendiente.": "9ca46bb91c.mp3",
   "es|cerrar un acuerdo": "2a96c4d6b1.mp3",
@@ -3649,6 +3659,7 @@ export const STATIC_AUDIO_MAP = {
   "es|entretanto": "66a5d1902e.mp3",
   "es|envié": "bd0b35dfa7.mp3",
   "es|envíalo cuanto antes.": "e3968c9e54.mp3",
+  "es|envío": "1d33b121d2.mp3",
   "es|envío o arquivo colado.": "471e9f1323.mp3",
   "es|equipo": "25f9308fdb.mp3",
   "es|era caro; sin embargo, valió la pena.": "c84e9c1efa.mp3",
@@ -3752,6 +3763,7 @@ export const STATIC_AUDIO_MAP = {
   "es|estoy seguro de que todo saldrá genial.": "3639cd2663.mp3",
   "es|estoy totalmente de acuerdo contigo.": "c4c9db1913.mp3",
   "es|estreñido": "c28006f3d2.mp3",
+  "es|estudiando": "c90a61e7c0.mp3",
   "es|estudio cada noche.": "33bb7e1eb9.mp3",
   "es|estudio español para trabajar fuera.": "a92879da16.mp3",
   "es|estudio por la tarde.": "18b40416ba.mp3",
@@ -4046,6 +4058,7 @@ export const STATIC_AUDIO_MAP = {
   "es|levantarse": "df56b42eb3.mp3",
   "es|leído": "4fd7b892e4.mp3",
   "es|liderando": "fdb463fa06.mp3",
+  "es|listo": "e5caa5b138.mp3",
   "es|llegamos a las ocho y media.": "dc6dfdf34a.mp3",
   "es|llegamos a medianoche.": "4996310ef8.mp3",
   "es|llego al trabajo a las nueve.": "563b416d7b.mp3",
@@ -4509,6 +4522,7 @@ export const STATIC_AUDIO_MAP = {
   "es|prefiero pagar con tarjeta.": "600ebf97d5.mp3",
   "es|prefiero una zona silenciosa.": "e782c60122.mp3",
   "es|pregunta en recepción.": "580569e0d3.mp3",
+  "es|preocuparse": "c30b3f0c31.mp3",
   "es|prepara arroz con salsa de tomate.": "f154192c2c.mp3",
   "es|preparar todo": "32a170b4d5.mp3",
   "es|presentamos los resultados del mes.": "3e3efe495a.mp3",
@@ -4557,6 +4571,7 @@ export const STATIC_AUDIO_MAP = {
   "es|quedo atento": "9bed33de26.mp3",
   "es|quedo atento a tu respuesta.": "b17a8e37cb.mp3",
   "es|quedo atento a tus comentarios.": "f5e4911c85.mp3",
+  "es|quedé": "7d13d5519e.mp3",
   "es|queremos evitar retrasos innecesarios.": "ceff44fd9b.mp3",
   "es|querer es poder, solo falta constancia.": "566c715bf2.mp3",
   "es|querido sr. gómez! te escribo para presentar nuestra oferta.": "db4ed1ea12.mp3",
@@ -4956,6 +4971,7 @@ export const STATIC_AUDIO_MAP = {
   "es|unos veinticinco": "9bb87b706b.mp3",
   "es|urge garantizar la transparencia y la rendición de cuentas.": "9a118e355e.mp3",
   "es|va a hacer sol": "4be07afb2a.mp3",
+  "es|vale": "22f5adb8de.mp3",
   "es|vale la pena": "cb5ce68196.mp3",
   "es|vale, me apunto sin pensarlo dos veces.": "d1aa0fed05.mp3",
   "es|vale, te escribo después.": "273c694f3b.mp3",
@@ -5255,5 +5271,5 @@ export const STATIC_AUDIO_MAP = {
   "es|él estaba tipo muy ocupado y me dejó en visto, né?": "8ae08751b9.mp3",
   "es|él lleva gafas y suele ser bastante tranquilo.": "96fb92c742.mp3",
   "es|órale": "68660eb67d.mp3",
-  "es|órale, entonces nos vemos en la esquina en veinte minutos.": "cbd9395c0b.mp3",
+  "es|órale, entonces nos vemos en la esquina en veinte minutos.": "cbd9395c0b.mp3"
 };

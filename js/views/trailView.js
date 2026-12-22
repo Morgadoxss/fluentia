@@ -36,7 +36,7 @@ import {
 import {
   downloadChapterAudioPack,
   getChapterOfflineState,
-} from '../services/offlineManager.js?v=20261221aa';
+} from '../services/offlineManager.js?v=20261221ab';
 import {
   escapeHtml,
   isSameAnswer,
@@ -51,7 +51,7 @@ import {
   startVoiceRecorder,
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
-} from '../services/speech.js?v=20261221y';
+} from '../services/speech.js?v=20261221ab';
 import { aiCheckText } from '../services/supabaseClient.js?v=20261221x';
 import { playSfx } from '../services/sfx.js?v=20261221o';
 import { getDailyPill } from '../data/audioPills.js?v=20261221o';

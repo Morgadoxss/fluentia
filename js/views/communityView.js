@@ -31,7 +31,7 @@ import {
   saveLocalForumPost,
   toggleForumLike,
 } from '../services/storage.js?v=20261221aa';
-import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261221y';
+import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261221ab';
 import { playSfx } from '../services/sfx.js?v=20261221o';
 
 let activeSubtab = 'leagues';
