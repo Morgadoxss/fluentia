@@ -1,5 +1,5 @@
-import { analyzeSpanish, generateSpanishConversationTurn } from './localAiSpanish.js?v=20261222e';
-import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222e';
+import { analyzeSpanish, generateSpanishConversationTurn } from './localAiSpanish.js?v=20261222f';
+import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222f';
 
 /**
  * Motor local inteligente de correção de inglês (foco PT-BR -> EN)

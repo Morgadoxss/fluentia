@@ -38,7 +38,7 @@ export function hasAudioPack(dir, file) {
 /** URL do pacote (para download offline), ou null. */
 export function audioPackUrlFor(dir, file) {
   const pack = audioPackFileFor(dir, file);
-  return pack ? `./js/data/audioPacks/${pack}?v=20261222e` : null;
+  return pack ? `./js/data/audioPacks/${pack}?v=20261222f` : null;
 }
 
 function base64ToArrayBuffer(b64) {
@@ -58,7 +58,7 @@ export async function loadPackAudio(dir, file) {
   if (!packCache.has(pack)) {
     packCache.set(
       pack,
-      import(`./${pack}?v=20261222e`).then((mod) => mod.default).catch(() => null),
+      import(`./${pack}?v=20261222f`).then((mod) => mod.default).catch(() => null),
     );
   }
   const data = await packCache.get(pack);
