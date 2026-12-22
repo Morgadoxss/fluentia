@@ -4,8 +4,8 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261222m';
-import { TUTORS, getTutor } from './data/tutors.js?v=20261222m';
+import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261222n';
+import { TUTORS, getTutor } from './data/tutors.js?v=20261222n';
 import {
   getState,
   subscribe,
@@ -18,7 +18,7 @@ import {
   getOpenMistakesCount,
   setBuddyPartner,
   clearSandboxState,
-} from './services/storage.js?v=20261222m';
+} from './services/storage.js?v=20261222n';
 import {
   authGetCurrentUser,
   authLogout,
@@ -26,7 +26,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261222m';
+} from './services/supabaseClient.js?v=20261222n';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -37,17 +37,17 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261222m';
-import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261222m';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261222m';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261222m';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261222m';
-import { renderReviewView } from './views/reviewView.js?v=20261222m';
-import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261222m';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261222m';
-import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261222m';
-import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261222m';
-import { iconSvg } from './utils/icons.js?v=20261222m';
+} from './services/speech.js?v=20261222n';
+import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261222n';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261222n';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261222n';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261222n';
+import { renderReviewView } from './views/reviewView.js?v=20261222n';
+import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261222n';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261222n';
+import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261222n';
+import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261222n';
+import { iconSvg } from './utils/icons.js?v=20261222n';
 
 const GUEST_SESSION_KEY = 'fluentia_guest_active_v1';
 let activeTab = 'trail';
@@ -133,10 +133,23 @@ function renderCurrentView() {
   else if (activeTab === 'progress') renderProgressView(viewRoot, ctx);
 }
 
+const THEME_PREVIEW_KEY = 'fluentia_theme_v5_preview';
 function syncHud() {
-  const state = getState();
+  let state = getState();
   const lang = state.activeLanguage || 'en';
-  const activeTheme = state.theme === 'light' ? 'light' : 'dark';
+  // Visual Verde-Água Fresco: na primeira abertura desta versão o tema
+  // claro do preview vale para todo mundo (a preferência escura antiga
+  // não pode esconder o visual novo). Depois, o toggle manda.
+  try {
+    if (localStorage.getItem(THEME_PREVIEW_KEY) !== '1') {
+      localStorage.setItem(THEME_PREVIEW_KEY, '1');
+      if (state.theme !== 'light') {
+        updateSettings({ theme: 'light' });
+        state = getState();
+      }
+    }
+  } catch { /* ignore */ }
+  const activeTheme = state.theme === 'dark' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', activeTheme);
 
   // Idioma ativo
@@ -454,7 +467,8 @@ function wireGlobalEvents() {
   });
 
   const handleThemeToggle = () => {
-    const next = getState().theme === 'light' ? 'dark' : 'light';
+    try { localStorage.setItem(THEME_PREVIEW_KEY, '1'); } catch { /* ignore */ }
+    const next = getState().theme === 'dark' ? 'light' : 'dark';
     updateSettings({ theme: next });
   };
   document.getElementById('btn-theme-toggle')?.addEventListener('click', handleThemeToggle);
