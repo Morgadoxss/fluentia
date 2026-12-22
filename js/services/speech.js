@@ -1,5 +1,6 @@
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222e';
-import { loadPackAudio } from '../data/audioPacks/index.js?v=20261222e';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222f';
+import { loadPackAudio } from '../data/audioPacks/index.js?v=20261222f';
+import { fetchStorageAudio, parseStaticAudioUrl } from './audioStorage.js?v=20261222f';
 
 /**
  * Utilitários de sanitização, áudio TTS (Estúdio Estático 0ms + Gemini 3.8 Streaming + Navegador + Kokoro Worker),
@@ -335,8 +336,13 @@ async function loadStaticAudioEntry(url) {
         }
       }
       if (!raw || raw.byteLength < 200) {
-        const m = String(url).match(/\/audio\/([^/]+)\/([^/?]+)/);
-        raw = m ? await loadPackAudio(m[1], m[2]).catch(() => null) : null;
+        const parsed = parseStaticAudioUrl(url);
+        raw = parsed ? await loadPackAudio(parsed.folder, parsed.file).catch(() => null) : null;
+        // Áudios das fases novas moram no Supabase Storage (bucket público
+        // fluentia-audio), no mesmo caminho pasta/hash do manifesto.
+        if ((!raw || raw.byteLength < 200) && parsed) {
+          raw = await fetchStorageAudio(parsed.folder, parsed.file).catch(() => null);
+        }
       }
       if (!raw || raw.byteLength < 200) return null;
       let decoded = null;
@@ -530,7 +536,7 @@ function ensureKokoroWorker() {
     throw new Error('Seu navegador não suporta Web Workers para voz local.');
   }
 
-  const worker = new Worker(new URL('./kokoroWorker.js?v=20261222e', import.meta.url), {
+  const worker = new Worker(new URL('./kokoroWorker.js?v=20261222f', import.meta.url), {
     type: 'module',
   });
 

@@ -40,6 +40,7 @@ A suíte confere, entre outras coisas, a integridade byte a byte de todos os áu
 - `index.html`, `styles.css`, `js/` — o site (publicado no GitHub Pages a partir da branch `gh-pages`).
 - `js/data/audioPacks/` — áudios das lições novas em pacotes por lição e voz; o aluno baixa só o pacote da lição aberta, na voz selecionada.
 - `audio/` — áudios estáticos das lições originais.
+- Áudios das fases novas: bucket público `fluentia-audio` do Supabase Storage (fora do Git); o player tenta MP3 estático → pacote embutido → Storage → Kokoro → voz do sistema. Detalhes e upload em `docs/audio-storage.md`.
 - `server.mjs` + `server/` — servidor local opcional (API de IA, autenticação e progresso), também usado no deploy do Render (`render.yaml`).
 
 ## IA de conversação

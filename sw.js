@@ -6,26 +6,27 @@
  * - Demais HTML / JS / CSS: network-first com fallback para cache
  */
 
-const CACHE_NAME = 'fluentia-cache-v20261222e';
+const CACHE_NAME = 'fluentia-cache-v20261222f';
 const AUDIO_CACHE = 'fluentia-audio-v3';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=20261222e',
+  './styles.css?v=20261222f',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './js/app.js?v=20261222e',
-  './js/utils/icons.js?v=20261222e',
-  './js/utils/textFix.js?v=20261222e',
-  './js/services/speech.js?v=20261222e',
-  './js/services/storage.js?v=20261222e',
-  './js/services/learningEngine.js?v=20261222e',
-  './js/services/offlineManager.js?v=20261222e',
-  './js/services/supabaseClient.js?v=20261222e',
-  './js/services/geminiLiveClient.js?v=20261222e',
-  './js/services/bilingualAssistant.js?v=20261222e',
+  './js/app.js?v=20261222f',
+  './js/utils/icons.js?v=20261222f',
+  './js/utils/textFix.js?v=20261222f',
+  './js/services/speech.js?v=20261222f',
+  './js/services/storage.js?v=20261222f',
+  './js/services/learningEngine.js?v=20261222f',
+  './js/services/offlineManager.js?v=20261222f',
+  './js/services/audioStorage.js?v=20261222f',
+  './js/services/supabaseClient.js?v=20261222f',
+  './js/services/geminiLiveClient.js?v=20261222f',
+  './js/services/bilingualAssistant.js?v=20261222f',
 ];
 
 self.addEventListener('install', (event) => {
@@ -54,6 +55,26 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+
+  // Áudios novos no Supabase Storage (bucket público fluentia-audio):
+  // cache-first igual aos MP3 locais, para tocar offline depois da 1ª vez.
+  if (
+    url.hostname.endsWith('.supabase.co') &&
+    url.pathname.includes('/storage/v1/object/public/fluentia-audio/') &&
+    url.pathname.endsWith('.mp3')
+  ) {
+    event.respondWith(
+      caches.open(AUDIO_CACHE).then(async (cache) => {
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        const fresh = await fetch(req);
+        if (fresh && fresh.ok) cache.put(req, fresh.clone());
+        return fresh;
+      })
+    );
+    return;
+  }
+
   if (url.origin !== self.location.origin) return;
 
   // Pacotes de áudio embutidos (Fase 2): cache-first, baixados por lição/voz

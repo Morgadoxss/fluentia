@@ -5,9 +5,10 @@
  * - Baixa pacotes completos de áudios neurais (0ms) por nível para estudar sem internet
  */
 
-import { getLessonsByLevel, getChapterLessons } from '../data/curriculum.js?v=20261222e';
-import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222e';
-import { audioPackUrlFor } from '../data/audioPacks/index.js?v=20261222e';
+import { getLessonsByLevel, getChapterLessons } from '../data/curriculum.js?v=20261222f';
+import { resolveStaticAudioPath } from '../data/audioManifest.js?v=20261222f';
+import { audioPackUrlFor } from '../data/audioPacks/index.js?v=20261222f';
+import { resolveStorageAudioUrl } from './audioStorage.js?v=20261222f';
 
 export const AUDIO_CACHE_NAME = 'fluentia-audio-v3';
 export const APP_CACHE_PREFIX = 'fluentia-cache-';
@@ -122,7 +123,13 @@ async function downloadUrlsPack(urls, onProgress) {
     await Promise.all(
       batch.map(async (url) => {
         try {
-          const res = await fetch(url);
+          let res = await fetch(url);
+          if (!res.ok) {
+            // Áudio de fase nova pode morar só no Supabase Storage: baixa de
+            // lá e guarda no cache com a URL local que o player procura.
+            const storageUrl = resolveStorageAudioUrl(url);
+            if (storageUrl) res = await fetch(storageUrl);
+          }
           if (res.ok) {
             await cache.put(url, res.clone());
             cachedNow += 1;
