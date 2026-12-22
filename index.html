@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261221x" />
+  <link rel="stylesheet" href="./styles.css?v=20261221y" />
 </head>
 <body>
   <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
@@ -241,33 +241,66 @@
         <button class="icon-btn" id="ai-modal-close" type="button" aria-label="Fechar">✕</button>
       </div>
       <div class="modal-body-pad">
-        <div class="voice-section-head">
-          <strong>🎙️ Voz das Lições</strong>
-          <span class="tag tag-green">⚡ 0ms · Sem download</span>
-        </div>
-        <div class="voice-pick-grid" role="radiogroup" aria-label="Escolher voz das lições">
-          <button class="voice-pick-card" id="pick-studio-female" data-pick-studio-voice="female" type="button">
-            <span class="vp-emoji">👩</span>
-            <div class="vp-info">
-              <strong>Voz Feminina</strong>
-              <span class="muted">🇺🇸 Lessac · 🇲🇽 Claude</span>
-            </div>
-            <span class="vp-play">▶ Ouvir</span>
-          </button>
-          <button class="voice-pick-card" id="pick-studio-male" data-pick-studio-voice="male" type="button">
-            <span class="vp-emoji">👨</span>
-            <div class="vp-info">
-              <strong>Voz Masculina</strong>
-              <span class="muted">🇺🇸 Ryan · 🇪🇸 DaveFX</span>
-            </div>
-            <span class="vp-play">▶ Ouvir</span>
-          </button>
-        </div>
-        <div id="voice-active-note" class="info-banner" style="font-size:0.82rem;"></div>
+        <div class="voice-unified-box">
+          <div class="voice-section-head">
+            <strong>Motor de Voz</strong>
+            <span class="tag tag-green">⚡ Instantâneo nas lições</span>
+          </div>
+          <div class="engine-tabs" role="tablist" aria-label="Escolher motor de voz">
+            <button class="engine-tab-btn" data-pick-engine="studio" type="button" role="tab">✨ Estúdio HD (0ms)</button>
+            <button class="engine-tab-btn" data-pick-engine="browser" type="button" role="tab">🔊 Navegador (0ms)</button>
+            <button class="engine-tab-btn" data-pick-engine="gemini" type="button" role="tab">⚡ Gemini 3.8 (Chave)</button>
+          </div>
+          <select id="voice-engine-select" class="sr-only" aria-hidden="true" tabindex="-1">
+            <option value="studio">Estúdio HD</option>
+            <option value="browser">Navegador</option>
+            <option value="gemini">Gemini 3.8</option>
+          </select>
 
-        <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
-        <label class="field-label" for="gemini-voice-select">🎙️ Voz do Tutor na aba Ao Vivo (Gemini 4 Live)</label>
-        <select id="gemini-voice-select" class="text-input"></select>
+          <div id="voice-group-studio" class="voice-group">
+            <div class="voice-pick-grid" role="radiogroup" aria-label="Escolher voz das lições">
+              <button class="voice-pick-card" id="pick-studio-female" data-pick-studio-voice="female" type="button">
+                <span class="vp-emoji">👩</span>
+                <div class="vp-info">
+                  <strong>Ava / Dalia</strong>
+                  <span class="muted">Feminina Natural HD · 0ms</span>
+                </div>
+                <span class="vp-play">▶ Ouvir</span>
+              </button>
+              <button class="voice-pick-card" id="pick-studio-male" data-pick-studio-voice="male" type="button">
+                <span class="vp-emoji">👨</span>
+                <div class="vp-info">
+                  <strong>Andrew / Alvaro</strong>
+                  <span class="muted">Masculina Natural HD · 0ms</span>
+                </div>
+                <span class="vp-play">▶ Ouvir</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="voice-group-browser" class="voice-group" hidden>
+            <div class="voice-row">
+              <select id="browser-voice-select" class="text-input"></select>
+              <button class="btn btn-secondary btn-sm" data-quick-voice-test type="button">▶ Testar</button>
+            </div>
+          </div>
+
+          <div id="voice-group-gemini" class="voice-group" hidden>
+            <div class="voice-row">
+              <select id="gemini-voice-select" class="text-input"></select>
+              <button class="btn btn-secondary btn-sm" data-quick-voice-test type="button">▶ Testar</button>
+            </div>
+            <span class="muted" style="font-size:0.78rem;">Mesma voz usada na aba 🎙️ Ao Vivo (requer chave abaixo · limite grátis 10/dia no TTS).</span>
+          </div>
+
+          <div id="voice-active-note" class="info-banner" style="font-size:0.82rem;"></div>
+          <div id="voice-test-feedback" class="form-feedback" hidden></div>
+        </div>
+
+        <div id="live-voice-row" class="live-voice-inline-row">
+          <label class="field-label" for="live-only-voice-select" style="margin:0;">🎙️ Voz do Tutor na aba Ao Vivo (Gemini 4 Live)</label>
+          <select id="live-only-voice-select" class="text-input"></select>
+        </div>
 
         <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
         <label class="field-label" for="gemini-key-input">🔑 Chave Google Gemini (para a chamada Ao Vivo · nunca enviada ao GitHub/Supabase)</label>
@@ -286,35 +319,6 @@
         </select>
 
         <div id="gemini-test-feedback" class="form-feedback" hidden></div>
-
-        <details class="advanced-voice-details">
-          <summary>⚙️ Opções avançadas de voz (opcional)</summary>
-          <div class="advanced-voice-body">
-            <label class="field-label" for="voice-engine-select">Motor de voz nas lições</label>
-            <select id="voice-engine-select" class="text-input">
-              <option value="studio">⚡ Estúdio Instantânea (Recomendado · 0ms)</option>
-              <option value="browser">🔊 Voz do navegador (0ms)</option>
-              <option value="gemini">✨ Gemini 3.8 ao vivo (requer chave · usa cota)</option>
-            </select>
-
-            <div id="voice-group-browser" class="voice-group" hidden>
-              <label class="field-label" for="browser-voice-select">Escolher voz do navegador</label>
-              <div class="voice-row">
-                <select id="browser-voice-select" class="text-input"></select>
-                <button class="btn btn-secondary btn-sm" data-quick-voice-test type="button">▶ Testar</button>
-              </div>
-            </div>
-
-            <div id="voice-group-gemini" class="voice-group" hidden>
-              <div class="voice-row" style="justify-content:space-between;align-items:center;">
-                <span class="muted" style="font-size:0.8rem;">Usa a mesma voz selecionada acima (pode consumir cota diária do Free Tier).</span>
-                <button class="btn btn-secondary btn-sm" data-quick-voice-test type="button">▶ Testar</button>
-              </div>
-            </div>
-
-            <div id="voice-test-feedback" class="form-feedback" hidden></div>
-          </div>
-        </details>
 
         <div class="modal-actions">
           <button class="btn btn-secondary" id="btn-clear-gemini" type="button">Remover chave</button>
@@ -363,6 +367,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261221x"></script>
+  <script type="module" src="./js/app.js?v=20261221y"></script>
 </body>
 </html>

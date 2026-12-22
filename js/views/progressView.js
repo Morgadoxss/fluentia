@@ -21,7 +21,7 @@ import {
   exportProgressJson,
   resetAllProgress,
 } from '../services/storage.js?v=20261221x';
-import { escapeHtml, speakText } from '../services/speech.js?v=20261221x';
+import { escapeHtml, speakText } from '../services/speech.js?v=20261221y';
 import { REGIONS } from '../services/socialService.js?v=20261221o';
 import {
   isOnline,

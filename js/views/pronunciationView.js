@@ -17,7 +17,7 @@ import {
   startListening,
   startVoiceRecorder,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221x';
+} from '../services/speech.js?v=20261221y';
 
 let activeLang = 'en';
 let activeCategory = 'all';

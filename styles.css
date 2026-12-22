@@ -957,6 +957,55 @@ button, input, select, textarea { font-family: inherit; }
 }
 .audio-switch-btn.on .audio-switch-thumb { transform: translateX(12px); }
 
+/* Box unificado: Motor de Voz + Vozes juntos */
+.voice-unified-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
+}
+.engine-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.engine-tab-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 9px;
+  padding: 8px 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.engine-tab-btn:hover { color: var(--text); }
+.engine-tab-btn.active {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: var(--primary-dark);
+}
+[data-theme='dark'] .engine-tab-btn.active { color: #6ee7b7; }
+.live-voice-inline-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+@media (max-width: 520px) {
+  .engine-tabs { grid-template-columns: 1fr; }
+}
+
 /* Cards instantâneos de escolha de voz no modal */
 .voice-section-head {
   display: flex;
