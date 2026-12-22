@@ -169,19 +169,23 @@ export function renderTrailView(root, { showToast, navigate }) {
   const ringR = 32;
   const ringC = 2 * Math.PI * ringR;
   const ringOffset = ringC * (1 - dailyPct / 100);
-  const WAVE = [0, 56, 86, 56, 0, -56, -86, -56];
+  const heroR = 32;
+  const heroC = 2 * Math.PI * heroR;
+  const heroOffset = heroC * (1 - lvlProg.percent / 100);
+  const isNextLessonDone = nextLesson ? Boolean(state.completedLessons[nextLesson.id]) : false;
 
   root.innerHTML = `
     <div class="trail-workspace">
       <div class="trail-stage">
-        <div class="trail-stage-head">
+        <div class="trail-topbar">
           <div>
             <h1>Trilha de ${langFlag} ${langName}</h1>
-            <p class="muted">${courseStats.chaptersCount} capítulos · ${courseStats.lessonsCount} lições · ${courseStats.exercisesCount} exercícios · tutor <strong>${escapeHtml(tutor.emoji)} ${escapeHtml(tutor.name)}</strong></p>
+            <p class="muted">Evolua passo a passo com o tutor <strong>${escapeHtml(tutor.emoji)} ${escapeHtml(tutor.name)}</strong></p>
           </div>
           <div class="trail-head-badges">
-            <span class="tag" style="background:${levelMeta.color}22;color:${levelMeta.color};">${levelMeta.icon} Nível ${levelMeta.order}/5 · ${levelMeta.cefr}</span>
-            ${lvlProg.percent === 100 ? `<span class="tag tag-green">✅ Concluído</span>` : ''}
+            <span class="trail-stat-chip">${courseStats.chaptersCount} cap</span>
+            <span class="trail-stat-chip">${courseStats.lessonsCount} lições</span>
+            <span class="trail-stat-chip">${courseStats.exercisesCount} ex</span>
           </div>
         </div>
 
@@ -197,10 +201,13 @@ export function renderTrailView(root, { showToast, navigate }) {
                 role="tab"
                 aria-selected="${lvl.id === state.activeLevel}"
               >
-                <span class="lpt-icon">${lvl.icon}</span>
+                <div class="lpt-head">
+                  <span class="lpt-icon">${lvl.icon}</span>
+                  <span class="lpt-cefr">${lvl.cefr}</span>
+                </div>
                 <span class="lpt-text">
                   <strong>${escapeHtml(lvl.name)}</strong>
-                  <small>${lvl.cefr} · ${p.percent}%</small>
+                  <small>${p.percent}% concluído</small>
                 </span>
                 <span class="lpt-bar"><i style="width:${p.percent}%"></i></span>
               </button>
@@ -208,24 +215,46 @@ export function renderTrailView(root, { showToast, navigate }) {
           }).join('')}
         </div>
 
-        <div class="level-summary-strip" style="--lvl-color:${levelMeta.color}">
-          <div style="min-width:0;">
-            <strong>${escapeHtml(levelMeta.name)}: ${escapeHtml(levelMeta.certificateTitle)}</strong>
-            <div class="level-summary-tags">
-              <span>${workload.chaptersCount} capítulos</span>
-              <span>·</span>
-              <span>${workload.lessonsCount} lições</span>
-              <span>·</span>
-              <span>${workload.exercisesCount} exercícios</span>
-              <span>·</span>
-              <span>~${workload.totalMinutes} min</span>
+        <section class="trail-hero-banner" style="--lvl-color:${levelMeta.color}" aria-label="Resumo do nível atual">
+          <div class="hero-main">
+            <div class="hero-eyebrow">
+              <span class="hero-level-pill">${levelMeta.icon} Nível ${levelMeta.order}/5 · ${levelMeta.cefr}</span>
+              ${lvlProg.percent === 100 ? `<span class="tag tag-green">✅ Concluído</span>` : ''}
             </div>
+            <h2 class="hero-title">${escapeHtml(levelMeta.name)} — ${escapeHtml(levelMeta.certificateTitle)}</h2>
+            <div class="hero-chips">
+              <span>📚 ${workload.chaptersCount} capítulos</span>
+              <span>🎯 ${workload.lessonsCount} lições</span>
+              <span>✍️ ${workload.exercisesCount} exercícios</span>
+              <span>⏱️ ~${workload.totalMinutes} min</span>
+            </div>
+            ${
+              nextLesson
+                ? `<button class="btn hero-cta-btn" id="hero-start-next" type="button">
+                    <span>▶</span>
+                    <span>${isNextLessonDone ? 'Praticar agora' : `Continuar: ${escapeHtml(nextLesson.title)}`}</span>
+                  </button>`
+                : ''
+            }
           </div>
-          <div class="level-summary-pct">
-            <strong style="color:${levelMeta.color};">${lvlProg.percent}%</strong>
-            <small class="muted">${lvlProg.done}/${lvlProg.total}</small>
+          <div class="hero-ring-col">
+            <div class="hero-ring-wrap">
+              <svg viewBox="0 0 80 80" width="84" height="84" aria-hidden="true">
+                <circle class="hero-ring-bg" cx="40" cy="40" r="${heroR}"></circle>
+                <circle
+                  class="hero-ring-fill"
+                  cx="40"
+                  cy="40"
+                  r="${heroR}"
+                  stroke-dasharray="${heroC.toFixed(2)}"
+                  stroke-dashoffset="${heroOffset.toFixed(2)}"
+                ></circle>
+              </svg>
+              <span class="hero-ring-label">${lvlProg.percent}%</span>
+            </div>
+            <small class="hero-ring-sub">${lvlProg.done}/${lvlProg.total} lições</small>
           </div>
-        </div>
+        </section>
 
         <div class="chapters-stack path-units-stack">
           ${(() => {
@@ -241,7 +270,6 @@ export function renderTrailView(root, { showToast, navigate }) {
                 const chPct = chLessons.length ? Math.round((chDone / chLessons.length) * 100) : 0;
                 const chKey = `${lang}:${state.activeLevel}:${ch.id}`;
                 const isOpen = chapterOpenState.has(chKey) ? chapterOpenState.get(chKey) : ch.id === defaultOpenId;
-                let waveIdx = 0;
 
                 return `
                   <section class="unit-card ${chPct === 100 ? 'completed' : ''} ${isOpen ? 'is-open' : 'is-collapsed'}" style="--lvl-color:${levelMeta.color}">
@@ -264,24 +292,32 @@ export function renderTrailView(root, { showToast, navigate }) {
                           <span>${chPct}%</span>
                         </div>
                         <button class="unit-practice-btn" data-practice-chapter="${ch.id}" type="button">⚡ Treino</button>
-                        <span class="chapter-chevron" aria-hidden="true">${isOpen ? '▾' : '▸'}</span>
+                        <span class="chapter-chevron" aria-hidden="true">
+                          <svg class="chapter-chevron-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                        </span>
                       </div>
                     </header>
 
-                    <div class="winding-path" ${isOpen ? '' : 'hidden'}>
-                      <div class="winding-spine" aria-hidden="true"></div>
+                    <div class="roadmap-list" ${isOpen ? '' : 'hidden'}>
                       ${chLessons
-                        .map((lesson) => {
+                        .map((lesson, idx) => {
                           const done = state.completedLessons[lesson.id];
                           const isNext = Boolean(nextLesson && nextLesson.id === lesson.id && !done);
                           const isCp = Boolean(lesson.isCheckpoint || lesson.isFinalExam);
+                          const isFirst = idx === 0;
+                          const isLast = idx === chLessons.length - 1;
+                          const prevDone = idx > 0 ? Boolean(state.completedLessons[chLessons[idx - 1].id]) : false;
 
                           if (isCp) {
-                            waveIdx = 0;
                             return `
-                              <div class="path-milestone-wrap">
+                              <div class="roadmap-milestone-row ${done ? 'is-done' : ''} ${isNext ? 'is-next' : ''}">
+                                <div class="roadmap-rail" aria-hidden="true">
+                                  <span class="roadmap-line-top ${isFirst ? 'is-empty' : ''} ${prevDone ? 'is-lit' : ''}"></span>
+                                  <span class="roadmap-milestone-dot">${done ? '✓' : '★'}</span>
+                                  <span class="roadmap-line-bottom ${isLast ? 'is-empty' : ''} ${done ? 'is-lit' : ''}"></span>
+                                </div>
                                 <button
-                                  class="path-milestone-gate ${done ? 'done' : ''} ${isNext ? 'is-next-gate' : ''}"
+                                  class="roadmap-milestone-card ${done ? 'done' : ''} ${isNext ? 'is-next' : ''}"
                                   data-start-lesson="${lesson.id}"
                                   type="button"
                                 >
@@ -291,37 +327,38 @@ export function renderTrailView(root, { showToast, navigate }) {
                                     <strong>${escapeHtml(lesson.title)}</strong>
                                     <small>${lesson.exercises.length} exercícios · ~${lesson.durationMin} min · ${done ? `Recorde ${done.bestAccuracy}%` : `+${lesson.xp} XP`}</small>
                                   </span>
-                                  <span class="milestone-cta">${done ? 'Revisar' : isNext ? 'Começar →' : 'Abrir →'}</span>
+                                  <span class="milestone-cta">${done ? 'Revisar →' : isNext ? 'Começar →' : 'Abrir →'}</span>
                                 </button>
                               </div>
                             `;
                           }
 
-                          const offset = WAVE[waveIdx % WAVE.length];
-                          const labelSide = offset > 20 ? 'left' : offset < -20 ? 'right' : (waveIdx % 2 === 0 ? 'right' : 'left');
-                          waveIdx += 1;
-
                           return `
-                            <div class="path-node-row side-${labelSide} ${isNext ? 'is-next-row' : ''}" style="--node-offset:${offset}px">
-                              <div class="path-node-anchor">
-                                ${isNext ? `<div class="node-start-bubble">COMEÇAR</div>` : ''}
+                            <div class="roadmap-row ${done ? 'is-done' : ''} ${isNext ? 'is-next' : ''}">
+                              <div class="roadmap-rail">
+                                <span class="roadmap-line-top ${isFirst ? 'is-empty' : ''} ${prevDone ? 'is-lit' : ''}" aria-hidden="true"></span>
                                 <button
-                                  class="path-node-btn ${done ? 'done' : ''} ${isNext ? 'is-next-node' : ''}"
+                                  class="roadmap-node ${done ? 'done' : ''} ${isNext ? 'is-next' : ''}"
                                   data-start-lesson="${lesson.id}"
                                   type="button"
                                   aria-label="${escapeHtml(`Lição ${lesson.order}: ${lesson.title}`)}"
                                 >
-                                  <span class="node-emoji">${done ? '✓' : lesson.icon}</span>
-                                  ${done ? `<span class="node-acc-badge">${done.bestAccuracy}%</span>` : `<span class="node-num-badge">${lesson.order}</span>`}
+                                  <span class="rm-node-icon">${done ? '✓' : lesson.icon}</span>
                                 </button>
+                                <span class="roadmap-line-bottom ${isLast ? 'is-empty' : ''} ${done ? 'is-lit' : ''}" aria-hidden="true"></span>
                               </div>
-                              <button class="path-node-meta" data-start-lesson="${lesson.id}" type="button">
-                                <span class="node-meta-top">
-                                  <span>Lição ${lesson.order}</span>
-                                  <span class="node-meta-xp">${done ? `✅ ${done.bestAccuracy}%` : `+${lesson.xp} XP`}</span>
-                                </span>
-                                <strong>${escapeHtml(lesson.title)}</strong>
-                                <span class="node-meta-sub">${lesson.exercises.length} ex · ~${lesson.durationMin}m · ${escapeHtml(lesson.grammarGuide.title)}</span>
+                              <button class="roadmap-card ${done ? 'done' : ''} ${isNext ? 'is-next' : ''}" data-start-lesson="${lesson.id}" type="button">
+                                <div class="rm-meta-row">
+                                  <span class="rm-lesson-num">Lição ${lesson.order}</span>
+                                  ${isNext ? `<span class="rm-next-pill">PRÓXIMA</span>` : ''}
+                                  <span class="rm-topic-chip">${escapeHtml(lesson.grammarGuide.title)}</span>
+                                  <span class="rm-xp-chip ${done ? 'is-done' : ''}">${done ? `✅ ${done.bestAccuracy}%` : `+${lesson.xp} XP`}</span>
+                                </div>
+                                <strong class="rm-title">${escapeHtml(lesson.title)}</strong>
+                                <div class="rm-foot">
+                                  <span class="rm-stats">${lesson.exercises.length} exercícios · ~${lesson.durationMin} min</span>
+                                  <span class="rm-cta">${isNext ? 'Começar agora →' : done ? 'Revisar →' : 'Abrir →'}</span>
+                                </div>
                               </button>
                             </div>
                           `;
@@ -457,14 +494,16 @@ export function renderTrailView(root, { showToast, navigate }) {
     });
   });
 
-  root.querySelector('#plan-start-next')?.addEventListener('click', () => {
+  const openNextLesson = () => {
     if (nextLesson) {
       openLessonPlayer(nextLesson.id, {
         showToast,
         onFinish: () => renderTrailView(root, { showToast, navigate }),
       });
     }
-  });
+  };
+  root.querySelector('#plan-start-next')?.addEventListener('click', openNextLesson);
+  root.querySelector('#hero-start-next')?.addEventListener('click', openNextLesson);
 
   root.querySelectorAll('[data-level-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
