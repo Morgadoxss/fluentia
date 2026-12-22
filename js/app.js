@@ -15,7 +15,7 @@ import {
   updateGeminiConfig,
   initUserSession,
   clearSessionState,
-} from './services/storage.js?v=20261221o';
+} from './services/storage.js?v=20261221x';
 import {
   authGetCurrentUser,
   authLogin,
@@ -25,28 +25,27 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261221u';
+} from './services/supabaseClient.js?v=20261221x';
 import {
   escapeHtml,
   configureSpeechEngine,
-  GEMINI_TTS_VOICES,
-  KOKORO_VOICES,
+  preloadStudioVoicePreviews,
   activateKokoroVoice,
-  getKokoroStatus,
   subscribeVoiceStatus,
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261221v';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221w';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221w';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261221o';
-import { renderReviewView } from './views/reviewView.js?v=20261221o';
-import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221o';
-import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221o';
+} from './services/speech.js?v=20261221x';
+import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261221w';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261221x';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261221x';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261221x';
+import { renderReviewView } from './views/reviewView.js?v=20261221x';
+import { renderCommunityView, setCommunitySubtab } from './views/communityView.js?v=20261221x';
+import { renderProgressView, openPlacementModal } from './views/progressView.js?v=20261221x';
 import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261221o';
-import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221o';
-import { setBuddyPartner } from './services/storage.js?v=20261221o';
+import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261221x';
+import { setBuddyPartner } from './services/storage.js?v=20261221x';
 
 let activeTab = 'trail';
 let currentUser = null;
@@ -249,35 +248,53 @@ function openTutorModal() {
 
 function syncVoiceGroupsVisibility() {
   const mode = document.getElementById('voice-engine-select')?.value || 'studio';
-  const gStudio = document.getElementById('voice-group-studio');
   const gBrowser = document.getElementById('voice-group-browser');
   const gGemini = document.getElementById('voice-group-gemini');
-  const gKokoro = document.getElementById('voice-group-kokoro');
-  if (gStudio) gStudio.hidden = mode !== 'studio';
   if (gBrowser) gBrowser.hidden = mode !== 'browser';
   if (gGemini) gGemini.hidden = mode !== 'gemini';
-  if (gKokoro) gKokoro.hidden = mode !== 'kokoro';
+}
+
+function getPickedStudioVoiceFromModal() {
+  const maleActive = document.getElementById('pick-studio-male')?.classList.contains('active');
+  const femaleActive = document.getElementById('pick-studio-female')?.classList.contains('active');
+  if (maleActive) return 'male';
+  if (femaleActive) return 'female';
+  return getState().studioVoice === 'male' ? 'male' : 'female';
+}
+
+function syncStudioVoiceCards(engine, studioVoice) {
+  const fBtn = document.getElementById('pick-studio-female');
+  const mBtn = document.getElementById('pick-studio-male');
+  const isStudio = engine === 'studio';
+  if (fBtn) {
+    const on = isStudio && studioVoice !== 'male';
+    fBtn.classList.toggle('active', on);
+    fBtn.setAttribute('aria-checked', String(on));
+  }
+  if (mBtn) {
+    const on = isStudio && studioVoice === 'male';
+    mBtn.classList.toggle('active', on);
+    mBtn.setAttribute('aria-checked', String(on));
+  }
 }
 
 function effectiveModalEngine() {
-  const state = getState();
-  const raw = state.voiceEngine || 'studio';
-  if (raw === 'auto') {
-    return 'studio';
-  }
-  return ['studio', 'gemini', 'browser', 'kokoro'].includes(raw) ? raw : 'studio';
+  const raw = getState().voiceEngine || 'studio';
+  return ['studio', 'gemini', 'browser'].includes(raw) ? raw : 'studio';
 }
 
-// Modal: Configurar IA (Gemini) & Voz
+// Modal: Configurar Voz & IA
 function refreshVoiceNoteFromModal() {
   const state = getState();
+  const engine = document.getElementById('voice-engine-select')?.value || effectiveModalEngine();
+  const studioVoice = getPickedStudioVoiceFromModal();
   syncVoiceGroupsVisibility();
+  syncStudioVoiceCards(engine, studioVoice);
   configureSpeechEngine({
     apiKey: document.getElementById('gemini-key-input')?.value.trim() || '',
-    voiceEngine: document.getElementById('voice-engine-select')?.value || 'studio',
-    studioVoice: document.getElementById('studio-voice-select')?.value || 'female',
+    voiceEngine: engine,
+    studioVoice,
     geminiVoice: document.getElementById('gemini-voice-select')?.value || 'Sulafat',
-    kokoroVoice: document.getElementById('kokoro-voice-select')?.value || 'af_heart',
     browserVoiceName: document.getElementById('browser-voice-select')?.value || '',
   });
   const note = document.getElementById('voice-active-note');
@@ -287,22 +304,16 @@ function refreshVoiceNoteFromModal() {
 function populateVoiceControls() {
   const state = getState();
   const engineSel = document.getElementById('voice-engine-select');
-  const stSel = document.getElementById('studio-voice-select');
-  const kokSel = document.getElementById('kokoro-voice-select');
   const gemSel = document.getElementById('gemini-voice-select');
   const brSel = document.getElementById('browser-voice-select');
+  const effEngine = effectiveModalEngine();
+  const stVoice = state.studioVoice === 'male' ? 'male' : 'female';
 
-  if (engineSel) engineSel.value = effectiveModalEngine();
-  if (stSel) stSel.value = state.studioVoice === 'male' ? 'male' : 'female';
-  if (kokSel) {
-    kokSel.innerHTML = KOKORO_VOICES.map(
-      (v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.label)}</option>`
-    ).join('');
-    kokSel.value = state.kokoroVoice || 'af_heart';
-  }
+  if (engineSel) engineSel.value = effEngine;
+  syncStudioVoiceCards(effEngine, stVoice);
   if (gemSel) {
-    gemSel.innerHTML = GEMINI_TTS_VOICES.map(
-      (v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.label)}</option>`
+    gemSel.innerHTML = GEMINI_LIVE_VOICES.map(
+      (v) => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.label)} — ${escapeHtml(v.desc)}</option>`
     ).join('');
     gemSel.value = state.geminiVoice || 'Sulafat';
   }
@@ -332,6 +343,7 @@ function openAiModal() {
   const vfb = document.getElementById('voice-test-feedback');
   if (vfb) vfb.hidden = true;
   populateVoiceControls();
+  preloadStudioVoicePreviews(state.accent || 'en-US');
   modal.hidden = false;
 }
 
@@ -413,27 +425,40 @@ function wireGlobalEvents() {
     const rememberInBrowser = Boolean(document.getElementById('gemini-remember-input')?.checked);
     const model = document.getElementById('gemini-model-select').value;
     const voiceEngine = document.getElementById('voice-engine-select')?.value || 'studio';
-    const studioVoice = document.getElementById('studio-voice-select')?.value === 'male' ? 'male' : 'female';
-    const kokoroVoice = document.getElementById('kokoro-voice-select')?.value || 'af_heart';
+    const studioVoice = getPickedStudioVoiceFromModal();
     const geminiVoice = document.getElementById('gemini-voice-select')?.value || 'Sulafat';
     const browserVoiceName = document.getElementById('browser-voice-select')?.value || '';
     updateGeminiConfig({ apiKey, model, rememberInBrowser });
-    updateSettings({ voiceEngine, studioVoice, kokoroVoice, geminiVoice, browserVoiceName });
+    updateSettings({ voiceEngine, studioVoice, geminiVoice, browserVoiceName });
     showToast(
       voiceEngine === 'gemini' && apiKey
-        ? `✨ Gemini (${geminiVoice}) ao vivo ativado!`
-        : voiceEngine === 'kokoro'
-          ? `💻 Voz Offline (${kokoroVoice}) salva!`
-          : voiceEngine === 'browser'
-            ? '🔊 Voz do navegador salva!'
-            : '⚡ Estúdio Instantânea (0ms) salva!',
+        ? `✨ Gemini (${geminiVoice}) ativado!`
+        : voiceEngine === 'browser'
+          ? '🔊 Voz do navegador salva!'
+          : `✅ Voz ${studioVoice === 'male' ? 'Masculina' : 'Feminina'} salva (0ms)!`,
       'ok'
     );
     document.getElementById('ai-modal').hidden = true;
     renderCurrentView();
   });
 
-  ['gemini-key-input', 'voice-engine-select', 'studio-voice-select', 'kokoro-voice-select', 'gemini-voice-select', 'browser-voice-select'].forEach((id) => {
+  document.querySelectorAll('[data-pick-studio-voice]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const studioVoice = btn.dataset.pickStudioVoice === 'male' ? 'male' : 'female';
+      const engineSel = document.getElementById('voice-engine-select');
+      if (engineSel) engineSel.value = 'studio';
+      syncStudioVoiceCards('studio', studioVoice);
+      updateSettings({ voiceEngine: 'studio', studioVoice });
+      refreshVoiceNoteFromModal();
+      const st = getState();
+      const isEs = (st.activeLanguage || 'en') === 'es';
+      const accent = st.accent || (isEs ? 'es-ES' : 'en-US');
+      const samplePhrase = isEs ? '¡Hola! ¿Listo para practicar?' : 'Hi! Ready to practice?';
+      speakText(samplePhrase, { accent, rate: 0.98 });
+    });
+  });
+
+  ['gemini-key-input', 'voice-engine-select', 'gemini-voice-select', 'browser-voice-select'].forEach((id) => {
     document.getElementById(id)?.addEventListener('change', () => {
       if (id === 'gemini-key-input') {
         const typedKey = document.getElementById('gemini-key-input')?.value.trim() || '';
@@ -445,8 +470,7 @@ function wireGlobalEvents() {
       } else {
         updateSettings({
           voiceEngine: document.getElementById('voice-engine-select')?.value || 'studio',
-          studioVoice: document.getElementById('studio-voice-select')?.value === 'male' ? 'male' : 'female',
-          kokoroVoice: document.getElementById('kokoro-voice-select')?.value || 'af_heart',
+          studioVoice: getPickedStudioVoiceFromModal(),
           geminiVoice: document.getElementById('gemini-voice-select')?.value || 'Sulafat',
           browserVoiceName: document.getElementById('browser-voice-select')?.value || '',
         });
@@ -467,22 +491,14 @@ function wireGlobalEvents() {
     refreshVoiceNoteFromModal();
     const isEs = (st.activeLanguage || 'en') === 'es';
     const accent = st.accent || (isEs ? 'es-ES' : 'en-US');
-    const engineChoice = document.getElementById('voice-engine-select')?.value || 'browser';
+    const engineChoice = document.getElementById('voice-engine-select')?.value || 'studio';
     const vfb = document.getElementById('voice-test-feedback');
     const samplePhrase = isEs ? '¡Hola! ¿Listo para practicar?' : 'Hi! Ready to practice?';
 
     if (vfb) {
       vfb.hidden = false;
       vfb.className = 'form-feedback';
-      if (engineChoice === 'kokoro' && !isEs) {
-        vfb.textContent = getKokoroStatus().ready
-          ? '⏳ Gerando áudio na Voz Offline (Kokoro-82M)...'
-          : '⏳ Baixando Kokoro-82M pela 1ª vez (~90MB)...';
-      } else if (engineChoice === 'gemini' && typedKey) {
-        vfb.textContent = '⏳ Gerando áudio rápido (Gemini 3.8)...';
-      } else {
-        vfb.textContent = '🔊 Tocando agora...';
-      }
+      vfb.textContent = engineChoice === 'gemini' && typedKey ? '⏳ Testando voz Gemini...' : '🔊 Tocando agora...';
     }
 
     speakText(samplePhrase, {

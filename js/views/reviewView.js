@@ -11,8 +11,8 @@ import {
   classifyMistakeCategory,
   buildWeaknessDrillLesson,
 } from '../data/curriculum.js?v=20261221o';
-import { getState, reviewCard, resolveMistake, addVocabToDeck } from '../services/storage.js?v=20261221o';
-import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261221o';
+import { getState, reviewCard, resolveMistake, addVocabToDeck } from '../services/storage.js?v=20261221x';
+import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261221x';
 
 let activeSubtab = 'flashcards';
 let cardIndex = 0;
@@ -340,7 +340,7 @@ export function renderReviewView(root, { showToast }) {
               <div style="display:flex;gap:6px;margin-top:auto;flex-wrap:wrap;">
                 <button class="btn btn-secondary btn-sm" data-say-vocab="${escapeHtml(v.example || v.term)}" type="button">🔊 Ouvir</button>
                 <button class="btn ${inDeck ? 'btn-secondary' : 'btn-primary'} btn-sm" data-add-deck="${escapeHtml(v.id)}" type="button" ${inDeck ? 'disabled' : ''}>
-                  ${inDeck ? '✅ Salva' : '+ Anki'}
+                  ${inDeck ? '✅ Salva' : '+ Revisão'}
                 </button>
               </div>
             </article>
@@ -378,7 +378,7 @@ export function renderReviewView(root, { showToast }) {
       const item = allVocab.find((x) => x.id === btn.dataset.addDeck);
       if (!item) return;
       addVocabToDeck(item);
-      showToast(`"${item.term}" adicionado ao deck Anki!`, 'ok');
+      showToast(`"${item.term}" salvo na Revisão!`, 'ok');
       renderReviewView(root, { showToast });
     });
   });

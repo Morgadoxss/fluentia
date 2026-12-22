@@ -16,15 +16,15 @@ import {
   logMistake,
   saveCustomScenario,
   deleteCustomScenario,
-} from '../services/storage.js?v=20261221o';
+} from '../services/storage.js?v=20261221x';
 import {
   escapeHtml,
   speakText,
   stopSpeaking,
   startListening,
   isSpeechRecognitionSupported,
-} from '../services/speech.js?v=20261221v';
-import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261221u';
+} from '../services/speech.js?v=20261221x';
+import { aiChatTurn, aiGenerateCustomScenario } from '../services/supabaseClient.js?v=20261221x';
 import {
   GeminiLiveSession,
   GEMINI_LIVE_MODEL,

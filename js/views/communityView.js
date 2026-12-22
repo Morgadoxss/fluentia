@@ -30,8 +30,8 @@ import {
   claimBuddyWeeklyBonus,
   saveLocalForumPost,
   toggleForumLike,
-} from '../services/storage.js?v=20261221o';
-import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261221o';
+} from '../services/storage.js?v=20261221x';
+import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261221x';
 import { playSfx } from '../services/sfx.js?v=20261221o';
 
 let activeSubtab = 'leagues';

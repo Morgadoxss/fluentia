@@ -9,7 +9,7 @@ import {
   getAllVocabItems,
   getLessonsByLevel,
 } from '../data/curriculum.js?v=20261221o';
-import { saveCloudProgress } from './supabaseClient.js?v=20261221o';
+import { saveCloudProgress } from './supabaseClient.js?v=20261221x';
 import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261221o';
 
 const STORAGE_PREFIX = 'fluentia_state_v2_';
@@ -138,7 +138,7 @@ export function createDefaultState() {
     accent: 'en-US',
     accentByLang: { en: 'en-US', es: 'es-ES' },
     autoSpeak: true,
-    voiceEngine: 'auto',
+    voiceEngine: 'studio',
     studioVoice: 'female',
     geminiVoice: 'Sulafat',
     kokoroVoice: 'af_heart',
@@ -292,9 +292,9 @@ export function initUserSession(user, serverState = null) {
   state.theme = getSavedTheme();
   // Chave Gemini fica SOMENTE na sessão/localStorage do navegador (nunca gravada no servidor)
   state.geminiConfig = loadGeminiFromSession();
-  // Se já existe chave salva e estava em kokoro/auto, prioriza Voz Neural Gemini em nuvem (rápida, 0% CPU)
-  if (state.geminiConfig?.apiKey && state.voiceEngine === 'kokoro') {
-    state.voiceEngine = 'gemini';
+  // Migra engines legados lentos ('kokoro'/'auto') para Estúdio Instantânea (0ms, sem download)
+  if (state.voiceEngine === 'kokoro' || state.voiceEngine === 'auto') {
+    state.voiceEngine = 'studio';
   }
 
   try {

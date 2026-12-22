@@ -190,14 +190,14 @@ export const KOKORO_VOICES = [
   { id: 'bm_george', label: 'George (UK Masculina · só Inglês)', lang: 'en-GB' },
 ];
 
-let speechConfig = {
+const speechConfig = (globalThis.__fluentiaSpeechConfig = globalThis.__fluentiaSpeechConfig || {
   apiKey: '',
-  voiceEngine: 'auto', // 'auto' | 'studio' | 'browser' | 'kokoro' | 'gemini'
+  voiceEngine: 'studio', // 'studio' | 'browser' | 'gemini'
   studioVoice: 'female', // 'female' | 'male'
   geminiVoice: 'Sulafat',
   kokoroVoice: 'af_heart',
   browserVoiceName: '',
-};
+});
 
 let kokoroWorker = null;
 let kokoroLoadPromise = null;
@@ -592,16 +592,26 @@ export async function activateKokoroVoice(onProgress) {
 }
 
 export function configureSpeechEngine(cfg = {}) {
-  speechConfig = {
+  Object.assign(speechConfig, {
     apiKey: String(cfg.apiKey ?? speechConfig.apiKey ?? '').trim(),
-    voiceEngine: ['auto', 'studio', 'kokoro', 'gemini', 'browser'].includes(cfg.voiceEngine)
+    voiceEngine: ['studio', 'gemini', 'browser'].includes(cfg.voiceEngine)
       ? cfg.voiceEngine
-      : (speechConfig.voiceEngine || 'studio'),
+      : (cfg.voiceEngine === 'auto' || cfg.voiceEngine === 'kokoro' ? 'studio' : (speechConfig.voiceEngine || 'studio')),
     studioVoice: cfg.studioVoice === 'male' ? 'male' : (cfg.studioVoice === 'female' ? 'female' : (speechConfig.studioVoice || 'female')),
     geminiVoice: String(cfg.geminiVoice ?? speechConfig.geminiVoice ?? 'Sulafat') || 'Sulafat',
     kokoroVoice: String(cfg.kokoroVoice ?? speechConfig.kokoroVoice ?? 'af_heart') || 'af_heart',
     browserVoiceName: String(cfg.browserVoiceName ?? speechConfig.browserVoiceName ?? ''),
-  };
+  });
+}
+
+export function preloadStudioVoicePreviews(accent = 'en-US') {
+  const isEs = langPrefixOf(accent) === 'es';
+  const lang = isEs ? 'es' : 'en';
+  const phrase = isEs ? '¡Hola! ¿Listo para practicar?' : 'Hi! Ready to practice?';
+  const femaleUrl = resolveStaticAudioPath(lang, phrase, 'female');
+  const maleUrl = resolveStaticAudioPath(lang, phrase, 'male');
+  if (femaleUrl) loadStaticAudioEntry(femaleUrl).catch(() => {});
+  if (maleUrl) loadStaticAudioEntry(maleUrl).catch(() => {});
 }
 
 function isStaticStudioEngine() {
@@ -733,9 +743,9 @@ export function getActiveVoiceSummary(accent = 'en-US') {
     return `💻 Kokoro-82M (${kv}) · só Inglês — 1º clique baixa (~90MB) e roda na sua CPU.`;
   }
   const label = isEs
-    ? (speechConfig.studioVoice === 'female' ? 'Espanhol: Claude Feminina 🇲🇽' : 'Espanhol: DaveFX Masculina 🇪🇸')
-    : (speechConfig.studioVoice === 'male' ? 'Inglês: Ryan Masculina 🇺🇸' : 'Inglês: Lessac Feminina 🇺🇸');
-  return `⚡ Estúdio Instantânea (0ms) — ${label} pré-carregada em todas as lições!`;
+    ? (speechConfig.studioVoice === 'female' ? 'Feminina Neural (Claude · MX · 0ms)' : 'Masculina Neural (DaveFX · ES · 0ms)')
+    : (speechConfig.studioVoice === 'male' ? 'Masculina Neural (Ryan · US · 0ms)' : 'Feminina Neural (Lessac · US · 0ms)');
+  return `✅ Voz ativa nas lições: ${label}`;
 }
 
 function decodeBase64Bytes(base64) {
