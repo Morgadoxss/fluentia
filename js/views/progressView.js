@@ -22,7 +22,7 @@ import {
   setPlacementResult,
   exportProgressJson,
   resetAllProgress,
-} from '../services/storage.js?v=20261222m';
+} from '../services/storage.js?v=20261222o';
 import { escapeHtml, speakText } from '../services/speech.js?v=20261222m';
 import { REGIONS, getWeekPeriodLabel } from '../services/socialService.js?v=20261222m';
 import {

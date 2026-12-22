@@ -31,7 +31,7 @@ import {
   claimBuddyWeeklyBonus,
   saveLocalForumPost,
   toggleForumLike,
-} from '../services/storage.js?v=20261222m';
+} from '../services/storage.js?v=20261222o';
 import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261222m';
 import { playSfx } from '../services/sfx.js?v=20261222m';
 import { iconSvg } from '../utils/icons.js?v=20261222m';

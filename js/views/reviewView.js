@@ -11,7 +11,7 @@ import {
   classifyMistakeCategory,
   buildWeaknessDrillLesson,
 } from '../data/curriculum.js?v=20261222m';
-import { getState, getOpenMistakes, reviewCard, resolveMistake, addVocabToDeck, getReviewQueueForLang } from '../services/storage.js?v=20261222m';
+import { getState, getOpenMistakes, reviewCard, resolveMistake, addVocabToDeck, getReviewQueueForLang } from '../services/storage.js?v=20261222o';
 import { scheduleReview, cardDueAt } from '../services/learningEngine.js?v=20261222m';
 import { escapeHtml, isSameAnswer, speakText, prefetchSpeech } from '../services/speech.js?v=20261222m';
 import { iconSvg, langBadge } from '../utils/icons.js?v=20261222m';
