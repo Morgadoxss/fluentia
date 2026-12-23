@@ -319,6 +319,12 @@ export function renderTrailView(root, { showToast, navigate }) {
           </div>
         </div>
 
+        <div class="trail-level-chips" role="tablist" aria-label="Escolher nível">
+          ${levels.map((lvl) => {
+            const isActive = lvl.id === state.activeLevel;
+            return `<button class="trail-level-chip ${isActive ? 'active' : ''}" style="--lvl-color:${lvl.color}" data-level-id="${lvl.id}" type="button" role="tab" aria-selected="${isActive}">${escapeHtml(lvl.name)}</button>`;
+          }).join('')}
+        </div>
 
         ${exploring ? `
           <section class="exploration-banner" aria-label="Exploração livre">
