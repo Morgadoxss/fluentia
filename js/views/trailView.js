@@ -336,52 +336,47 @@ export function renderTrailView(root, { showToast, navigate }) {
           </section>` : ''}
 
         <div class="chapters-stack path-units-stack">
-          ${(() => {
-            const nextChapter = chapters.find((c) =>
-              getChapterLessons(c.id, lang).some((l) => nextLesson && l.id === nextLesson.id)
-            );
-            const firstIncompleteCh = chapters.find((c) => {
-              const ls = getChapterLessons(c.id, lang);
-              return ls.some((l) => !state.completedLessons[l.id]);
-            });
-            const defaultOpenId = nextChapter?.id || firstIncompleteCh?.id || chapters[chapters.length - 1]?.id || '';
-            return chapters
-              .map((ch) => {
-                const chLessons = getChapterLessons(ch.id, lang);
-                const chDone = chLessons.filter((l) => Boolean(state.completedLessons[l.id])).length;
-                const chPct = chLessons.length ? Math.round((chDone / chLessons.length) * 100) : 0;
-                const chKey = `${lang}:${state.activeLevel}:${ch.id}`;
-                const isOpen = chapterOpenState.has(chKey) ? chapterOpenState.get(chKey) : ch.id === defaultOpenId;
+          ${chapters
+            .map((ch, chIdx) => {
+              const chLessons = getChapterLessons(ch.id, lang);
+              const chDone = chLessons.filter((l) => Boolean(state.completedLessons[l.id])).length;
+              const chPct = chLessons.length ? Math.round((chDone / chLessons.length) * 100) : 0;
 
-                return `
-                  <section class="unit-card ${chPct === 100 ? 'completed' : ''} ${isOpen ? 'is-open' : 'is-collapsed'}" style="--lvl-color:${levelMeta.color}">
-                    <header class="unit-banner">
-                      <button class="unit-banner-left chapter-accordion-toggle" data-toggle-chapter="${ch.id}" type="button" aria-expanded="${isOpen}" aria-label="${isOpen ? 'Recolher' : 'Abrir'} capítulo ${ch.order}: ${escapeHtml(ch.title)}">
-                        <div class="unit-banner-icon" aria-hidden="true">${ch.order}</div>
-                        <div style="min-width:0;">
-                          <div class="unit-banner-kicker">
-                            <span>CAPÍTULO ${ch.order}</span>
-                            <span>•</span>
-                            <span>${chPct === 100 ? 'CONCLUÍDO' : `${chDone}/${chLessons.length} LIÇÕES`}</span>
-                          </div>
-                          <h3>${escapeHtml(ch.title)}</h3>
-                          <p>${escapeHtml(ch.subtitle)}</p>
+              return `
+                <section class="unit-card is-open is-continuous ${chPct === 100 ? 'completed' : ''}" style="--lvl-color:${levelMeta.color}">
+                  ${
+                    chIdx > 0
+                      ? `<div class="chapter-transition" aria-hidden="true">
+                          <span class="chapter-transition-line"></span>
+                          <span class="chapter-transition-pill">Capítulo ${escapeHtml(String(ch.order))}</span>
+                          <span class="chapter-transition-line"></span>
+                        </div>`
+                      : ''
+                  }
+                  <header class="unit-banner unit-banner-continuous">
+                    <div class="unit-banner-left">
+                      <div class="unit-banner-icon" aria-hidden="true">${ch.order}</div>
+                      <div style="min-width:0;">
+                        <div class="unit-banner-kicker">
+                          <span>CAPÍTULO ${escapeHtml(String(ch.order))}</span>
+                          <span>•</span>
+                          <span>${chPct === 100 ? 'CONCLUÍDO' : `${chDone}/${chLessons.length} LIÇÕES`}</span>
                         </div>
-                      </button>
-                      <div class="unit-banner-right">
-                        <div class="unit-ring-chip">
-                          <div class="level-mini-bar"><div class="level-mini-fill" style="width:${chPct}%;"></div></div>
-                          <span>${chPct}%</span>
-                        </div>
-                        <button class="unit-offline-btn" data-offline-chapter="${ch.id}" type="button" title="Salvar áudios deste capítulo para uso offline">${iconSvg('download', 13)} Offline</button>
-                        <button class="unit-practice-btn" data-practice-chapter="${ch.id}" type="button">Treinar</button>
-                        <button class="chapter-chevron chapter-accordion-toggle" data-toggle-chapter="${ch.id}" type="button" aria-expanded="${isOpen}" aria-label="${isOpen ? 'Recolher' : 'Abrir'} capítulo ${ch.order}">
-                          ${iconSvg('chevronDown', 18, 'chapter-chevron-svg')}
-                        </button>
+                        <h3>${escapeHtml(ch.title)}</h3>
+                        <p>${escapeHtml(ch.subtitle)}</p>
                       </div>
-                    </header>
+                    </div>
+                    <div class="unit-banner-right">
+                      <div class="unit-ring-chip">
+                        <div class="level-mini-bar"><div class="level-mini-fill" style="width:${chPct}%;"></div></div>
+                        <span>${chPct}%</span>
+                      </div>
+                      <button class="unit-offline-btn" data-offline-chapter="${ch.id}" type="button" title="Salvar áudios deste capítulo para uso offline">${iconSvg('download', 13)} Offline</button>
+                      <button class="unit-practice-btn" data-practice-chapter="${ch.id}" type="button">Treinar</button>
+                    </div>
+                  </header>
 
-                    <div class="roadmap-list" ${isOpen ? '' : 'hidden'}>
+                  <div class="roadmap-list">
                       ${chLessons
                         .map((lesson, idx) => {
                           const done = state.completedLessons[lesson.id];
@@ -456,8 +451,7 @@ export function renderTrailView(root, { showToast, navigate }) {
                   </section>
                 `;
               })
-              .join('');
-          })()}
+              .join('')}
         </div>
 
         <div class="dante-line"><div class="dante-avatar" aria-hidden="true">D</div><div><strong>Dante:</strong> “Depois da lista, revisamos ${openMistakesCount || 3} ${openMistakesCount === 1 ? 'item' : 'itens'} juntos.”</div></div>
