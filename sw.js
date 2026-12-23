@@ -6,17 +6,17 @@
  * - Demais HTML / JS / CSS: network-first com fallback para cache
  */
 
-const CACHE_NAME = 'fluentia-cache-v20261223a';
+const CACHE_NAME = 'fluentia-cache-v20261223b';
 const AUDIO_CACHE = 'fluentia-audio-v3';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=20261223a',
+  './styles.css?v=20261223b',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './js/app.js?v=20261223a',
+  './js/app.js?v=20261223b',
   './js/views/profileView.js?v=20261222p',
   './js/utils/icons.js?v=20261222o',
   './js/utils/textFix.js?v=20261222o',
@@ -25,7 +25,7 @@ const APP_SHELL = [
   './js/services/learningEngine.js?v=20261222o',
   './js/services/offlineManager.js?v=20261222o',
   './js/services/audioStorage.js?v=20261222o',
-  './js/services/supabaseClient.js?v=20261223a',
+  './js/services/supabaseClient.js?v=20261223b',
   './js/services/geminiLiveClient.js?v=20261222o',
   './js/services/bilingualAssistant.js?v=20261222o',
 ];
