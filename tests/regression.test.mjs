@@ -79,6 +79,25 @@ test('acesso usa apenas código por e-mail sem senha', () => {
   assert.doesNotMatch(sb, /export async function (authLogin|authRegister)\b/);
 });
 
+test('opção de instalar app (PWA) está ligada na interface, perfil e manifesto', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  const profile = readFileSync(new URL('../js/views/profileView.js', import.meta.url), 'utf8');
+  const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
+  assert.match(html, /id="btn-install-app"/);
+  assert.match(html, /id="btn-auth-install-app"/);
+  assert.match(html, /id="install-modal"/);
+  assert.match(app, /beforeinstallprompt/);
+  assert.match(app, /appinstalled/);
+  assert.match(app, /fluentia:install-app/);
+  assert.match(profile, /data-install-app/);
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(manifest.start_url);
+  assert.ok(manifest.icons.some((i) => i.sizes === '192x192'));
+  assert.ok(manifest.icons.some((i) => i.sizes === '512x512'));
+});
+
+
 
 test('navegação inferior tem Perfil com Progresso e Social dentro', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
