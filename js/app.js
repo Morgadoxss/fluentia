@@ -26,7 +26,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261222o';
+} from './services/supabaseClient.js?v=20261223a';
 import {
   escapeHtml,
   configureSpeechEngine,

@@ -11,7 +11,7 @@ import {
   getLessonsByLevel,
 } from '../data/curriculum.js?v=20261222m';
 import { fixMojibakeText, fixMojibakeDeep, sanitizeChatHistory } from '../utils/textFix.js?v=20261222m';
-import { saveCloudProgress } from './supabaseClient.js?v=20261222m';
+import { saveCloudProgress } from './supabaseClient.js?v=20261223a';
 import { getCurrentWeekKey, getLeagueMeta, getNextLeagueId } from './socialService.js?v=20261222m';
 import { scheduleReview, getReviewQueue } from './learningEngine.js?v=20261222m';
 

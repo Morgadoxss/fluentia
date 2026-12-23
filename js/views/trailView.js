@@ -72,7 +72,7 @@ import {
   isSpeechRecognitionSupported,
   isNeuralVoiceReady,
 } from '../services/speech.js?v=20261222o';
-import { aiCheckText } from '../services/supabaseClient.js?v=20261222o';
+import { aiCheckText } from '../services/supabaseClient.js?v=20261223a';
 import { playSfx } from '../services/sfx.js?v=20261222o';
 import { getDailyPill } from '../data/audioPills.js?v=20261222o';
 import { iconSvg, langBadge } from '../utils/icons.js?v=20261222o';

@@ -102,7 +102,8 @@ export async function authSendEmailCode(email, { name = '' } = {}) {
   }
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanName = String(name || '').trim();
-  const options = { shouldCreateUser: true };
+  const redirectUrl = `${window.location.origin}${window.location.pathname}`;
+  const options = { shouldCreateUser: true, emailRedirectTo: redirectUrl };
   if (cleanName) options.data = { full_name: cleanName };
   const sb = getSupabase();
   const { error } = await sb.auth.signInWithOtp({

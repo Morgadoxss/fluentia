@@ -75,6 +75,7 @@ test('acesso usa apenas código por e-mail sem senha', () => {
   assert.doesNotMatch(html, /id="(login-password|reg-password|otp-new-password)"/);
   assert.match(sb, /signInWithOtp/);
   assert.match(sb, /shouldCreateUser:\s*true/);
+  assert.match(sb, /emailRedirectTo:\s*redirectUrl/);
   assert.doesNotMatch(sb, /export async function (authLogin|authRegister)\b/);
 });
 
