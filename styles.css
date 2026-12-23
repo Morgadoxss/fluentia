@@ -5389,7 +5389,7 @@ html[data-theme='dark'] .profile-tab.active{background:var(--surface-elev);color
   .view-root{padding:10px 12px calc(156px + env(safe-area-inset-bottom))}
 }
 
-/* ================= Tela de loading (v20261222s) =================
+/* ================= Tela de loading (v20261223a) =================
    Splash em tela cheia na identidade cinza/grafite: logo grande com
    anel e margem, nome, barra fina animada e status legível.
    Claro/escuro conforme o tema; saída suave ao abrir o app. */
