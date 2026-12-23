@@ -5388,7 +5388,7 @@ html[data-theme='dark'] .profile-tab.active{background:var(--surface-elev);color
   .view-root{padding:10px 12px calc(156px + env(safe-area-inset-bottom))}
 }
 
-/* ================= Tela de loading (v20261223b) =================
+/* ================= Tela de loading (v20261223c) =================
    Splash em tela cheia na identidade cinza/grafite: logo grande com
    anel e margem, nome, barra fina animada e status legível.
    Claro/escuro conforme o tema; saída suave ao abrir o app. */
@@ -5414,3 +5414,18 @@ html[data-theme='dark'] .boot-bar span{background:linear-gradient(90deg,#52525b,
 .boot-status{margin:16px 0 0;font-size:.9rem;font-weight:600;line-height:1.45;color:#71717a;max-width:300px}
 html[data-theme='dark'] .boot-status{color:#a1a1aa}
 @media (prefers-reduced-motion:reduce){.boot-inner,.boot-bar span{animation:none}.boot-screen{transition:none}}
+
+/* ================= Trilha contínua com divisória clara de capítulo ================= */
+.unit-card.is-continuous{margin-top:0}
+.chapter-transition{display:flex;align-items:center;gap:12px;margin:22px 0 12px}
+.chapter-transition-line{flex:1;height:1.5px;background:linear-gradient(90deg,transparent,var(--border-strong),transparent)}
+.chapter-transition-pill{padding:5px 14px;border-radius:999px;font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#fff;background:var(--lvl-color,#27272a);box-shadow:0 2px 10px rgba(15,23,42,.12);white-space:nowrap}
+.unit-banner.unit-banner-continuous{padding:14px 16px!important;border:1px solid var(--border-strong)!important;border-left:4px solid var(--lvl-color,#10b981)!important;border-radius:16px!important;background:var(--surface)!important;margin-bottom:10px;box-shadow:0 2px 10px rgba(15,23,42,.04)}
+.unit-banner.unit-banner-continuous .unit-banner-left{cursor:default}
+.unit-banner.unit-banner-continuous h3{margin-top:2px}
+html[data-theme='dark'] .unit-banner.unit-banner-continuous{background:var(--surface)!important;box-shadow:none}
+@media (max-width:760px){
+  .chapter-transition{margin:18px 0 10px}
+  .unit-banner.unit-banner-continuous{padding:12px 13px!important;border-radius:14px!important}
+}
+
