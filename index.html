@@ -46,7 +46,7 @@
       }
     } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261223d" />
+  <link rel="stylesheet" href="./styles.css?v=20261223e" />
 </head>
 <body>
   <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
@@ -57,16 +57,51 @@
       <div class="boot-tagline">Inglês &amp; Espanhol</div>
       <div class="boot-bar" aria-hidden="true"><span></span></div>
       <p class="boot-status" id="boot-status">Preparando sua trilha…</p>
+      <button class="boot-retry-btn" id="boot-retry-btn" type="button" hidden>Recarregar aplicativo</button>
     </div>
     <script>
-      // Se demorar, avisa com honestidade em vez de girar em silêncio.
-      setTimeout(function () {
-        var boot = document.getElementById('boot-screen');
-        var status = document.getElementById('boot-status');
-        if (boot && !boot.hidden && status) {
-          status.textContent = 'Ainda carregando… a conexão pode estar lenta. Não feche a aba.';
+      // Se demorar, avisa com honestidade em vez de girar em silêncio e libera botão de recuperação.
+      (function () {
+        var retryBtn = document.getElementById('boot-retry-btn');
+        if (retryBtn) {
+          retryBtn.addEventListener('click', function () {
+            retryBtn.disabled = true;
+            retryBtn.textContent = 'Limpando cache e recarregando…';
+            var jobs = [];
+            try {
+              if ('caches' in window) {
+                jobs.push(
+                  caches.keys().then(function (keys) {
+                    return Promise.all(
+                      keys
+                        .filter(function (k) { return k.indexOf('fluentia-audio') === -1; })
+                        .map(function (k) { return caches.delete(k); })
+                    );
+                  }).catch(function () {})
+                );
+              }
+              if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+                jobs.push(
+                  navigator.serviceWorker.getRegistrations().then(function (regs) {
+                    return Promise.all(regs.map(function (r) { return r.unregister(); }));
+                  }).catch(function () {})
+                );
+              }
+            } catch (e) {}
+            Promise.all(jobs).finally(function () {
+              window.location.reload();
+            });
+          });
         }
-      }, 6000);
+        setTimeout(function () {
+          var boot = document.getElementById('boot-screen');
+          var status = document.getElementById('boot-status');
+          if (boot && !boot.hidden && status) {
+            status.textContent = 'Ainda carregando… a conexão pode estar lenta. Você pode recarregar se travar.';
+            if (retryBtn) retryBtn.hidden = false;
+          }
+        }, 6000);
+      })();
     </script>
   </div>
 
@@ -403,6 +438,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261223d"></script>
+  <script type="module" src="./js/app.js?v=20261223e"></script>
 </body>
 </html>

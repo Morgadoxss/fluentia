@@ -6,28 +6,29 @@
  * - Demais HTML / JS / CSS: network-first com fallback para cache
  */
 
-const CACHE_NAME = 'fluentia-cache-v20261223d';
+const CACHE_NAME = 'fluentia-cache-v20261223e';
 const AUDIO_CACHE = 'fluentia-audio-v3';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=20261223d',
+  './styles.css?v=20261223e',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './js/app.js?v=20261223d',
-  './js/views/profileView.js?v=20261223d',
-  './js/utils/icons.js?v=20261222o',
-  './js/utils/textFix.js?v=20261222o',
-  './js/services/speech.js?v=20261222o',
-  './js/services/storage.js?v=20261222o',
-  './js/services/learningEngine.js?v=20261222o',
-  './js/services/offlineManager.js?v=20261222o',
-  './js/services/audioStorage.js?v=20261222o',
-  './js/services/supabaseClient.js?v=20261223d',
-  './js/services/geminiLiveClient.js?v=20261222o',
-  './js/services/bilingualAssistant.js?v=20261222o',
+  './js/app.js?v=20261223e',
+  './js/views/trailView.js?v=20261223e',
+  './js/views/profileView.js?v=20261223e',
+  './js/utils/icons.js?v=20261223e',
+  './js/utils/textFix.js?v=20261223e',
+  './js/services/speech.js?v=20261223e',
+  './js/services/storage.js?v=20261223e',
+  './js/services/learningEngine.js?v=20261223e',
+  './js/services/offlineManager.js?v=20261223e',
+  './js/services/audioStorage.js?v=20261223e',
+  './js/services/supabaseClient.js?v=20261223e',
+  './js/services/geminiLiveClient.js?v=20261223e',
+  './js/services/bilingualAssistant.js?v=20261223e',
 ];
 
 self.addEventListener('install', (event) => {
@@ -123,7 +124,7 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(async () => {
           const hit = await caches.match('./index.html');
-          return hit || caches.match('./');
+          return hit || (await caches.match('./')) || new Response('Offline', { status: 503 });
         })
     );
     return;
@@ -139,6 +140,6 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(async () => (await caches.match(req)) || new Response('', { status: 503, statusText: 'Offline' }))
   );
 });

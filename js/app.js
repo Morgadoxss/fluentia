@@ -4,8 +4,8 @@
  * modal opcional Gemini e modais globais.
  */
 
-import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261222o';
-import { TUTORS, getTutor } from './data/tutors.js?v=20261222o';
+import { LANGUAGES, STUDY_PLANS, getLevels, getTotalCourseStats } from './data/curriculum.js?v=20261223e';
+import { TUTORS, getTutor } from './data/tutors.js?v=20261223e';
 import {
   getState,
   subscribe,
@@ -18,7 +18,7 @@ import {
   getOpenMistakesCount,
   setBuddyPartner,
   clearSandboxState,
-} from './services/storage.js?v=20261222o';
+} from './services/storage.js?v=20261223e';
 import {
   authGetCurrentUser,
   authLogout,
@@ -26,7 +26,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261223d';
+} from './services/supabaseClient.js?v=20261223e';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -37,24 +37,51 @@ import {
   getRankedVoices,
   getActiveVoiceSummary,
   speakText,
-} from './services/speech.js?v=20261222o';
-import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261222o';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261223d';
-import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261222o';
-import { renderPronunciationView } from './views/pronunciationView.js?v=20261222o';
-import { renderReviewView } from './views/reviewView.js?v=20261222o';
-import { setCommunitySubtab } from './views/communityView.js?v=20261222o';
-import { openPlacementModal } from './views/progressView.js?v=20261222o';
-import { renderProfileView, setProfileSection } from './views/profileView.js?v=20261223d';
-import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261222o';
-import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261222o';
-import { iconSvg } from './utils/icons.js?v=20261222o';
+} from './services/speech.js?v=20261223e';
+import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261223e';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261223e';
+import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261223e';
+import { renderPronunciationView } from './views/pronunciationView.js?v=20261223e';
+import { renderReviewView } from './views/reviewView.js?v=20261223e';
+import { setCommunitySubtab } from './views/communityView.js?v=20261223e';
+import { openPlacementModal } from './views/progressView.js?v=20261223e';
+import { renderProfileView, setProfileSection } from './views/profileView.js?v=20261223e';
+import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261223e';
+import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261223e';
+import { iconSvg } from './utils/icons.js?v=20261223e';
 
 const GUEST_SESSION_KEY = 'fluentia_guest_active_v1';
+const LAST_USER_KEY = 'fluentia_last_user_v1';
 let activeTab = 'trail';
 let currentUser = null;
 const viewRoot = document.getElementById('view-root');
 let deferredInstallPrompt = null;
+
+function saveLastUser(user) {
+  if (!user || user.isGuest || user.isSandbox || !user.id) return;
+  try {
+    localStorage.setItem(LAST_USER_KEY, JSON.stringify({
+      id: user.id,
+      name: user.name || 'Estudante',
+      email: user.email || '',
+    }));
+  } catch { /* ignore */ }
+}
+
+function loadLastUser() {
+  try {
+    const raw = localStorage.getItem(LAST_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearLastUser() {
+  try { localStorage.removeItem(LAST_USER_KEY); } catch { /* ignore */ }
+}
 
 function isAppInstalled() {
   return (
@@ -1102,6 +1129,7 @@ function showAppShell() {
 
 async function enterAuthenticatedSession(user, { migrateGuest = false } = {}) {
   setGuestSessionFlag(false);
+  saveLastUser(user);
   currentUser = user;
   const serverState = await loadCloudProgress(user?.id);
   const { migrated } = initUserSession(user, serverState, { migrateGuest }) || {};
@@ -1266,6 +1294,7 @@ function wireAuthEvents() {
   document.getElementById('btn-logout').addEventListener('click', async () => {
     stopLiveVoiceSession();
     setGuestSessionFlag(false);
+    clearLastUser();
     await authLogout();
     currentUser = null;
     clearSessionState();
@@ -1276,88 +1305,115 @@ function wireAuthEvents() {
 }
 
 async function bootstrap() {
-  if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
-    // Link limpo sempre na versão nova: checa atualização do service
-    // worker a cada abertura (sem cache HTTP) e, quando uma versão nova
-    // assume, recarrega uma única vez — progresso e sessão ficam salvos.
-    let swReloading = false;
-    const reloadOnceForUpdate = () => {
-      if (swReloading) return;
-      try {
-        const guard = sessionStorage.getItem('fluentia_sw_reload_at');
-        if (guard && Date.now() - Number(guard) < 60000) return;
-        sessionStorage.setItem('fluentia_sw_reload_at', String(Date.now()));
-      } catch (e) { /* sem sessionStorage, segue com a trava em memória */ }
-      swReloading = true;
-      window.location.reload();
-    };
-    const hadController = Boolean(navigator.serviceWorker.controller);
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hadController) reloadOnceForUpdate();
-    });
-    navigator.serviceWorker
-      .register('./sw.js', { updateViaCache: 'none' })
-      .then((registration) => {
-        registration.update().catch(() => {});
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') {
-            registration.update().catch(() => {});
-          }
-        });
-      })
-      .catch(() => {});
-  }
-  const updateOfflineBanner = (online) => {
-    const el = document.getElementById('offline-banner');
-    if (el) el.hidden = online;
-  };
-  updateOfflineBanner(isOnline());
-  subscribeOnlineStatus(updateOfflineBanner);
-  document.addEventListener('fluentia:open-practice', (e) => {
-    const lesson = e?.detail?.lesson;
-    if (lesson) {
-      openLessonPlayer(lesson, { showToast, onFinish: () => renderCurrentView() });
-    }
-  });
-  subscribe(syncHud);
-  subscribeVoiceStatus(() => {
-    const modal = document.getElementById('ai-modal');
-    if (modal && !modal.hidden) {
-      const note = document.getElementById('voice-active-note');
-      if (note) note.textContent = getActiveVoiceSummary(getState().accent || 'en-US');
-    }
-  });
-  subscribeBrowserVoices(() => {
-    const modal = document.getElementById('ai-modal');
-    if (modal && !modal.hidden) {
-      populateBrowserVoiceOptions();
-      refreshVoiceNoteFromModal();
-    }
-  });
-  syncHud();
-  wireGlobalEvents();
-  wireAuthEvents();
-  syncInstallUi();
-
-  const bootParams = new URLSearchParams(window.location.search);
-  if (bootParams.get('sandbox') === '1') {
-    enterSandboxSession();
-    return;
-  }
   try {
-    const { user } = await authGetCurrentUser();
-    if (user) {
-      await enterAuthenticatedSession(user, { migrateGuest: isGuestSessionActive() });
+    if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+      // Link limpo sempre na versão nova: checa atualização do service
+      // worker a cada abertura (sem cache HTTP) e, quando uma versão nova
+      // assume, recarrega uma única vez — progresso e sessão ficam salvos.
+      let swReloading = false;
+      const reloadOnceForUpdate = () => {
+        if (swReloading) return;
+        try {
+          const guard = sessionStorage.getItem('fluentia_sw_reload_at');
+          if (guard && Date.now() - Number(guard) < 60000) return;
+          sessionStorage.setItem('fluentia_sw_reload_at', String(Date.now()));
+        } catch (e) { /* sem sessionStorage, segue com a trava em memória */ }
+        swReloading = true;
+        window.location.reload();
+      };
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController) reloadOnceForUpdate();
+      });
+      navigator.serviceWorker
+        .register('./sw.js', { updateViaCache: 'none' })
+        .then((registration) => {
+          registration.update().catch(() => {});
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+              registration.update().catch(() => {});
+            }
+          });
+        })
+        .catch(() => {});
+    }
+    const updateOfflineBanner = (online) => {
+      const el = document.getElementById('offline-banner');
+      if (el) el.hidden = online;
+    };
+    updateOfflineBanner(isOnline());
+    subscribeOnlineStatus(updateOfflineBanner);
+    document.addEventListener('fluentia:open-practice', (e) => {
+      const lesson = e?.detail?.lesson;
+      if (lesson) {
+        openLessonPlayer(lesson, { showToast, onFinish: () => renderCurrentView() });
+      }
+    });
+    subscribe(syncHud);
+    subscribeVoiceStatus(() => {
+      const modal = document.getElementById('ai-modal');
+      if (modal && !modal.hidden) {
+        const note = document.getElementById('voice-active-note');
+        if (note) note.textContent = getActiveVoiceSummary(getState().accent || 'en-US');
+      }
+    });
+    subscribeBrowserVoices(() => {
+      const modal = document.getElementById('ai-modal');
+      if (modal && !modal.hidden) {
+        populateBrowserVoiceOptions();
+        refreshVoiceNoteFromModal();
+      }
+    });
+    syncHud();
+    wireGlobalEvents();
+    wireAuthEvents();
+    syncInstallUi();
+
+    const bootParams = new URLSearchParams(window.location.search);
+    if (bootParams.get('sandbox') === '1') {
+      enterSandboxSession();
       return;
     }
-  } catch {
-    // continua para tela de login
+
+    let authResult = { user: null, offline: true };
+    try {
+      let authTimer = null;
+      authResult = await Promise.race([
+        authGetCurrentUser(),
+        new Promise((resolve) => {
+          authTimer = setTimeout(() => resolve({ user: null, offline: true }), 5000);
+        }),
+      ]).finally(() => {
+        if (authTimer) clearTimeout(authTimer);
+      });
+    } catch {
+      authResult = { user: null, offline: true };
+    }
+
+    if (authResult?.user) {
+      setGuestSessionFlag(false);
+      await enterAuthenticatedSession(authResult.user, { migrateGuest: isGuestSessionActive() });
+      return;
+    }
+    if (authResult?.offline) {
+      const cachedUser = loadLastUser();
+      if (cachedUser) {
+        await enterAuthenticatedSession(cachedUser, { migrateGuest: false });
+        return;
+      }
+    } else {
+      clearLastUser();
+    }
+
+    if (isGuestSessionActive()) {
+      enterGuestSession({ silent: true });
+      return;
+    }
+    showAuthScreen();
+  } catch (err) {
+    console.error('[FluentIA boot]', err);
+    showAuthScreen();
   }
-  if (isGuestSessionActive()) {
-    enterGuestSession({ silent: true });
-    return;
-  }
-  showAuthScreen();
 }
 
 bootstrap();

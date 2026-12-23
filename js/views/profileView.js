@@ -3,11 +3,11 @@
  * navegação inferior, sem remover nenhuma funcionalidade.
  */
 
-import { getState } from '../services/storage.js?v=20261222o';
-import { escapeHtml } from '../services/speech.js?v=20261222o';
-import { iconSvg } from '../utils/icons.js?v=20261222o';
-import { renderCommunityView } from './communityView.js?v=20261222o';
-import { renderProgressView } from './progressView.js?v=20261222o';
+import { getState } from '../services/storage.js?v=20261223e';
+import { escapeHtml } from '../services/speech.js?v=20261223e';
+import { iconSvg } from '../utils/icons.js?v=20261223e';
+import { renderCommunityView } from './communityView.js?v=20261223e';
+import { renderProgressView } from './progressView.js?v=20261223e';
 
 let activeProfileSection = 'progress';
 
