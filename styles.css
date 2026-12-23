@@ -4734,6 +4734,10 @@ button, input, select, textarea { font-family: inherit; }
 }
 
 .auth-hero-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
   margin-top: 6px;
 }
 .auth-hero-cta {
@@ -4741,6 +4745,15 @@ button, input, select, textarea { font-family: inherit; }
   font-size: 1rem;
   border-radius: 14px;
 }
+.auth-install-btn {
+  padding: 13px 20px;
+  font-size: 0.94rem;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.auth-install-btn[hidden] { display: none; }
 .auth-oddi-note {
   display: flex;
   align-items: flex-start;
@@ -5388,7 +5401,7 @@ html[data-theme='dark'] .profile-tab.active{background:var(--surface-elev);color
   .view-root{padding:10px 12px calc(156px + env(safe-area-inset-bottom))}
 }
 
-/* ================= Tela de loading (v20261223c) =================
+/* ================= Tela de loading (v20261223d) =================
    Splash em tela cheia na identidade cinza/grafite: logo grande com
    anel e margem, nome, barra fina animada e status legível.
    Claro/escuro conforme o tema; saída suave ao abrir o app. */
@@ -5428,4 +5441,30 @@ html[data-theme='dark'] .unit-banner.unit-banner-continuous{background:var(--sur
   .chapter-transition{margin:18px 0 10px}
   .unit-banner.unit-banner-continuous{padding:12px 13px!important;border-radius:14px!important}
 }
+
+/* ================= Instalar como app (PWA) ================= */
+.install-pill-btn{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.install-pill-btn[hidden]{display:none}
+.install-pill-btn.is-native-ready{border-color:var(--primary,#10b981);color:var(--primary-dark,#059669)}
+html[data-theme='dark'] .install-pill-btn.is-native-ready{border-color:#34d399;color:#6ee7b7}
+
+.install-app-card{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--border-strong);border-radius:18px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 0 var(--border)}
+.install-app-card[hidden]{display:none}
+.install-app-copy{display:flex;flex-direction:column;gap:2px;min-width:190px;flex:1}
+.install-app-copy strong{font-size:.94rem;color:var(--text)}
+.install-app-copy span{font-size:.82rem;color:var(--text-muted);line-height:1.4}
+
+.install-platform-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--surface-2);border-radius:12px;padding:4px;margin-bottom:12px}
+.install-plat-tab{border:none;background:transparent;color:var(--text-muted);font-weight:700;font-size:.82rem;padding:8px 6px;border-radius:9px;cursor:pointer}
+.install-plat-tab.active{background:var(--surface);color:var(--text);box-shadow:0 2px 8px rgba(15,23,42,.08)}
+.install-note{font-size:.84rem;line-height:1.45;margin:0 0 12px}
+.install-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.install-steps li{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);font-size:.88rem;line-height:1.45;color:var(--text)}
+.install-step-num{width:24px;height:24px;flex:0 0 24px;border-radius:50%;display:grid;place-items:center;font-size:.78rem;font-weight:800;background:var(--primary,#10b981);color:#fff}
+@media (max-width:640px){
+  .install-app-card .btn{width:100%;justify-content:center}
+  .auth-install-btn{width:100%;justify-content:center}
+  .auth-hero-cta{width:100%;justify-content:center}
+}
+
 

@@ -22,6 +22,10 @@ export function renderProfileView(root, ctx) {
   const name = state.userName || state.name || 'Estudante';
   const initial = String(name).trim().charAt(0).toUpperCase() || 'E';
 
+  const isInstalled =
+    Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches) ||
+    window.navigator.standalone === true;
+
   root.innerHTML = `
     <section class="profile-shell">
       <div class="profile-head">
@@ -31,6 +35,17 @@ export function renderProfileView(root, ctx) {
           <h1 class="profile-title">${escapeHtml(name)}</h1>
           <p class="profile-subtitle">${state.xp || 0} XP · ${state.streak || 0} dia(s) de sequência</p>
         </div>
+      </div>
+
+      <div class="install-app-card" id="profile-install-card" ${isInstalled ? 'hidden' : ''}>
+        <div class="install-app-copy">
+          <strong>Usar como aplicativo no celular</strong>
+          <span>Abre em tela cheia direto da tela inicial, sem precisar de loja.</span>
+        </div>
+        <button class="btn btn-primary btn-sm" data-install-app type="button">
+          ${iconSvg('download', 15)}
+          <span>Instalar app</span>
+        </button>
       </div>
 
       <div class="profile-tabs" role="tablist" aria-label="Seções do perfil">
@@ -45,6 +60,12 @@ export function renderProfileView(root, ctx) {
       <div id="profile-content"></div>
     </section>
   `;
+
+  root.querySelectorAll('[data-install-app]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.dispatchEvent(new CustomEvent('fluentia:install-app'));
+    });
+  });
 
   root.querySelectorAll('[data-profile-section]').forEach((btn) => {
     btn.addEventListener('click', () => {

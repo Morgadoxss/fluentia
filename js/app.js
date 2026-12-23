@@ -26,7 +26,7 @@ import {
   authVerifyEmailCode,
   loadCloudProgress,
   aiTestGeminiKey,
-} from './services/supabaseClient.js?v=20261223c';
+} from './services/supabaseClient.js?v=20261223d';
 import {
   escapeHtml,
   configureSpeechEngine,
@@ -39,13 +39,13 @@ import {
   speakText,
 } from './services/speech.js?v=20261222o';
 import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261222o';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261223c';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261223d';
 import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261222o';
 import { renderPronunciationView } from './views/pronunciationView.js?v=20261222o';
 import { renderReviewView } from './views/reviewView.js?v=20261222o';
 import { setCommunitySubtab } from './views/communityView.js?v=20261222o';
 import { openPlacementModal } from './views/progressView.js?v=20261222o';
-import { renderProfileView, setProfileSection } from './views/profileView.js?v=20261222p';
+import { renderProfileView, setProfileSection } from './views/profileView.js?v=20261223d';
 import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261222o';
 import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261222o';
 import { iconSvg } from './utils/icons.js?v=20261222o';
@@ -54,6 +54,148 @@ const GUEST_SESSION_KEY = 'fluentia_guest_active_v1';
 let activeTab = 'trail';
 let currentUser = null;
 const viewRoot = document.getElementById('view-root');
+let deferredInstallPrompt = null;
+
+function isAppInstalled() {
+  return (
+    Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches) ||
+    window.navigator.standalone === true
+  );
+}
+
+function detectInstallPlatform() {
+  const ua = String(window.navigator.userAgent || '');
+  const isIos =
+    /iphone|ipad|ipod/i.test(ua) ||
+    (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+  if (isIos) return 'ios';
+  if (/android/i.test(ua)) return 'android';
+  return 'desktop';
+}
+
+function syncInstallUi() {
+  const installed = isAppInstalled();
+  const nativeReady = Boolean(deferredInstallPrompt);
+  document.querySelectorAll('[data-install-app]').forEach((btn) => {
+    btn.hidden = installed;
+    btn.classList.toggle('is-native-ready', !installed && nativeReady);
+  });
+  const profileCard = document.getElementById('profile-install-card');
+  if (profileCard) profileCard.hidden = installed;
+}
+
+function openInstallModal(selectedPlatform = detectInstallPlatform()) {
+  const modal = document.getElementById('install-modal');
+  const body = document.getElementById('install-modal-body');
+  if (!modal || !body) return;
+
+  const platform = ['android', 'ios', 'desktop'].includes(selectedPlatform) ? selectedPlatform : 'android';
+  const stepsByPlatform = {
+    android: {
+      note: 'No WhatsApp ou Instagram, toque primeiro nos 3 pontinhos e escolha “Abrir no Chrome”.',
+      steps: [
+        'Abra o FluentIA no <strong>Google Chrome</strong> (ou Edge/Samsung Internet).',
+        'Toque no menu <strong>⋮</strong> no canto superior direito do navegador.',
+        'Toque em <strong>Instalar aplicativo</strong> (ou <em>Adicionar à tela inicial</em>) e confirme.',
+      ],
+    },
+    ios: {
+      note: 'No iPhone, a instalação funciona pelo Safari. Se abriu dentro do WhatsApp, toque em “Abrir no Safari”.',
+      steps: [
+        'Abra o FluentIA no <strong>Safari</strong>.',
+        'Toque no ícone de <strong>Compartilhar</strong> (quadrado com seta pra cima) na barra do navegador.',
+        'Role e toque em <strong>Adicionar à Tela de Início</strong> e depois em <strong>Adicionar</strong>.',
+      ],
+    },
+    desktop: {
+      note: 'Funciona no Chrome, Edge ou Brave como janela independente.',
+      steps: [
+        'Clique no ícone de <strong>Instalar</strong> (computador/seta) na barra de endereço do navegador.',
+        'Ou abra o menu <strong>⋮</strong> → <strong>Salvar e compartilhar</strong> → <strong>Instalar FluentIA</strong>.',
+        'Confirme para abrir o app direto pelo atalho na área de trabalho.',
+      ],
+    },
+  };
+  const info = stepsByPlatform[platform];
+
+  body.innerHTML = `
+    ${
+      deferredInstallPrompt
+        ? `<button class="btn btn-primary" id="install-modal-native-btn" type="button" style="width:100%;margin-bottom:12px;">
+            ${iconSvg('download', 16)}
+            <span>Instalar agora em 1 clique</span>
+          </button>`
+        : ''
+    }
+    <div class="install-platform-tabs" role="tablist" aria-label="Escolher aparelho">
+      <button class="install-plat-tab ${platform === 'android' ? 'active' : ''}" data-install-plat="android" type="button" role="tab" aria-selected="${platform === 'android'}">Android</button>
+      <button class="install-plat-tab ${platform === 'ios' ? 'active' : ''}" data-install-plat="ios" type="button" role="tab" aria-selected="${platform === 'ios'}">iPhone (iOS)</button>
+      <button class="install-plat-tab ${platform === 'desktop' ? 'active' : ''}" data-install-plat="desktop" type="button" role="tab" aria-selected="${platform === 'desktop'}">Computador</button>
+    </div>
+    <p class="install-note muted">${info.note}</p>
+    <ol class="install-steps">
+      ${info.steps
+        .map(
+          (step, i) => `
+          <li>
+            <span class="install-step-num" aria-hidden="true">${i + 1}</span>
+            <span>${step}</span>
+          </li>`
+        )
+        .join('')}
+    </ol>
+  `;
+
+  body.querySelector('#install-modal-native-btn')?.addEventListener('click', async () => {
+    modal.hidden = true;
+    await triggerAppInstall();
+  });
+  body.querySelectorAll('[data-install-plat]').forEach((btn) => {
+    btn.addEventListener('click', () => openInstallModal(btn.dataset.installPlat));
+  });
+
+  modal.hidden = false;
+}
+
+async function triggerAppInstall() {
+  if (isAppInstalled()) {
+    showToast('O FluentIA já está instalado neste aparelho!', 'ok');
+    syncInstallUi();
+    return;
+  }
+  if (deferredInstallPrompt) {
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    try {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      syncInstallUi();
+      if (choice?.outcome === 'accepted') {
+        showToast('Instalando o FluentIA na sua tela inicial...', 'ok');
+      }
+      return;
+    } catch {
+      syncInstallUi();
+    }
+  }
+  openInstallModal();
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  syncInstallUi();
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  syncInstallUi();
+  const modal = document.getElementById('install-modal');
+  if (modal) modal.hidden = true;
+  showToast('FluentIA instalado no seu celular!', 'ok');
+});
+
+window.matchMedia?.('(display-mode: standalone)')?.addEventListener?.('change', syncInstallUi);
 
 function setGuestSessionFlag(active) {
   try {
@@ -258,6 +400,7 @@ function syncHud() {
   const badge = document.getElementById('nav-mistakes-badge');
   badge.hidden = openMistakes === 0;
   badge.textContent = String(openMistakes);
+  syncInstallUi();
 }
 
 // Modal: Selecionar Tutor
@@ -683,8 +826,15 @@ function wireGlobalEvents() {
     openPlacementModal({ showToast, onDone: renderCurrentView });
   });
 
+  document.getElementById('btn-install-app')?.addEventListener('click', triggerAppInstall);
+  document.getElementById('btn-auth-install-app')?.addEventListener('click', triggerAppInstall);
+  document.getElementById('install-modal-close')?.addEventListener('click', () => {
+    document.getElementById('install-modal').hidden = true;
+  });
+  document.addEventListener('fluentia:install-app', triggerAppInstall);
+
   // Fechar modais clicando fora
-  ['ai-modal', 'tutor-modal', 'cert-modal'].forEach((id) => {
+  ['ai-modal', 'tutor-modal', 'cert-modal', 'install-modal'].forEach((id) => {
     document.getElementById(id)?.addEventListener('click', (e) => {
       if (e.target.id === id) e.currentTarget.hidden = true;
     });
@@ -693,7 +843,7 @@ function wireGlobalEvents() {
   // Atalho Esc para fechar modais informativos
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      ['ai-modal', 'tutor-modal', 'cert-modal'].forEach((id) => {
+      ['ai-modal', 'tutor-modal', 'cert-modal', 'install-modal'].forEach((id) => {
         const el = document.getElementById(id);
         if (el && !el.hidden) el.hidden = true;
       });
@@ -1187,6 +1337,7 @@ async function bootstrap() {
   syncHud();
   wireGlobalEvents();
   wireAuthEvents();
+  syncInstallUi();
 
   const bootParams = new URLSearchParams(window.location.search);
   if (bootParams.get('sandbox') === '1') {
