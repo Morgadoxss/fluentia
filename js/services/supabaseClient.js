@@ -5,24 +5,61 @@
  * - Em desenvolvimento local com `node server.mjs`: detecta `/api/health` e funciona igual.
  */
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { analyzeEnglish } from './localAiEngine.js?v=20261222m';
-import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261222m';
+import { analyzeEnglish } from './localAiEngine.js?v=20261223e';
+import { handlePortugueseTurn } from './bilingualAssistant.js?v=20261223e';
 
 export const SUPABASE_URL = 'https://igyzounaknumtjqaxhjj.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_qgJFyQ2JhUTzqp_tbLfuEQ_L8IlF6ax';
 
-let supabase = null;
+const SUPABASE_SDK_CDNS = [
+  'https://esm.sh/@supabase/supabase-js@2.49.4',
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm',
+];
+
+let createClientFnPromise = null;
 let modePromise = null;
+
+function withTimeout(promise, ms, fallbackValue) {
+  let timer = null;
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(fallbackValue), ms);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+function loadSupabaseCreateClient() {
+  if (createClientFnPromise) return createClientFnPromise;
+  createClientFnPromise = (async () => {
+    for (const url of SUPABASE_SDK_CDNS) {
+      try {
+        const mod = await withTimeout(import(url), 4500, null);
+        if (typeof mod?.createClient === 'function') return mod.createClient;
+      } catch {
+        // tenta próximo CDN
+      }
+    }
+    return null;
+  })();
+  return createClientFnPromise;
+}
 
 function isStaticHost() {
   const host = window.location.hostname.toLowerCase();
   return host.endsWith('.github.io') || host.endsWith('.pages.dev') || host.endsWith('.netlify.app');
 }
 
-export function getSupabase() {
-  if (!supabase) {
-    supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+export async function getSupabase() {
+  if (globalThis.__fluentiaSupabaseClient) {
+    return globalThis.__fluentiaSupabaseClient;
+  }
+  const createClient = await loadSupabaseCreateClient();
+  if (!createClient) return null;
+  if (!globalThis.__fluentiaSupabaseClient) {
+    globalThis.__fluentiaSupabaseClient = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
@@ -30,7 +67,7 @@ export function getSupabase() {
       },
     });
   }
-  return supabase;
+  return globalThis.__fluentiaSupabaseClient;
 }
 
 export async function getBackendMode() {
@@ -71,11 +108,19 @@ export async function authGetCurrentUser() {
   if (mode === 'local-server') {
     const res = await fetch('/api/auth/me');
     const data = await res.json();
-    return { mode, user: data?.authenticated ? data.user : null };
+    return { mode, user: data?.authenticated ? data.user : null, offline: false };
   }
-  const sb = getSupabase();
-  const { data } = await sb.auth.getSession();
-  return { mode, user: mapSupabaseUser(data?.session?.user) };
+  const sb = await getSupabase();
+  if (!sb) return { mode, user: null, offline: true };
+  try {
+    const result = await withTimeout(sb.auth.getSession(), 4000, { __timeout: true });
+    if (result?.__timeout || result?.error) {
+      return { mode, user: null, offline: true };
+    }
+    return { mode, user: mapSupabaseUser(result?.data?.session?.user), offline: false };
+  } catch {
+    return { mode, user: null, offline: true };
+  }
 }
 
 function translateAuthError(err) {
@@ -105,7 +150,10 @@ export async function authSendEmailCode(email, { name = '' } = {}) {
   const redirectUrl = `${window.location.origin}${window.location.pathname}`;
   const options = { shouldCreateUser: true, emailRedirectTo: redirectUrl };
   if (cleanName) options.data = { full_name: cleanName };
-  const sb = getSupabase();
+  const sb = await getSupabase();
+  if (!sb) {
+    throw new Error('Sem conexão com o servidor de login agora. Verifique sua internet ou use "Testar agora sem conta".');
+  }
   const { error } = await sb.auth.signInWithOtp({
     email: cleanEmail,
     options,
@@ -128,7 +176,10 @@ export async function authVerifyEmailCode(email, code, { name = '' } = {}) {
     throw new Error('Digite os 6 a 8 dígitos do código recebido no e-mail.');
   }
 
-  const sb = getSupabase();
+  const sb = await getSupabase();
+  if (!sb) {
+    throw new Error('Sem conexão com o servidor de login agora. Verifique sua internet ou use "Testar agora sem conta".');
+  }
   let verifiedData = null;
   let lastErr = null;
   for (const type of ['email', 'signup', 'recovery']) {
@@ -164,8 +215,10 @@ export async function authLogout() {
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     return;
   }
-  const sb = getSupabase();
-  await sb.auth.signOut().catch(() => {});
+  const sb = await getSupabase();
+  if (sb) {
+    await sb.auth.signOut().catch(() => {});
+  }
 }
 
 export async function loadCloudProgress(userId) {
@@ -178,14 +231,19 @@ export async function loadCloudProgress(userId) {
   }
   if (!userId || userId === 'guest_local') return null;
   try {
-    const sb = getSupabase();
-    const { data, error } = await sb
-      .from('fluentia_progress')
-      .select('state')
-      .eq('user_id', userId)
-      .maybeSingle();
-    if (error || !data?.state) return null;
-    return data.state;
+    const sb = await getSupabase();
+    if (!sb) return null;
+    const result = await withTimeout(
+      sb
+        .from('fluentia_progress')
+        .select('state')
+        .eq('user_id', userId)
+        .maybeSingle(),
+      3500,
+      null
+    );
+    if (!result || result.error || !result.data?.state) return null;
+    return result.data.state;
   } catch {
     return null;
   }
@@ -203,7 +261,8 @@ export async function saveCloudProgress(userId, safeState) {
   }
   if (!userId || userId === 'guest_local') return;
   try {
-    const sb = getSupabase();
+    const sb = await getSupabase();
+    if (!sb) return;
     await sb.from('fluentia_progress').upsert({
       user_id: userId,
       state: safeState,

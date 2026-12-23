@@ -150,3 +150,17 @@ test('tela de loading em tela cheia, sem caixinha nem texto cortado', () => {
   assert.match(css, /\.boot-screen\.is-leaving\{opacity:0/);
   assert.match(app, /function hideBootScreen\(\)/);
 });
+
+test('boot não trava em CDN externa, versão mista ou erro de inicialização', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  const sb = readFileSync(new URL('../js/services/supabaseClient.js', import.meta.url), 'utf8');
+  const social = readFileSync(new URL('../js/services/socialService.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(sb, /import\s*\{\s*createClient\s*\}\s*from\s*'https:\/\/esm\.sh/);
+  assert.match(sb, /cdn\.jsdelivr\.net/);
+  assert.match(sb, /__fluentiaSupabaseClient/);
+  assert.match(social, /await getSupabase\(\)/);
+  assert.match(html, /id="boot-retry-btn"/);
+  assert.match(app, /console\.error\('\[FluentIA boot\]'/);
+});
+

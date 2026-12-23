@@ -4,7 +4,7 @@
  * e cai suavemente para modo local / peers da semana quando offline ou visitante.
  */
 
-import { getSupabase, getBackendMode } from './supabaseClient.js?v=20261223a';
+import { getSupabase, getBackendMode } from './supabaseClient.js?v=20261223e';
 
 export const LEAGUES = [
   { id: 'bronze', order: 1, icon: '🥉', name: 'Bronze', minPromoXp: 150, rewardXp: 120, color: '#cd7f32' },
@@ -125,7 +125,8 @@ async function canUseSupabaseAuth() {
     if (!navigator.onLine) return { ok: false, user: null, sb: null };
     const mode = await getBackendMode();
     if (mode !== 'supabase') return { ok: false, user: null, sb: null };
-    const sb = getSupabase();
+    const sb = await getSupabase();
+    if (!sb) return { ok: false, user: null, sb: null };
     const { data } = await sb.auth.getSession();
     const user = data?.session?.user || null;
     if (!user) return { ok: false, user: null, sb: null };
