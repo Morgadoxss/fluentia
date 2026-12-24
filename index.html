@@ -7,7 +7,7 @@
   <meta name="description" content="Trilha prática de inglês e espanhol rumo à fluência funcional (B2), com áudio desde a primeira aula, revisão espaçada dos seus erros reais e Modo Dante. Constância diária, sem promessa milagrosa." />
   <meta property="og:title" content="FluentIA — Inglês e Espanhol, do básico à fluência funcional" />
   <meta property="og:description" content="Trilha prática de inglês e espanhol rumo à fluência funcional (B2), com áudio e revisão dos seus erros reais." />
-  <meta name="theme-color" content="#3f3f46" />
+  <meta name="theme-color" id="meta-theme-color" content="#f4f4f5" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="FluentIA" />
@@ -34,17 +34,20 @@
     // Tema claro cinza (v20261222o) antes da pintura: primeira abertura
     // desta versão é clara mesmo com escuro salvo; depois o toggle manda.
     try {
+      var __t = 'light';
       if (localStorage.getItem('fluentia_theme_v6_grey') !== '1') {
         localStorage.setItem('fluentia_theme_v6_grey', '1');
         localStorage.setItem('fluentia_theme_v4_preview', 'light');
         localStorage.setItem('fluentia_theme_v5_preview', '1');
-        document.documentElement.setAttribute('data-theme', 'light');
       } else if (localStorage.getItem('fluentia_theme_v4_preview') === 'dark') {
-        document.documentElement.setAttribute('data-theme', 'dark');
-      } else {
-        document.documentElement.setAttribute('data-theme', 'light');
+        __t = 'dark';
       }
-    } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+      document.documentElement.setAttribute('data-theme', __t);
+      var __m = document.getElementById('meta-theme-color');
+      if (__m) __m.setAttribute('content', __t === 'dark' ? '#18181b' : '#f4f4f5');
+    } catch (e) {
+      document.documentElement.setAttribute('data-theme', 'light');
+    }
   </script>
   <link rel="stylesheet" href="./styles.css?v=20261223e" />
 </head>
@@ -438,6 +441,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261223e"></script>
+  <script type="module" src="./js/app.js?v=20261223f"></script>
 </body>
 </html>

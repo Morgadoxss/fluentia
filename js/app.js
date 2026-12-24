@@ -334,6 +334,8 @@ function syncHud() {
   } catch { /* ignore */ }
   const activeTheme = state.theme === 'dark' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', activeTheme);
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeMeta) themeMeta.setAttribute('content', activeTheme === 'dark' ? '#18181b' : '#f4f4f5');
 
   // Idioma ativo
   document.querySelectorAll('[data-switch-lang]').forEach((btn) => {
