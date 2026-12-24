@@ -1045,6 +1045,7 @@ function wireGlobalEvents() {
 
 // Saída suave da tela de loading: desvanece por cima da tela seguinte.
 function hideBootScreen() {
+  window.__fluentiaBootReady = true;
   const boot = document.getElementById('boot-screen');
   if (!boot || boot.hidden) return;
   boot.classList.add('is-leaving');
@@ -1292,11 +1293,12 @@ function showAppShell() {
   }
 }
 
-async function enterAuthenticatedSession(user, { migrateGuest = false } = {}) {
+async function enterAuthenticatedSession(user, { migrateGuest = false, skipCloud = false } = {}) {
   setGuestSessionFlag(false);
   saveLastUser(user);
   currentUser = user;
-  const serverState = await loadCloudProgress(user?.id);
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const serverState = skipCloud || isOffline ? null : await loadCloudProgress(user?.id);
   const { migrated } = initUserSession(user, serverState, { migrateGuest }) || {};
   showAppShell();
   if (migrated) {
@@ -1541,18 +1543,20 @@ async function bootstrap() {
     }
 
     let authResult = { user: null, offline: true };
-    try {
-      let authTimer = null;
-      authResult = await Promise.race([
-        authGetCurrentUser(),
-        new Promise((resolve) => {
-          authTimer = setTimeout(() => resolve({ user: null, offline: true }), 5000);
-        }),
-      ]).finally(() => {
-        if (authTimer) clearTimeout(authTimer);
-      });
-    } catch {
-      authResult = { user: null, offline: true };
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      try {
+        let authTimer = null;
+        authResult = await Promise.race([
+          authGetCurrentUser(),
+          new Promise((resolve) => {
+            authTimer = setTimeout(() => resolve({ user: null, offline: true }), 3000);
+          }),
+        ]).finally(() => {
+          if (authTimer) clearTimeout(authTimer);
+        });
+      } catch {
+        authResult = { user: null, offline: true };
+      }
     }
 
     if (authResult?.user) {
@@ -1563,7 +1567,7 @@ async function bootstrap() {
     if (authResult?.offline) {
       const cachedUser = loadLastUser();
       if (cachedUser) {
-        await enterAuthenticatedSession(cachedUser, { migrateGuest: false });
+        await enterAuthenticatedSession(cachedUser, { migrateGuest: false, skipCloud: true });
         return;
       }
     } else {

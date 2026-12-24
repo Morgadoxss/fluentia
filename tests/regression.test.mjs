@@ -197,3 +197,49 @@ test('sem zoom, topo enxuto estilo Busuu e seletor de nível em bottom sheet', (
   assert.match(css, /\.busuu-level-trigger/);
 });
 
+test('boot offline: sw.js pré-cacheia 100% do grafo inicial e retry não apaga cache sem rede', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  const sb = readFileSync(new URL('../js/services/supabaseClient.js', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+
+  // Coleta todos os arquivos de inicialização (CSS + grafo estático de imports JS).
+  const rootDir = new URL('../', import.meta.url);
+  const visited = new Set();
+  const discovered = new Set();
+  const walk = (relUrl) => {
+    if (visited.has(relUrl)) return;
+    visited.add(relUrl);
+    discovered.add(relUrl);
+    const cleanRel = relUrl.replace(/^\.\//, '').split('?')[0];
+    const baseUrl = new URL(cleanRel, rootDir);
+    const src = readFileSync(baseUrl, 'utf8');
+    const re = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"](\.\.?\/[^'"]+)['"]/g;
+    let m;
+    while ((m = re.exec(src))) {
+      const targetUrl = new URL(m[1], baseUrl);
+      const rel = `./${targetUrl.pathname.slice(rootDir.pathname.length)}${targetUrl.search}`;
+      walk(rel);
+    }
+  };
+  const cssMatch = html.match(/href="(\.\/styles\.css\?v=[^"]+)"/);
+  const entryMatch = html.match(/<script type="module" src="(\.\/js\/app\.js\?v=[^"]+)"/);
+  assert.ok(cssMatch, 'styles.css versionado deve estar no index.html');
+  assert.ok(entryMatch, 'js/app.js versionado deve estar no index.html');
+  discovered.add(cssMatch[1]);
+  walk(entryMatch[1]);
+
+  const shellMatch = sw.match(/const APP_SHELL = \[([\s\S]*?)\];/);
+  assert.ok(shellMatch, 'APP_SHELL deve existir em sw.js');
+  const shellItems = new Set([...shellMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]));
+  const missing = [...discovered].filter((u) => !shellItems.has(u));
+  assert.deepEqual(missing, [], `Arquivos iniciais ausentes do APP_SHELL: ${missing.join(', ')}`);
+
+  assert.match(sw, /function fetchWithTimeout\(/);
+  assert.match(sw, /url\.searchParams\.has\('v'\)/);
+  assert.match(html, /manifest\.json\?ping=/);
+  assert.match(html, /__fluentiaModuleError/);
+  assert.match(sb, /navigator\.onLine === false/);
+  assert.match(sb, /createClientFnPromise = null/);
+  assert.match(app, /skipCloud = false/);
+});

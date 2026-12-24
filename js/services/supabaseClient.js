@@ -32,16 +32,20 @@ function withTimeout(promise, ms, fallbackValue) {
 }
 
 function loadSupabaseCreateClient() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return Promise.resolve(null);
+  }
   if (createClientFnPromise) return createClientFnPromise;
   createClientFnPromise = (async () => {
     for (const url of SUPABASE_SDK_CDNS) {
       try {
-        const mod = await withTimeout(import(url), 4500, null);
+        const mod = await withTimeout(import(url), 2500, null);
         if (typeof mod?.createClient === 'function') return mod.createClient;
       } catch {
         // tenta próximo CDN
       }
     }
+    createClientFnPromise = null;
     return null;
   })();
   return createClientFnPromise;
@@ -71,6 +75,7 @@ export async function getSupabase() {
 }
 
 export async function getBackendMode() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'supabase';
   if (modePromise) return modePromise;
   modePromise = (async () => {
     if (isStaticHost()) return 'supabase';
@@ -104,6 +109,9 @@ function mapSupabaseUser(user) {
 }
 
 export async function authGetCurrentUser() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { mode: 'supabase', user: null, offline: true };
+  }
   const mode = await getBackendMode();
   if (mode === 'local-server') {
     const res = await fetch('/api/auth/me');
@@ -113,7 +121,7 @@ export async function authGetCurrentUser() {
   const sb = await getSupabase();
   if (!sb) return { mode, user: null, offline: true };
   try {
-    const result = await withTimeout(sb.auth.getSession(), 4000, { __timeout: true });
+    const result = await withTimeout(sb.auth.getSession(), 2500, { __timeout: true });
     if (result?.__timeout || result?.error) {
       return { mode, user: null, offline: true };
     }
@@ -222,6 +230,7 @@ export async function authLogout() {
 }
 
 export async function loadCloudProgress(userId) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
   const mode = await getBackendMode();
   if (mode === 'local-server') {
     const res = await fetch('/api/progress');
