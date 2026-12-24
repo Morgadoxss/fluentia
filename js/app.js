@@ -39,15 +39,16 @@ import {
   speakText,
 } from './services/speech.js?v=20261223e';
 import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261223e';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261223h';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261224b';
 import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261223e';
 import { renderPronunciationView } from './views/pronunciationView.js?v=20261223e';
 import { renderReviewView } from './views/reviewView.js?v=20261223e';
-import { setCommunitySubtab } from './views/communityView.js?v=20261223e';
+import { setCommunitySubtab } from './views/communityView.js?v=20261224b';
 import { openPlacementModal } from './views/progressView.js?v=20261223e';
-import { renderProfileView, setProfileSection } from './views/profileView.js?v=20261223e';
+import { renderProfileView, setProfileSection } from './views/profileView.js?v=20261224b';
 import { isOnline, subscribeOnlineStatus } from './services/offlineManager.js?v=20261223e';
 import { syncLeaderboardEntry, lookupBuddyByCode, syncBuddyProfile } from './services/socialService.js?v=20261223e';
+import { unlockSfx } from './services/sfx.js?v=20261224b';
 import { iconSvg } from './utils/icons.js?v=20261223e';
 
 const GUEST_SESSION_KEY = 'fluentia_guest_active_v1';
@@ -702,6 +703,9 @@ function wireGlobalEvents() {
   });
 
   lockAppZoom();
+  ['pointerdown', 'touchstart', 'keydown'].forEach((evt) => {
+    document.addEventListener(evt, () => unlockSfx(), { once: true, passive: true });
+  });
 
   const langPickerBtn = document.getElementById('btn-lang-picker');
   const langPopover = document.getElementById('lang-picker-popover');
