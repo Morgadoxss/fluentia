@@ -39,7 +39,7 @@ import {
   speakText,
 } from './services/speech.js?v=20261223e';
 import { GEMINI_LIVE_VOICES } from './services/geminiLiveClient.js?v=20261223e';
-import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261223e';
+import { renderTrailView, openLessonPlayer } from './views/trailView.js?v=20261223h';
 import { renderChatView, setChatMode, stopLiveVoiceSession } from './views/chatView.js?v=20261223e';
 import { renderPronunciationView } from './views/pronunciationView.js?v=20261223e';
 import { renderReviewView } from './views/reviewView.js?v=20261223e';
@@ -316,6 +316,56 @@ function renderCurrentView() {
   else if (activeTab === 'profile') renderProfileView(viewRoot, ctx);
 }
 
+function renderCircularFlagSvg(lang = 'en', accent = '') {
+  if (lang === 'es') {
+    if (accent === 'es-MX') {
+      return '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="11" height="32" fill="#16a34a"/><rect x="11" y="0" width="10" height="32" fill="#ffffff"/><rect x="21" y="0" width="11" height="32" fill="#dc2626"/><circle cx="16" cy="16" r="2.8" fill="#854d0e"/></svg>';
+    }
+    return '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" fill="#dc2626"/><rect x="0" y="8" width="32" height="16" fill="#facc15"/><circle cx="10" cy="16" r="2.4" fill="#b91c1c" opacity="0.85"/></svg>';
+  }
+  if (accent === 'en-GB') {
+    return '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" fill="#1e3a8a"/><path d="M0 0L32 32M32 0L0 32" stroke="#ffffff" stroke-width="6"/><path d="M0 0L32 32M32 0L0 32" stroke="#dc2626" stroke-width="2.4"/><path d="M16 0V32M0 16H32" stroke="#ffffff" stroke-width="9"/><path d="M16 0V32M0 16H32" stroke="#dc2626" stroke-width="5"/></svg>';
+  }
+  return '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="0" y="0" width="32" height="32" fill="#ffffff"/><rect x="0" y="0" width="32" height="4" fill="#dc2626"/><rect x="0" y="8" width="32" height="4" fill="#dc2626"/><rect x="0" y="16" width="32" height="4" fill="#dc2626"/><rect x="0" y="24" width="32" height="4" fill="#dc2626"/><rect x="0" y="0" width="16" height="16" fill="#1e3a8a"/><circle cx="4.5" cy="4.5" r="1.1" fill="#ffffff"/><circle cx="10.5" cy="4.5" r="1.1" fill="#ffffff"/><circle cx="7.5" cy="8" r="1.1" fill="#ffffff"/><circle cx="4.5" cy="11.5" r="1.1" fill="#ffffff"/><circle cx="10.5" cy="11.5" r="1.1" fill="#ffffff"/></svg>';
+}
+
+let zoomLockBound = false;
+function lockAppZoom() {
+  if (zoomLockBound) return;
+  zoomLockBound = true;
+  const prevent = (e) => e.preventDefault();
+  document.addEventListener('gesturestart', prevent, { passive: false });
+  document.addEventListener('gesturechange', prevent, { passive: false });
+  document.addEventListener('gestureend', prevent, { passive: false });
+  document.addEventListener(
+    'touchmove',
+    (e) => {
+      if (e.touches && e.touches.length > 1) e.preventDefault();
+    },
+    { passive: false }
+  );
+  let lastTouchEnd = 0;
+  document.addEventListener(
+    'touchend',
+    (e) => {
+      const now = Date.now();
+      const interactive = e.target?.closest?.('button, a, input, textarea, select, label, [role="button"]');
+      if (now - lastTouchEnd <= 300 && !interactive) {
+        e.preventDefault();
+      }
+      lastTouchEnd = now;
+    },
+    { passive: false }
+  );
+  document.addEventListener(
+    'wheel',
+    (e) => {
+      if (e.ctrlKey) e.preventDefault();
+    },
+    { passive: false }
+  );
+}
+
 const THEME_PREVIEW_KEY = 'fluentia_theme_v6_grey';
 function syncHud() {
   let state = getState();
@@ -337,9 +387,23 @@ function syncHud() {
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   if (themeMeta) themeMeta.setAttribute('content', activeTheme === 'dark' ? '#18181b' : '#f4f4f5');
 
-  // Idioma ativo
+  // Idioma ativo e bandeira circular estilo Busuu
   document.querySelectorAll('[data-switch-lang]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.switchLang === lang);
+  });
+  const activeAccent = state.accent || (lang === 'es' ? 'es-ES' : 'en-US');
+  const flagEl = document.getElementById('hud-lang-flag');
+  if (flagEl) flagEl.innerHTML = renderCircularFlagSvg(lang, activeAccent);
+  const codeEl = document.getElementById('hud-lang-code');
+  if (codeEl) codeEl.textContent = lang.toUpperCase();
+  const enPreview = document.querySelector('[data-flag-preview="en"]');
+  if (enPreview) enPreview.innerHTML = renderCircularFlagSvg('en', state.accent === 'en-GB' ? 'en-GB' : lang === 'en' ? 'en-US' : 'en-GB');
+  const esPreview = document.querySelector('[data-flag-preview="es"]');
+  if (esPreview) esPreview.innerHTML = renderCircularFlagSvg('es', state.accent === 'es-MX' ? 'es-MX' : 'es-ES');
+  document.querySelectorAll('[data-pick-accent]').forEach((btn) => {
+    const val = btn.dataset.pickAccent;
+    const isSelected = lang === 'es' ? val === (state.accent === 'es-MX' ? 'es-MX' : 'es-ES') : val === (state.accent === 'en-GB' ? 'en-GB' : 'en-US');
+    btn.classList.toggle('active', isSelected);
   });
 
   // Nível (sem emoji para nunca cortar "(A1–A2)")
@@ -416,6 +480,17 @@ function syncHud() {
   const sandboxBanner = document.getElementById('sandbox-banner');
   if (sandboxBanner) sandboxBanner.hidden = !currentUser?.isSandbox;
   if (logoutBtn) logoutBtn.hidden = Boolean(currentUser?.isGuest);
+
+  const popUserName = document.getElementById('pop-user-name');
+  const popUserStats = document.getElementById('pop-user-stats');
+  const popAccentLabel = document.getElementById('pop-accent-label');
+  const popGuestSignup = document.getElementById('pop-guest-signup');
+  const popLogout = document.getElementById('pop-logout');
+  if (popUserName) popUserName.textContent = uName;
+  if (popUserStats) popUserStats.textContent = `${state.xp || 0} XP · ${state.dailyXp || 0}/${state.dailyGoal || 80} hoje`;
+  if (popAccentLabel) popAccentLabel.textContent = lang === 'es' ? (state.accent === 'es-MX' ? 'MX' : 'ES') : (state.accent === 'en-GB' ? 'UK' : 'US');
+  if (popGuestSignup) popGuestSignup.hidden = !currentUser?.isGuest || Boolean(currentUser?.isSandbox);
+  if (popLogout) popLogout.hidden = Boolean(currentUser?.isGuest);
 
   // Tema (ícones SVG limpos)
   const themeMarkup = iconSvg(activeTheme === 'dark' ? 'sun' : 'moon', 15);
@@ -626,14 +701,102 @@ function wireGlobalEvents() {
     document.getElementById('tutor-modal').hidden = true;
   });
 
+  lockAppZoom();
+
+  const langPickerBtn = document.getElementById('btn-lang-picker');
+  const langPopover = document.getElementById('lang-picker-popover');
+  const userPill = document.getElementById('hud-user-pill');
+  const accountPopover = document.getElementById('account-menu-popover');
+  const closeHeaderPopovers = () => {
+    if (langPopover) langPopover.hidden = true;
+    if (accountPopover) accountPopover.hidden = true;
+    if (langPickerBtn) langPickerBtn.setAttribute('aria-expanded', 'false');
+    if (userPill) userPill.setAttribute('aria-expanded', 'false');
+  };
+
+  langPickerBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const willOpen = Boolean(langPopover?.hidden);
+    closeHeaderPopovers();
+    if (langPopover && willOpen) {
+      langPopover.hidden = false;
+      langPickerBtn.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  const toggleAccountPopover = (e) => {
+    if (e.target?.closest?.('#btn-logout, #btn-guest-signup')) return;
+    e.stopPropagation();
+    const willOpen = Boolean(accountPopover?.hidden);
+    closeHeaderPopovers();
+    if (accountPopover && willOpen) {
+      accountPopover.hidden = false;
+      userPill?.setAttribute('aria-expanded', 'true');
+    }
+  };
+  userPill?.addEventListener('click', toggleAccountPopover);
+  userPill?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      if (e.target?.closest?.('#btn-logout, #btn-guest-signup')) return;
+      e.preventDefault();
+      toggleAccountPopover(e);
+    }
+  });
+
+  document.getElementById('pop-open-profile')?.addEventListener('click', () => {
+    closeHeaderPopovers();
+    navigate('profile');
+  });
+  document.getElementById('pop-toggle-accent')?.addEventListener('click', () => {
+    document.getElementById('btn-accent-toggle')?.click();
+  });
+  document.getElementById('pop-install-app')?.addEventListener('click', closeHeaderPopovers);
+  document.getElementById('pop-guest-signup')?.addEventListener('click', () => {
+    closeHeaderPopovers();
+    document.getElementById('btn-guest-signup')?.click();
+  });
+  document.getElementById('pop-logout')?.addEventListener('click', () => {
+    closeHeaderPopovers();
+    document.getElementById('btn-logout')?.click();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target?.closest?.('.app-dock-header')) closeHeaderPopovers();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeHeaderPopovers();
+  });
+
   document.querySelectorAll('[data-switch-lang]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const nextLang = btn.dataset.switchLang;
+      closeHeaderPopovers();
       if (getState().activeLanguage === nextLang) return;
       stopLiveVoiceSession();
       setActiveLanguage(nextLang);
       const langObj = LANGUAGES.find((l) => l.id === nextLang);
       showToast(`Idioma alterado para ${langObj ? `${langObj.flag} ${langObj.name}` : nextLang}!`, 'ok');
+      renderCurrentView();
+    });
+  });
+
+  document.querySelectorAll('[data-pick-accent]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextAccent = btn.dataset.pickAccent;
+      const targetLang = nextAccent.startsWith('es-') ? 'es' : 'en';
+      if (getState().activeLanguage !== targetLang) {
+        stopLiveVoiceSession();
+        setActiveLanguage(targetLang);
+      }
+      updateSettings({ accent: nextAccent });
+      const labels = {
+        'en-US': 'Inglês · Americano (US)',
+        'en-GB': 'Inglês · Britânico (UK)',
+        'es-ES': 'Espanhol · Espanha (ES)',
+        'es-MX': 'Espanhol · América Latina (MX)',
+      };
+      showToast(`Sotaque alterado para ${labels[nextAccent] || nextAccent}`, 'ok');
+      closeHeaderPopovers();
       renderCurrentView();
     });
   });

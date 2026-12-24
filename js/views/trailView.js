@@ -137,6 +137,7 @@ function getWordBankOrder(exIndex, ex) {
 
 let activePlayer = null;
 let playerKeyHandler = null;
+let levelSheetEscHandler = null;
 const chapterOpenState = new Map(); // `${lang}:${level}:${ch.id}` -> boolean
 
 function renderConfettiBurst() {
@@ -312,18 +313,77 @@ export function renderTrailView(root, { showToast, navigate }) {
   root.innerHTML = `
     <div class="trail-workspace">
       <div class="trail-stage">
-        <div class="trail-topbar">
-          <div>
-            <h1>Trilha de ${langBadge(lang)} ${langName}</h1>
-            <p class="muted">${escapeHtml(levelMeta.name)} (${escapeHtml(levelMeta.cefr)}) · ${lvlProg.done}/${lvlProg.total} lições</p>
+        <div class="busuu-trail-header">
+          <div class="busuu-level-row">
+            <button
+              class="busuu-level-trigger"
+              id="trail-level-trigger"
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="trail-level-sheet"
+            >
+              <span class="busuu-level-name">${escapeHtml(levelMeta.name)}</span>
+              ${levelMeta.id === 'nativo' ? '' : `<span class="busuu-level-cefr">${escapeHtml(levelMeta.cefr)}</span>`}
+              ${iconSvg('chevronDown', 20, 'busuu-level-chevron')}
+            </button>
+            <span class="busuu-level-lessons-meta">${lvlProg.done}/${lvlProg.total} lições</span>
+          </div>
+          <div
+            class="busuu-progress-track"
+            role="progressbar"
+            aria-label="Progresso em ${escapeHtml(levelMeta.name)}"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="${lvlProg.percent}"
+          >
+            <div class="busuu-progress-bar" style="width:${lvlProg.percent}%;"></div>
+            <span class="busuu-progress-pill">${lvlProg.percent}%</span>
           </div>
         </div>
 
-        <div class="trail-level-chips" role="tablist" aria-label="Escolher nível">
-          ${levels.map((lvl) => {
-            const isActive = lvl.id === state.activeLevel;
-            return `<button class="trail-level-chip ${isActive ? 'active' : ''}" style="--lvl-color:${lvl.color}" data-level-id="${lvl.id}" type="button" role="tab" aria-selected="${isActive}">${escapeHtml(lvl.name)}</button>`;
-          }).join('')}
+        <div class="busuu-level-sheet-backdrop" id="trail-level-sheet" hidden>
+          <div class="busuu-level-sheet" role="dialog" aria-modal="true" aria-labelledby="trail-level-sheet-title">
+            <div class="busuu-sheet-handle" aria-hidden="true"></div>
+            <div class="busuu-sheet-head">
+              <div>
+                <h2 id="trail-level-sheet-title">Escolher nível</h2>
+                <p class="muted">${escapeHtml(langName)} · Do iniciante ao nativo</p>
+              </div>
+              <button class="icon-btn" id="trail-level-sheet-close" type="button" aria-label="Fechar">${iconSvg('x', 16)}</button>
+            </div>
+            <div class="busuu-level-list">
+              ${levels
+                .map((lvl) => {
+                  const isActive = lvl.id === state.activeLevel;
+                  const isTrack = lvl.id === (state.trackLevel || state.activeLevel);
+                  const prog = getLevelProgress(lvl.id, lang);
+                  return `
+                    <button
+                      class="busuu-level-option ${isActive ? 'active' : ''}"
+                      style="--lvl-color:${lvl.color}"
+                      data-level-id="${lvl.id}"
+                      type="button"
+                    >
+                      <div class="busuu-level-opt-top">
+                        <span class="busuu-level-cefr-badge">${escapeHtml(lvl.cefr)}</span>
+                        <div class="busuu-level-opt-title">
+                          <strong>${escapeHtml(lvl.name)}</strong>
+                          ${isTrack ? '<span class="busuu-track-tag">Sua trilha</span>' : ''}
+                        </div>
+                        <span class="busuu-level-opt-status">${isActive ? iconSvg('check', 16) : `${prog.percent}%`}</span>
+                      </div>
+                      <p class="busuu-level-opt-desc">${escapeHtml(lvl.tagline)}</p>
+                      <div class="busuu-level-opt-foot">
+                        <div class="busuu-level-opt-bar"><span style="width:${prog.percent}%;"></span></div>
+                        <span>${prog.done}/${prog.total} lições</span>
+                      </div>
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
         </div>
 
         ${exploring ? `
@@ -672,8 +732,39 @@ export function renderTrailView(root, { showToast, navigate }) {
     renderTrailView(root, { showToast, navigate });
   });
 
+  if (levelSheetEscHandler) {
+    document.removeEventListener('keydown', levelSheetEscHandler);
+    levelSheetEscHandler = null;
+  }
+  const levelTrigger = root.querySelector('#trail-level-trigger');
+  const levelSheet = root.querySelector('#trail-level-sheet');
+  const closeLevelSheet = () => {
+    if (levelSheet) levelSheet.hidden = true;
+    if (levelTrigger) levelTrigger.setAttribute('aria-expanded', 'false');
+    if (levelSheetEscHandler) {
+      document.removeEventListener('keydown', levelSheetEscHandler);
+      levelSheetEscHandler = null;
+    }
+  };
+  const openLevelSheet = () => {
+    if (!levelSheet) return;
+    levelSheet.hidden = false;
+    if (levelTrigger) levelTrigger.setAttribute('aria-expanded', 'true');
+    if (levelSheetEscHandler) document.removeEventListener('keydown', levelSheetEscHandler);
+    levelSheetEscHandler = (e) => {
+      if (e.key === 'Escape') closeLevelSheet();
+    };
+    document.addEventListener('keydown', levelSheetEscHandler);
+  };
+  levelTrigger?.addEventListener('click', openLevelSheet);
+  root.querySelector('#trail-level-sheet-close')?.addEventListener('click', closeLevelSheet);
+  levelSheet?.addEventListener('click', (e) => {
+    if (e.target === levelSheet) closeLevelSheet();
+  });
+
   root.querySelectorAll('[data-level-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      closeLevelSheet();
       updateSettings({ activeLevel: btn.dataset.levelId });
       if (btn.dataset.levelId !== (state.trackLevel || state.activeLevel)) {
         showToast('Exploração livre: sem trava, mas XP e missões só contam na sua trilha atual.', 'default');

@@ -175,3 +175,25 @@ test('emblema de voz/IA substitui o F simples na splash, logo e ícone maskable'
   assert.ok(existsSync(new URL('../icon-512-maskable.png', import.meta.url)));
   assert.ok(manifest.icons.some((i) => i.purpose === 'maskable' && i.src.includes('icon-512-maskable.png')));
 });
+
+test('sem zoom, topo enxuto estilo Busuu e seletor de nível em bottom sheet', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  const trail = readFileSync(new URL('../js/views/trailView.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(html, /maximum-scale=1\.0/);
+  assert.match(html, /user-scalable=no/);
+  assert.match(html, /id="btn-lang-picker"/);
+  assert.match(html, /id="lang-picker-popover"/);
+  assert.match(html, /id="account-menu-popover"/);
+  assert.match(app, /function lockAppZoom\(\)/);
+  assert.match(app, /function renderCircularFlagSvg\(/);
+  assert.match(app, /\.\/views\/trailView\.js\?v=20261223h/);
+  assert.match(trail, /id="trail-level-trigger"/);
+  assert.match(trail, /id="trail-level-sheet"/);
+  assert.match(trail, /class="busuu-progress-track"/);
+  assert.doesNotMatch(trail, /class="trail-level-chips"/);
+  assert.match(css, /touch-action:pan-x pan-y/);
+  assert.match(css, /\.busuu-level-trigger/);
+});
+

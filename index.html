@@ -2,7 +2,7 @@
 <html lang="pt-BR" data-theme="light">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>FluentIA — Inglês e Espanhol, do básico à fluência funcional</title>
   <meta name="description" content="Trilha prática de inglês e espanhol rumo à fluência funcional (B2), com áudio desde a primeira aula, revisão espaçada dos seus erros reais e Modo Dante. Constância diária, sem promessa milagrosa." />
   <meta property="og:title" content="FluentIA — Inglês e Espanhol, do básico à fluência funcional" />
@@ -49,7 +49,7 @@
       document.documentElement.setAttribute('data-theme', 'light');
     }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261223g" />
+  <link rel="stylesheet" href="./styles.css?v=20261223h" />
 </head>
 <body>
   <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
@@ -199,30 +199,34 @@
       <div class="dock-inner">
         <div class="dock-top-row">
           <div class="dock-brand">
+            <div class="dock-brand-id">
               <div class="brand-logo" aria-hidden="true"><svg class="brand-emblem" viewBox="0 0 64 64" width="23" height="23" fill="none" aria-hidden="true"><path d="M23 17H39C45.6 17 51 22.4 51 29V34C51 40.6 45.6 46 39 46H26.5L15.8 52.6C14.8 53.2 13.7 52.2 14.2 51.1L17.4 44.1C13.6 42.1 11 38.3 11 34V29C11 22.4 16.4 17 23 17Z" fill="currentColor"/><rect class="wave-bar" x="17.3" y="27.5" width="3.4" height="8" rx="1.7"/><rect class="wave-bar" x="23.3" y="24.5" width="3.4" height="14" rx="1.7"/><rect class="wave-bar" x="29.3" y="21.5" width="3.4" height="20" rx="1.7"/><rect class="wave-bar" x="35.3" y="24.5" width="3.4" height="14" rx="1.7"/><rect class="wave-bar" x="41.3" y="27.5" width="3.4" height="8" rx="1.7"/><path class="emblem-spark" d="M51 7C51.6 12.2 53.8 14.4 59 15C53.8 15.6 51.6 17.8 51 23C50.4 17.8 48.2 15.6 43 15C48.2 14.4 50.4 12.2 51 7Z" fill="currentColor"/></svg></div>
-            <div class="brand-text">
-              <span class="brand-name">Fluent<span class="brand-accent">IA</span></span>
-              <span class="brand-sub">Estúdio de Idiomas</span>
+              <div class="brand-text">
+                <span class="brand-name">Fluent<span class="brand-accent">IA</span></span>
+                <span class="brand-sub">Estúdio de Idiomas</span>
+              </div>
             </div>
-            <div class="lang-switcher dock-lang-switcher" role="group" aria-label="Escolher idioma">
-              <button class="lang-btn active" data-switch-lang="en" type="button" title="Estudar Inglês">EN</button>
-              <button class="lang-btn" data-switch-lang="es" type="button" title="Estudar Espanhol">ES</button>
-            </div>
+            <button class="lang-picker-trigger" id="btn-lang-picker" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Escolher idioma e sotaque">
+              <span class="lang-flag-circle" id="hud-lang-flag" aria-hidden="true"></span>
+              <span class="lang-picker-code" id="hud-lang-code">EN</span>
+              <svg class="ui-svg lang-picker-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
           </div>
 
           <div class="dock-hud">
             <label class="sr-only" for="top-level-select">Selecionar nível</label>
             <select id="top-level-select" class="level-select dock-level-select" aria-label="Nível ativo"></select>
-            <button class="tutor-pill oddi-active" id="top-tutor-pill" type="button" title="Alternar tutor / Modo Dante — tutor direto, que corrige seus vícios sem passar pano">
-              <span id="top-tutor-icon" class="hud-inline-icon" aria-hidden="true"></span>
-              <span id="top-tutor-label">Dante</span>
-            </button>
-            <div class="stat-pill" title="Ofensiva diária">
+            <div class="stat-pill hud-streak-pill" title="Ofensiva diária">
               <span class="hud-inline-icon" aria-hidden="true">
-                <svg class="ui-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+                <svg class="ui-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
               </span>
               <strong id="hud-streak">1</strong>
             </div>
+            <button class="tutor-pill oddi-active" id="top-tutor-pill" type="button" title="Alternar tutor / Modo Dante — tutor direto, que corrige seus vícios sem passar pano" aria-label="Alternar tutor e Modo Dante">
+              <span id="top-tutor-icon" class="hud-inline-icon" aria-hidden="true"></span>
+              <span id="top-tutor-label" class="hud-desktop-label">Dante</span>
+              <span class="hud-dante-dot" aria-hidden="true"></span>
+            </button>
             <div class="stat-pill dock-xp-pill" title="XP acumulado">
               <span class="hud-inline-icon" aria-hidden="true">
                 <svg class="ui-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -237,22 +241,67 @@
               <span id="hud-daily-text">0/80</span>
             </div>
             <button class="pill-btn" id="btn-accent-toggle" type="button" title="Alternar sotaque">US</button>
-            <button class="pill-btn" id="btn-ai-config" type="button" title="Configurar IA e voz">
+            <button class="pill-btn" id="btn-ai-config" type="button" title="Configurar IA e voz" aria-label="Configurar IA e voz">
+              <span class="hud-inline-icon hud-ai-icon" aria-hidden="true"><svg class="ui-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3z"/></svg></span>
               <span class="dot-status" id="ai-status-dot"></span>
-              <span id="ai-status-label">IA &amp; Voz</span>
+              <span id="ai-status-label" class="hud-desktop-label">IA &amp; Voz</span>
             </button>
             <button class="pill-btn install-pill-btn" id="btn-install-app" data-install-app type="button" title="Instalar o FluentIA na tela inicial do celular">
               <svg class="ui-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Instalar</span>
             </button>
             <button class="icon-btn" id="btn-theme-toggle" type="button" aria-label="Alternar tema claro e escuro"></button>
-            <div class="user-pill" id="hud-user-pill">
+            <div class="user-pill" id="hud-user-pill" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-label="Menu da conta">
               <span class="user-avatar" id="hud-user-avatar">E</span>
               <span class="user-name" id="hud-user-name">Estudante</span>
               <button class="btn btn-primary btn-xs" id="btn-guest-signup" type="button" hidden>Entrar / Salvar</button>
               <button class="btn-ghost-sm" id="btn-logout" type="button" title="Sair da conta">Sair</button>
             </div>
           </div>
+        </div>
+
+        <div class="header-popover lang-picker-popover" id="lang-picker-popover" role="menu" hidden>
+          <div class="header-pop-title">Idioma e sotaque</div>
+          <div class="lang-pop-item">
+            <button class="lang-pop-main" data-switch-lang="en" type="button" role="menuitem">
+              <span class="lang-flag-circle" data-flag-preview="en" aria-hidden="true"></span>
+              <span class="lang-pop-copy">
+                <strong>Inglês</strong>
+                <small>Americano · Britânico</small>
+              </span>
+              <span class="lang-pop-check" aria-hidden="true">✓</span>
+            </button>
+            <div class="lang-pop-accents" role="group" aria-label="Sotaque de inglês">
+              <button class="lang-accent-chip" data-pick-accent="en-US" type="button">US</button>
+              <button class="lang-accent-chip" data-pick-accent="en-GB" type="button">UK</button>
+            </div>
+          </div>
+          <div class="lang-pop-item">
+            <button class="lang-pop-main" data-switch-lang="es" type="button" role="menuitem">
+              <span class="lang-flag-circle" data-flag-preview="es" aria-hidden="true"></span>
+              <span class="lang-pop-copy">
+                <strong>Espanhol</strong>
+                <small>Espanha · América Latina</small>
+              </span>
+              <span class="lang-pop-check" aria-hidden="true">✓</span>
+            </button>
+            <div class="lang-pop-accents" role="group" aria-label="Sotaque de espanhol">
+              <button class="lang-accent-chip" data-pick-accent="es-ES" type="button">ES</button>
+              <button class="lang-accent-chip" data-pick-accent="es-MX" type="button">MX</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="header-popover account-menu-popover" id="account-menu-popover" role="menu" hidden>
+          <div class="account-pop-head">
+            <strong id="pop-user-name">Estudante</strong>
+            <small id="pop-user-stats">0 XP · 0/80 hoje</small>
+          </div>
+          <button class="account-pop-item" id="pop-open-profile" type="button" role="menuitem">Meu perfil e progresso</button>
+          <button class="account-pop-item" id="pop-toggle-accent" type="button" role="menuitem"><span>Sotaque</span><strong id="pop-accent-label">US</strong></button>
+          <button class="account-pop-item" id="pop-install-app" data-install-app type="button" role="menuitem">Instalar no celular</button>
+          <button class="account-pop-item is-accent" id="pop-guest-signup" type="button" role="menuitem" hidden>Entrar / Salvar progresso</button>
+          <button class="account-pop-item is-danger" id="pop-logout" type="button" role="menuitem">Sair da conta</button>
         </div>
 
         <nav class="dock-nav" aria-label="Navegação principal">
@@ -453,6 +502,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261223g"></script>
+  <script type="module" src="./js/app.js?v=20261223h"></script>
 </body>
 </html>
