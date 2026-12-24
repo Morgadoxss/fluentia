@@ -13,8 +13,8 @@
   <meta name="apple-mobile-web-app-title" content="FluentIA" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%233f3f46'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='system-ui,sans-serif' font-weight='800' font-size='38' fill='%23ffffff'%3EF%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="./icon-192.png?v=20261223g" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2318181b'/%3E%3Cpath d='M23 17H39C45.6 17 51 22.4 51 29V34C51 40.6 45.6 46 39 46H26.5L15.8 52.6C14.8 53.2 13.7 52.2 14.2 51.1L17.4 44.1C13.6 42.1 11 38.3 11 34V29C11 22.4 16.4 17 23 17Z' fill='%23fafafa'/%3E%3Crect x='17.3' y='27.5' width='3.4' height='8' rx='1.7' fill='%2318181b'/%3E%3Crect x='23.3' y='24.5' width='3.4' height='14' rx='1.7' fill='%2318181b'/%3E%3Crect x='29.3' y='21.5' width='3.4' height='20' rx='1.7' fill='%2318181b'/%3E%3Crect x='35.3' y='24.5' width='3.4' height='14' rx='1.7' fill='%2318181b'/%3E%3Crect x='41.3' y='27.5' width='3.4' height='8' rx='1.7' fill='%2318181b'/%3E%3Cpath d='M51 7C51.6 12.2 53.8 14.4 59 15C53.8 15.6 51.6 17.8 51 23C50.4 17.8 48.2 15.6 43 15C48.2 14.4 50.4 12.2 51 7Z' fill='%23fafafa' stroke='%2318181b' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -49,13 +49,25 @@
       document.documentElement.setAttribute('data-theme', 'light');
     }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261223e" />
+  <link rel="stylesheet" href="./styles.css?v=20261223g" />
 </head>
 <body>
   <!-- Splash de carregamento inicial (evita piscar a tela de login ao atualizar) -->
   <div id="boot-screen" class="boot-screen" role="status" aria-live="polite" aria-label="Carregando FluentIA">
     <div class="boot-inner">
-      <div class="boot-logo-ring" aria-hidden="true"><div class="boot-logo">F</div></div>
+      <div class="boot-logo-ring" aria-hidden="true">
+        <div class="boot-logo">
+          <svg class="boot-emblem" viewBox="0 0 64 64" width="58" height="58" fill="none" aria-hidden="true">
+            <path d="M23 17H39C45.6 17 51 22.4 51 29V34C51 40.6 45.6 46 39 46H26.5L15.8 52.6C14.8 53.2 13.7 52.2 14.2 51.1L17.4 44.1C13.6 42.1 11 38.3 11 34V29C11 22.4 16.4 17 23 17Z" fill="currentColor"/>
+            <rect class="wave-bar b1" x="17.3" y="27.5" width="3.4" height="8" rx="1.7"/>
+            <rect class="wave-bar b2" x="23.3" y="24.5" width="3.4" height="14" rx="1.7"/>
+            <rect class="wave-bar b3" x="29.3" y="21.5" width="3.4" height="20" rx="1.7"/>
+            <rect class="wave-bar b4" x="35.3" y="24.5" width="3.4" height="14" rx="1.7"/>
+            <rect class="wave-bar b5" x="41.3" y="27.5" width="3.4" height="8" rx="1.7"/>
+            <path class="emblem-spark" d="M51 7C51.6 12.2 53.8 14.4 59 15C53.8 15.6 51.6 17.8 51 23C50.4 17.8 48.2 15.6 43 15C48.2 14.4 50.4 12.2 51 7Z" fill="currentColor"/>
+          </svg>
+        </div>
+      </div>
       <div class="boot-wordmark">Fluent<span>IA</span></div>
       <div class="boot-tagline">Inglês &amp; Espanhol</div>
       <div class="boot-bar" aria-hidden="true"><span></span></div>
@@ -116,7 +128,7 @@
     <div class="auth-shell">
       <div class="auth-hero">
         <div class="brand" style="padding:0;">
-          <div class="brand-logo" aria-hidden="true">F</div>
+            <div class="brand-logo" aria-hidden="true"><svg class="brand-emblem" viewBox="0 0 64 64" width="23" height="23" fill="none" aria-hidden="true"><path d="M23 17H39C45.6 17 51 22.4 51 29V34C51 40.6 45.6 46 39 46H26.5L15.8 52.6C14.8 53.2 13.7 52.2 14.2 51.1L17.4 44.1C13.6 42.1 11 38.3 11 34V29C11 22.4 16.4 17 23 17Z" fill="currentColor"/><rect class="wave-bar" x="17.3" y="27.5" width="3.4" height="8" rx="1.7"/><rect class="wave-bar" x="23.3" y="24.5" width="3.4" height="14" rx="1.7"/><rect class="wave-bar" x="29.3" y="21.5" width="3.4" height="20" rx="1.7"/><rect class="wave-bar" x="35.3" y="24.5" width="3.4" height="14" rx="1.7"/><rect class="wave-bar" x="41.3" y="27.5" width="3.4" height="8" rx="1.7"/><path class="emblem-spark" d="M51 7C51.6 12.2 53.8 14.4 59 15C53.8 15.6 51.6 17.8 51 23C50.4 17.8 48.2 15.6 43 15C48.2 14.4 50.4 12.2 51 7Z" fill="currentColor"/></svg></div>
           <div class="brand-text">
             <span class="brand-name">Fluent<span class="brand-accent">IA</span></span>
             <span class="brand-sub">Inglês &amp; Espanhol</span>
@@ -187,7 +199,7 @@
       <div class="dock-inner">
         <div class="dock-top-row">
           <div class="dock-brand">
-            <div class="brand-logo" aria-hidden="true">F</div>
+              <div class="brand-logo" aria-hidden="true"><svg class="brand-emblem" viewBox="0 0 64 64" width="23" height="23" fill="none" aria-hidden="true"><path d="M23 17H39C45.6 17 51 22.4 51 29V34C51 40.6 45.6 46 39 46H26.5L15.8 52.6C14.8 53.2 13.7 52.2 14.2 51.1L17.4 44.1C13.6 42.1 11 38.3 11 34V29C11 22.4 16.4 17 23 17Z" fill="currentColor"/><rect class="wave-bar" x="17.3" y="27.5" width="3.4" height="8" rx="1.7"/><rect class="wave-bar" x="23.3" y="24.5" width="3.4" height="14" rx="1.7"/><rect class="wave-bar" x="29.3" y="21.5" width="3.4" height="20" rx="1.7"/><rect class="wave-bar" x="35.3" y="24.5" width="3.4" height="14" rx="1.7"/><rect class="wave-bar" x="41.3" y="27.5" width="3.4" height="8" rx="1.7"/><path class="emblem-spark" d="M51 7C51.6 12.2 53.8 14.4 59 15C53.8 15.6 51.6 17.8 51 23C50.4 17.8 48.2 15.6 43 15C48.2 14.4 50.4 12.2 51 7Z" fill="currentColor"/></svg></div>
             <div class="brand-text">
               <span class="brand-name">Fluent<span class="brand-accent">IA</span></span>
               <span class="brand-sub">Estúdio de Idiomas</span>
@@ -441,6 +453,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261223f"></script>
+  <script type="module" src="./js/app.js?v=20261223g"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fixMojibakeText, sanitizeChatHistory } from '../js/utils/textFix.js';
 import { analyzeEnglish } from '../js/services/localAiEngine.js';
 
@@ -166,3 +166,12 @@ test('boot não trava em CDN externa, versão mista ou erro de inicialização',
   assert.match(app, /console\.error\('\[FluentIA boot\]'/);
 });
 
+test('emblema de voz/IA substitui o F simples na splash, logo e ícone maskable', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
+  assert.doesNotMatch(html, /<div class="boot-logo">F<\/div>/);
+  assert.doesNotMatch(html, /<div class="brand-logo" aria-hidden="true">F<\/div>/);
+  assert.match(html, /class="boot-emblem"/);
+  assert.ok(existsSync(new URL('../icon-512-maskable.png', import.meta.url)));
+  assert.ok(manifest.icons.some((i) => i.purpose === 'maskable' && i.src.includes('icon-512-maskable.png')));
+});
