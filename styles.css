@@ -5410,10 +5410,24 @@ html[data-theme='dark'] .boot-screen{background:linear-gradient(180deg,#18181b,#
 .boot-screen.is-leaving{opacity:0;pointer-events:none}
 .boot-inner{display:flex;flex-direction:column;align-items:center;text-align:center;max-width:min(88vw,360px);animation:bootIn .45s ease both}
 @keyframes bootIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.boot-logo-ring{width:116px;height:116px;border-radius:50%;display:grid;place-items:center;background:#ffffff;border:1px solid #d4d4d8;box-shadow:0 0 0 6px #f4f4f5,0 0 0 7px #d4d4d8,0 18px 38px rgba(24,24,27,.16);margin-bottom:22px}
+.boot-logo-ring{width:116px;height:116px;border-radius:50%;display:grid;place-items:center;background:#ffffff;border:1px solid #d4d4d8;box-shadow:0 0 0 6px #f4f4f5,0 0 0 7px #d4d4d8,0 18px 38px rgba(24,24,27,.16);margin-bottom:22px;animation:bootRingGlow 2.4s ease-in-out infinite}
 html[data-theme='dark'] .boot-logo-ring{background:#18181b;border-color:#3f3f46;box-shadow:0 0 0 6px #09090b,0 0 0 7px #3f3f46,0 18px 38px rgba(0,0,0,.55)}
-.boot-logo{width:88px;height:88px;border-radius:26px;display:grid;place-items:center;background:linear-gradient(145deg,#52525b,#27272a 60%,#18181b);color:#ffffff;font-family:var(--font-display,'Plus Jakarta Sans',system-ui,sans-serif);font-size:2.7rem;font-weight:800;line-height:1;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 24px rgba(24,24,27,.28)}
-html[data-theme='dark'] .boot-logo{background:linear-gradient(145deg,#fafafa,#d4d4d8 60%,#a1a1aa);color:#18181b}
+@keyframes bootRingGlow{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
+.boot-logo{--emblem-cutout:#27272a;width:88px;height:88px;border-radius:26px;display:grid;place-items:center;background:linear-gradient(145deg,#52525b,#27272a 60%,#18181b);color:#ffffff;font-family:var(--font-display,'Plus Jakarta Sans',system-ui,sans-serif);font-size:2.7rem;font-weight:800;line-height:1;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 24px rgba(24,24,27,.28)}
+html[data-theme='dark'] .boot-logo{--emblem-cutout:#e4e4e7;background:linear-gradient(145deg,#fafafa,#d4d4d8 60%,#a1a1aa);color:#18181b}
+.boot-logo svg{display:block;width:58px;height:58px}
+.boot-emblem .wave-bar{fill:var(--emblem-cutout,#27272a);transform-box:fill-box;transform-origin:center;animation:bootWave 1.15s ease-in-out infinite}
+.boot-emblem .b1{animation-delay:0s}
+.boot-emblem .b2{animation-delay:.12s}
+.boot-emblem .b3{animation-delay:.24s}
+.boot-emblem .b4{animation-delay:.36s}
+.boot-emblem .b5{animation-delay:.48s}
+.boot-emblem .emblem-spark,.brand-emblem .emblem-spark{stroke:var(--emblem-cutout,#27272a);stroke-width:3;stroke-linejoin:round;paint-order:stroke fill}
+@keyframes bootWave{0%,100%{transform:scaleY(.62);opacity:.82}50%{transform:scaleY(1.1);opacity:1}}
+.brand-logo{--emblem-cutout:#3f3f46;color:#fafafa}
+.brand-logo svg.brand-emblem{display:block;width:23px;height:23px}
+.brand-emblem .wave-bar{fill:var(--emblem-cutout,#3f3f46)}
+@media (max-width:760px){.brand-logo svg.brand-emblem{width:19px;height:19px}}
 .boot-wordmark{font-family:var(--font-display,'Plus Jakarta Sans',system-ui,sans-serif);font-size:2.15rem;font-weight:800;letter-spacing:-.03em;line-height:1.05;color:#18181b}
 .boot-wordmark span{color:#71717a}
 html[data-theme='dark'] .boot-wordmark{color:#fafafa}
@@ -5430,7 +5444,7 @@ html[data-theme='dark'] .boot-status{color:#a1a1aa}
 .boot-retry-btn{margin-top:16px;padding:10px 18px;border-radius:999px;border:1px solid #d4d4d8;background:#ffffff;color:#18181b;font-size:.86rem;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(24,24,27,.08)}
 .boot-retry-btn[hidden]{display:none}
 html[data-theme='dark'] .boot-retry-btn{background:#27272a;border-color:#52525b;color:#fafafa;box-shadow:none}
-@media (prefers-reduced-motion:reduce){.boot-inner,.boot-bar span{animation:none}.boot-screen{transition:none}}
+@media (prefers-reduced-motion:reduce){.boot-inner,.boot-bar span,.boot-logo-ring,.boot-emblem .wave-bar{animation:none}.boot-screen{transition:none}}
 
 /* ================= Trilha contínua com divisória clara de capítulo ================= */
 .unit-card.is-continuous{margin-top:0}
