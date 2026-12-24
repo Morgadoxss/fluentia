@@ -75,36 +75,78 @@
       <button class="boot-retry-btn" id="boot-retry-btn" type="button" hidden>Recarregar aplicativo</button>
     </div>
     <script>
-      // Se demorar, avisa com honestidade em vez de girar em silêncio e libera botão de recuperação.
+      // Se demorar ou falhar sem internet, nunca apaga o cache offline antes de confirmar rede.
       (function () {
         var retryBtn = document.getElementById('boot-retry-btn');
+        var statusEl = document.getElementById('boot-status');
+        window.__fluentiaModuleError = function () {
+          var boot = document.getElementById('boot-screen');
+          if (!boot || boot.hidden || window.__fluentiaBootReady) return;
+          if (statusEl) {
+            statusEl.textContent = navigator.onLine === false
+              ? 'Sem conexão com a internet para carregar a atualização. Verifique o Wi-Fi ou 4G e toque em Tentar novamente.'
+              : 'Não foi possível carregar os arquivos agora. Toque em Tentar novamente.';
+          }
+          if (retryBtn) {
+            retryBtn.disabled = false;
+            retryBtn.textContent = 'Tentar novamente';
+            retryBtn.hidden = false;
+          }
+        };
+        function checkConnection() {
+          if (navigator.onLine === false) return Promise.resolve(false);
+          var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 2500) : null;
+          var opts = { cache: 'no-store' };
+          if (ctrl) opts.signal = ctrl.signal;
+          return fetch('./manifest.json?ping=' + Date.now(), opts)
+            .then(function (res) {
+              if (!res || !res.ok) return false;
+              return res.json().then(function (data) {
+                return Boolean(data && data.short_name === 'FluentIA');
+              }).catch(function () { return false; });
+            })
+            .catch(function () { return false; })
+            .finally(function () { if (timer) clearTimeout(timer); });
+        }
         if (retryBtn) {
           retryBtn.addEventListener('click', function () {
             retryBtn.disabled = true;
-            retryBtn.textContent = 'Limpando cache e recarregando…';
-            var jobs = [];
-            try {
-              if ('caches' in window) {
-                jobs.push(
-                  caches.keys().then(function (keys) {
-                    return Promise.all(
-                      keys
-                        .filter(function (k) { return k.indexOf('fluentia-audio') === -1; })
-                        .map(function (k) { return caches.delete(k); })
-                    );
-                  }).catch(function () {})
-                );
+            retryBtn.textContent = 'Verificando conexão…';
+            checkConnection().then(function (online) {
+              if (!online) {
+                if (statusEl) {
+                  statusEl.textContent = 'Sem conexão com a internet no momento. Verifique o Wi-Fi ou dados móveis e toque em Tentar novamente.';
+                }
+                retryBtn.disabled = false;
+                retryBtn.textContent = 'Tentar novamente';
+                return;
               }
-              if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
-                jobs.push(
-                  navigator.serviceWorker.getRegistrations().then(function (regs) {
-                    return Promise.all(regs.map(function (r) { return r.unregister(); }));
-                  }).catch(function () {})
-                );
-              }
-            } catch (e) {}
-            Promise.all(jobs).finally(function () {
-              window.location.reload();
+              retryBtn.textContent = 'Atualizando e recarregando…';
+              var jobs = [];
+              try {
+                if ('caches' in window) {
+                  jobs.push(
+                    caches.keys().then(function (keys) {
+                      return Promise.all(
+                        keys
+                          .filter(function (k) { return k.indexOf('fluentia-audio') === -1; })
+                          .map(function (k) { return caches.delete(k); })
+                      );
+                    }).catch(function () {})
+                  );
+                }
+                if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+                  jobs.push(
+                    navigator.serviceWorker.getRegistrations().then(function (regs) {
+                      return Promise.all(regs.map(function (r) { return r.unregister(); }));
+                    }).catch(function () {})
+                  );
+                }
+              } catch (e) {}
+              Promise.all(jobs).finally(function () {
+                window.location.reload();
+              });
             });
           });
         }
@@ -112,7 +154,9 @@
           var boot = document.getElementById('boot-screen');
           var status = document.getElementById('boot-status');
           if (boot && !boot.hidden && status) {
-            status.textContent = 'Ainda carregando… a conexão pode estar lenta. Você pode recarregar se travar.';
+            status.textContent = navigator.onLine === false
+              ? 'Ainda carregando… parece que você está sem internet. Verifique o Wi-Fi ou 4G e tente novamente.'
+              : 'Ainda carregando… a conexão pode estar lenta. Você pode recarregar se travar.';
             if (retryBtn) retryBtn.hidden = false;
           }
         }, 6000);
@@ -502,6 +546,6 @@
   <!-- Container de Toasts -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261223h"></script>
+  <script type="module" src="./js/app.js?v=20261224a" onerror="window.__fluentiaModuleError && window.__fluentiaModuleError()"></script>
 </body>
 </html>

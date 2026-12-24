@@ -6,7 +6,7 @@
  * - Demais HTML / JS / CSS: network-first com fallback para cache
  */
 
-const CACHE_NAME = 'fluentia-cache-v20261223h';
+const CACHE_NAME = 'fluentia-cache-v20261224a';
 const AUDIO_CACHE = 'fluentia-audio-v3';
 
 const APP_SHELL = [
@@ -20,26 +20,68 @@ const APP_SHELL = [
   './icon-192.png?v=20261223g',
   './icon-512.png?v=20261223g',
   './icon-512-maskable.png?v=20261223g',
-  './js/app.js?v=20261223h',
-  './js/views/trailView.js?v=20261223h',
-  './js/views/profileView.js?v=20261223e',
-  './js/utils/icons.js?v=20261223e',
-  './js/utils/textFix.js?v=20261223e',
+  './js/app.js?v=20261224a',
+  './js/data/audioManifest.js?v=20261223e',
+  './js/data/audioPacks/index.js?v=20261223e',
+  './js/data/audioPills.js?v=20261223e',
+  './js/data/curriculum.js?v=20261223e',
+  './js/data/curriculumChaptersA.js?v=20261223e',
+  './js/data/curriculumChaptersB.js?v=20261223e',
+  './js/data/curriculumEs.js?v=20261223e',
+  './js/data/curriculumEsExtra.js?v=20261223e',
+  './js/data/curriculumExpandEn1.js?v=20261223e',
+  './js/data/curriculumExpandEn2.js?v=20261223e',
+  './js/data/curriculumExpandEs1.js?v=20261223e',
+  './js/data/curriculumExpandEs2.js?v=20261223e',
+  './js/data/curriculumExpanded.js?v=20261223e',
+  './js/data/lessonExpander.js?v=20261223e',
+  './js/data/phase2/batchA1a.js?v=20261223e',
+  './js/data/phase2/batchA1b.js?v=20261223e',
+  './js/data/phase2/batchA2a.js?v=20261223e',
+  './js/data/phase2/batchA2b.js?v=20261223e',
+  './js/data/phase2/index.js?v=20261223e',
+  './js/data/scenarios.js?v=20261223e',
+  './js/data/tutors.js?v=20261223e',
+  './js/services/audioStorage.js?v=20261223e',
+  './js/services/bilingualAssistant.js?v=20261223e',
+  './js/services/geminiLiveClient.js?v=20261223e',
+  './js/services/learningEngine.js?v=20261223e',
+  './js/services/localAiEngine.js?v=20261223e',
+  './js/services/localAiSpanish.js?v=20261223e',
+  './js/services/offlineManager.js?v=20261223e',
+  './js/services/sfx.js?v=20261223e',
+  './js/services/socialService.js?v=20261223e',
   './js/services/speech.js?v=20261223e',
   './js/services/storage.js?v=20261223e',
-  './js/services/learningEngine.js?v=20261223e',
-  './js/services/offlineManager.js?v=20261223e',
-  './js/services/audioStorage.js?v=20261223e',
   './js/services/supabaseClient.js?v=20261223e',
-  './js/services/geminiLiveClient.js?v=20261223e',
-  './js/services/bilingualAssistant.js?v=20261223e',
+  './js/utils/icons.js?v=20261223e',
+  './js/utils/textFix.js?v=20261223e',
+  './js/views/chatView.js?v=20261223e',
+  './js/views/communityView.js?v=20261223e',
+  './js/views/profileView.js?v=20261223e',
+  './js/views/progressView.js?v=20261223e',
+  './js/views/pronunciationView.js?v=20261223e',
+  './js/views/reviewView.js?v=20261223e',
+  './js/views/trailView.js?v=20261223h',
 ];
+
+function fetchWithTimeout(req, ms = 2500, init = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  return fetch(req, { ...init, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+}
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      Promise.all(APP_SHELL.map((u) => cache.add(u).catch(() => {})))
+      Promise.all(
+        APP_SHELL.map((u) =>
+          fetch(new Request(u, { cache: 'no-cache' }))
+            .then((res) => (res && res.ok ? cache.put(u, res) : null))
+            .catch(() => {})
+        )
+      )
     )
   );
 });
@@ -82,6 +124,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.origin !== self.location.origin) return;
+  if (url.searchParams.has('ping')) return;
 
   // Pacotes de áudio embutidos (Fase 2): cache-first, baixados por lição/voz
   if (url.pathname.includes('/js/data/audioPacks/') && url.pathname.endsWith('.js')) {
@@ -115,10 +158,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navegação HTML: network-first com fallback garantido para ./index.html
+  // Navegação HTML: network-first com timeout curto e fallback garantido para ./index.html
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req, { cache: 'no-cache' })
+      fetchWithTimeout(req, 2500, { cache: 'no-cache' })
         .then((res) => {
           if (res && res.ok) {
             const clone = res.clone();
@@ -134,9 +177,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // JS, CSS, manifest e ícones: network-first com fallback para cache
+  // Arquivos versionados (?v=...): cache-first para abrir em 0ms offline ou em Wi-Fi zumbi
+  if (url.searchParams.has('v')) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        try {
+          const fresh = await fetchWithTimeout(req, 4000, { cache: 'no-cache' });
+          if (fresh && fresh.ok) cache.put(req, fresh.clone()).catch(() => {});
+          return fresh;
+        } catch {
+          return (await cache.match(req)) || new Response('', { status: 503, statusText: 'Offline' });
+        }
+      })
+    );
+    return;
+  }
+
+  // Demais arquivos sem ?v= (manifest.json, ícones): network-first com timeout curto
   event.respondWith(
-    fetch(req, { cache: 'no-cache' })
+    fetchWithTimeout(req, 2500, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.ok) {
           const clone = res.clone();
