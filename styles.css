@@ -5626,3 +5626,30 @@ html[data-theme='dark'] .busuu-level-option{background:#27272a}
 .busuu-level-opt-foot{display:flex;align-items:center;gap:10px;font-size:.72rem;font-weight:700;color:var(--text-muted)}
 .busuu-level-opt-bar{flex:1;height:5px;border-radius:999px;background:var(--border-strong);overflow:hidden}
 .busuu-level-opt-bar span{display:block;height:100%;border-radius:999px;background:var(--lvl-color,#3f3f46)}
+
+/* ================= Player enxuto + botão Começar destacado (v20261224b) ================= */
+.lesson-start-stage{min-height:300px;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;padding:28px 18px}
+.lesson-start-eyebrow{font-size:.74rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--text-muted)}
+.lesson-start-stage h2{font-size:1.65rem;line-height:1.2;max-width:340px;color:var(--text);margin:0}
+.lesson-start-cta{width:100%;max-width:340px;min-height:56px;border-radius:16px;font-size:1.06rem;font-weight:800;justify-content:center;margin-top:8px}
+.lesson-guide-peek-btn{margin-top:4px;font-size:.84rem;color:var(--text-muted);text-decoration:underline;text-underline-offset:3px}
+.lesson-guide-cta-full{width:100%;min-height:52px;font-size:1rem;font-weight:800;justify-content:center}
+
+/* Alto contraste nos botões principais dentro do player de lição */
+html[data-theme='light'] #lesson-modal .btn-primary{background:#18181b!important;color:#ffffff!important;border-color:#18181b!important;box-shadow:0 4px 0 #3f3f46!important}
+html[data-theme='dark'] #lesson-modal .btn-primary{background:#fafafa!important;color:#18181b!important;border-color:#fafafa!important;box-shadow:0 4px 0 #a1a1aa!important}
+#lesson-modal .btn-primary:disabled{opacity:.42;box-shadow:none!important}
+
+/* Feedback pós-resposta enxuto (detalhes extras colapsáveis) */
+.feedback-panel{gap:10px;padding:14px}
+.translation-reveal.is-compact{gap:8px;padding:12px}
+.translation-reveal.is-compact .translation-reveal-pt{font-size:1rem;line-height:1.35}
+.feedback-audio-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.feedback-why{font-size:.84rem;line-height:1.45;color:var(--text-muted);margin:0}
+.feedback-more{border:1px solid var(--border);border-radius:12px;padding:9px 12px;background:var(--surface-2)}
+.feedback-more summary{cursor:pointer;font-size:.82rem;font-weight:700;color:var(--text-muted);list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.feedback-more summary::-webkit-details-marker{display:none}
+.feedback-more summary::after{content:'▾';font-size:.9rem}
+.feedback-more[open] summary::after{content:'▴'}
+.feedback-more-body{display:flex;flex-direction:column;gap:10px;padding-top:10px}
+
