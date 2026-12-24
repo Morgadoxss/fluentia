@@ -92,6 +92,8 @@ test('opção de instalar app (PWA) está ligada na interface, perfil e manifest
   assert.match(app, /fluentia:install-app/);
   assert.match(profile, /data-install-app/);
   assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.theme_color, '#18181b');
+  assert.match(app, /meta\[name="theme-color"\]/);
   assert.ok(manifest.start_url);
   assert.ok(manifest.icons.some((i) => i.sizes === '192x192'));
   assert.ok(manifest.icons.some((i) => i.sizes === '512x512'));
