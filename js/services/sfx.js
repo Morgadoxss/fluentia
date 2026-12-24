@@ -105,9 +105,16 @@ function buildWavDataUri(kind) {
   writeStr(36, 'data');
   view.setUint32(40, dataLen, true);
 
+  let maxAbs = 0;
+  for (let i = 0; i < totalSamples; i += 1) {
+    const a = Math.abs(pcm[i]);
+    if (a > maxAbs) maxAbs = a;
+  }
+  const normScale = maxAbs > 0.001 ? 0.88 / maxAbs : 1;
+
   let pos = 44;
   for (let i = 0; i < totalSamples; i += 1) {
-    const clamped = Math.max(-0.92, Math.min(0.92, pcm[i]));
+    const clamped = Math.max(-0.92, Math.min(0.92, pcm[i] * normScale));
     view.setInt16(pos, Math.round(clamped * 32767), true);
     pos += 2;
   }
@@ -120,16 +127,48 @@ function buildWavDataUri(kind) {
   return uri;
 }
 
-function playWavFallback(kind) {
-  if (typeof Audio === 'undefined') return;
+const audioElements = new Map();
+
+function ensureAudioSession() {
   try {
-    const uri = buildWavDataUri(kind);
-    if (!uri) return;
-    const audio = new Audio(uri);
-    audio.volume = 0.85;
-    audio.play().catch(() => {});
+    if (typeof navigator !== 'undefined' && navigator.audioSession && navigator.audioSession.type !== 'playback') {
+      navigator.audioSession.type = 'playback';
+    }
   } catch {
-    // ignore fallback errors
+    // ignore unsupported audioSession
+  }
+}
+
+function getAudioEl(kind) {
+  if (typeof Audio === 'undefined') return null;
+  let el = audioElements.get(kind);
+  if (!el) {
+    const uri = buildWavDataUri(kind);
+    if (!uri) return null;
+    el = new Audio(uri);
+    el.preload = 'auto';
+    el.volume = 1;
+    audioElements.set(kind, el);
+  }
+  return el;
+}
+
+function playWebAudioFallback(kind) {
+  const ctx = getSfxCtx();
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') {
+      ctx
+        .resume()
+        .then(() => {
+          if (ctx.state === 'running') scheduleWebAudio(ctx, kind);
+        })
+        .catch(() => {});
+      return;
+    }
+    scheduleWebAudio(ctx, kind);
+  } catch {
+    // ignore Web Audio fallback errors
   }
 }
 
@@ -152,7 +191,7 @@ function scheduleWebAudio(ctx, kind) {
   const spec = SOUND_SPECS[kind];
   if (!spec) return;
   const master = ctx.createGain();
-  master.gain.value = 0.9;
+  master.gain.value = 0.95;
   master.connect(ctx.destination);
 
   for (const n of spec.notes) {
@@ -175,6 +214,13 @@ function scheduleWebAudio(ctx, kind) {
 }
 
 export function unlockSfx() {
+  ensureAudioSession();
+  for (const kind of Object.keys(SOUND_SPECS)) {
+    const el = getAudioEl(kind);
+    if (el && el.readyState === 0) {
+      try { el.load(); } catch { /* ignore */ }
+    }
+  }
   const ctx = getSfxCtx();
   if (!ctx) return;
   try {
@@ -195,6 +241,7 @@ export function unlockSfx() {
 
 export function playSfx(kind, enabled = true) {
   if (!enabled || !SOUND_SPECS[kind]) return;
+  ensureAudioSession();
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(SOUND_SPECS[kind].vibrate);
@@ -202,24 +249,21 @@ export function playSfx(kind, enabled = true) {
   } catch {
     // ignore vibration errors
   }
-  const ctx = getSfxCtx();
-  if (!ctx) {
-    playWavFallback(kind);
-    return;
-  }
-  try {
-    if (ctx.state === 'suspended') {
-      ctx
-        .resume()
-        .then(() => {
-          if (ctx.state === 'running') scheduleWebAudio(ctx, kind);
-          else playWavFallback(kind);
-        })
-        .catch(() => playWavFallback(kind));
+  // Toca primeiro via HTML5 <audio> (mesmo canal de mídia das vozes no Android/iOS).
+  const el = getAudioEl(kind);
+  if (el) {
+    try {
+      el.currentTime = 0;
+      el.volume = 1;
+      const promise = el.play();
+      if (promise && typeof promise.catch === 'function') {
+        promise.catch(() => playWebAudioFallback(kind));
+      }
+      return;
+    } catch {
+      playWebAudioFallback(kind);
       return;
     }
-    scheduleWebAudio(ctx, kind);
-  } catch {
-    playWavFallback(kind);
   }
+  playWebAudioFallback(kind);
 }

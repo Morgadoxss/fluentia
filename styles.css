@@ -5652,4 +5652,13 @@ html[data-theme='dark'] #lesson-modal .btn-primary{background:#fafafa!important;
 .feedback-more summary::after{content:'▾';font-size:.9rem}
 .feedback-more[open] summary::after{content:'▴'}
 .feedback-more-body{display:flex;flex-direction:column;gap:10px;padding-top:10px}
-
+.feedback-tr-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border)}
+.feedback-tr-pt{font-size:.94rem;font-weight:700;color:var(--text);line-height:1.3;min-width:0;flex:1}
+.feedback-audio-inline{display:inline-flex;gap:6px;flex:0 0 auto}
+.feedback-audio-inline .btn{min-width:38px;padding:6px 10px}
+.feedback-sentence-box{padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);font-size:.96rem;line-height:1.4}
+.feedback-panel .corr-diff-card{padding:11px 12px;gap:7px}
+.feedback-panel .corr-diff-head{gap:6px}
+.feedback-panel .corr-diff-summary{display:none}
+.feedback-panel .corr-diff-row{gap:4px}
+.feedback-panel .corr-diff-label{font-size:.66rem}

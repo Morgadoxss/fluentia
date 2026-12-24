@@ -188,7 +188,7 @@ test('sem zoom, topo enxuto estilo Busuu e seletor de nível em bottom sheet', (
   assert.match(html, /id="account-menu-popover"/);
   assert.match(app, /function lockAppZoom\(\)/);
   assert.match(app, /function renderCircularFlagSvg\(/);
-  assert.match(app, /\.\/views\/trailView\.js\?v=20261224b/);
+  assert.match(app, /\.\/views\/trailView\.js\?v=20261224c/);
   assert.match(trail, /id="trail-level-trigger"/);
   assert.match(trail, /id="trail-level-sheet"/);
   assert.match(trail, /class="busuu-progress-track"/);
@@ -250,12 +250,14 @@ test('entrada limpa da lição, feedback enxuto e SFX audível com desbloqueio',
   assert.match(trail, /guideExpanded:\s*false/);
   assert.match(trail, /class="btn btn-primary lesson-start-cta"/);
   assert.match(trail, /class="feedback-more"/);
+  assert.match(trail, /class="feedback-tr-row"/);
   assert.match(trail, /unlockSfx\(\);/);
   assert.match(trail, /520\)/);
   assert.match(sfx, /export function unlockSfx\(\)/);
   assert.match(sfx, /data:audio\/wav;base64,/);
+  assert.match(sfx, /0\.88 \/ maxAbs/);
+  assert.match(sfx, /audioSession\.type = 'playback'/);
   assert.match(sfx, /ctx\.state === 'suspended'/);
   assert.match(sfx, /\.resume\(\)\s*\.then\(/);
   assert.match(sfx, /gain:\s*0\.3[0-9]/);
 });
-
