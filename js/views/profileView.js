@@ -6,7 +6,7 @@
 import { getState } from '../services/storage.js?v=20261223e';
 import { escapeHtml } from '../services/speech.js?v=20261223e';
 import { iconSvg } from '../utils/icons.js?v=20261223e';
-import { renderCommunityView } from './communityView.js?v=20261224b';
+import { renderCommunityView } from './communityView.js?v=20261224c';
 import { renderProgressView } from './progressView.js?v=20261223e';
 
 let activeProfileSection = 'progress';

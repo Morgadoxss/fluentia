@@ -73,7 +73,7 @@ import {
   isNeuralVoiceReady,
 } from '../services/speech.js?v=20261223e';
 import { aiCheckText } from '../services/supabaseClient.js?v=20261223e';
-import { playSfx, unlockSfx } from '../services/sfx.js?v=20261224b';
+import { playSfx, unlockSfx } from '../services/sfx.js?v=20261224c';
 import { getDailyPill } from '../data/audioPills.js?v=20261223e';
 import { iconSvg, langBadge } from '../utils/icons.js?v=20261223e';
 
@@ -1511,16 +1511,16 @@ function renderPlayer() {
           </div>
         </div>
 
-        <div class="tutor-comment" style="max-width:480px;">
+        <div class="tutor-comment" style="max-width:440px;font-size:0.88rem;">
           <strong>${escapeHtml(tutor.name)}:</strong>
           ${escapeHtml(
             !passed
-              ? 'Acerte pelo menos 60% para concluir a lição e ganhar XP. Os erros já foram salvos na aba Revisão.'
+              ? 'Acerte 60% para concluir. Erros salvos na Revisão.'
               : earnedXp === 0
-                ? isExplorationLevel(lesson.level) ? 'Exploração livre concluída! Nada foi removido: seu estudo fica registrado aqui, mas XP, missões e conquistas só contam na sua trilha atual.' : 'Revisão concluída! Como esta lição já tinha sido concluída antes (ou atingiu o limite diário de treino), o XP não acumula de novo.'
-                : accuracy >= 80
-                  ? pickTutorReaction(tutor.id, 'correct', state.oddiIntensity, lesson.xp)
-                  : 'Lição concluída! Os erros foram salvos na aba Revisão.'
+                ? isExplorationLevel(lesson.level) ? 'Exploração concluída (sem XP fora da sua trilha).' : 'Revisão concluída.'
+                : activePlayer.mistakeCount > 0
+                  ? 'Concluída! Erros salvos na Revisão.'
+                  : 'Perfeito — zero erros!'
           )}
         </div>
 
@@ -1870,7 +1870,9 @@ function renderPlayer() {
     ex.type !== 'dialogue' &&
     ex.type !== 'reading';
   const hasFeedbackExtras = Boolean(
-    ex.ipa ||
+    fb?.tutorComment ||
+      ex.explanationPt ||
+      ex.ipa ||
       ex.literalNotePt ||
       ex.vocab?.length ||
       (showDiffCard && fb?.issues?.length) ||
@@ -1884,13 +1886,9 @@ function renderPlayer() {
     ? `
       <div class="feedback-panel ${fb.isCorrect ? 'ok' : 'err'}">
         <div class="feedback-head">
-          <span class="feedback-title">${fb.isCorrect ? '✅ Mandou bem!' : '❌ Quase! Veja a correção'}</span>
-          ${fb.score !== undefined && fb.score !== null ? `<span class="tag ${fb.isCorrect ? 'tag-green' : 'tag-red'}">${ex.type === 'dictation' ? 'Palavras certas' : 'Pronúncia'}: ${fb.score}%</span>` : ''}
+          <span class="feedback-title">${fb.isCorrect ? '✅ Acertou!' : '❌ Quase! Veja onde errou'}</span>
+          ${fb.score !== undefined && fb.score !== null ? `<span class="tag ${fb.isCorrect ? 'tag-green' : 'tag-red'}">${ex.type === 'dictation' ? 'Palavras' : 'Pronúncia'}: ${fb.score}%</span>` : ''}
           ${fb.engineNote ? `<span class="tag">${escapeHtml(fb.engineNote)}</span>` : ''}
-        </div>
-
-        <div class="tutor-comment">
-          <strong>${escapeHtml(tutor.name)}:</strong> ${escapeHtml(fb.tutorComment)}
         </div>
 
         ${showDiffCard ? renderCorrectionDiffCard(ex, fb) : ''}
@@ -1912,21 +1910,27 @@ function renderPlayer() {
             : ''
         }
 
-        <div class="translation-reveal is-compact">
-          <div class="translation-reveal-pt">${escapeHtml(ex.translationPt)}</div>
-          <div class="clickable-sentence"><strong>${state.activeLanguage === 'es' ? 'ES' : 'EN'}:</strong> ${renderClickableWords(ex.answerEn)}</div>
-          <div class="feedback-audio-row">
-            <button class="btn btn-secondary btn-sm" id="pl-speak-answer" type="button">🔊 Ouvir</button>
-            <button class="btn btn-secondary btn-sm" id="pl-speak-answer-slow" type="button">🐢 Devagar</button>
+        ${
+          !showDiffCard && ex.answerEn
+            ? `<div class="feedback-sentence-box"><div class="clickable-sentence"><strong>${state.activeLanguage === 'es' ? 'ES' : 'EN'}:</strong> ${renderClickableWords(ex.answerEn)}</div></div>`
+            : ''
+        }
+
+        <div class="feedback-tr-row">
+          <span class="feedback-tr-pt">${escapeHtml(ex.translationPt)}</span>
+          <div class="feedback-audio-inline">
+            <button class="btn btn-secondary btn-sm" id="pl-speak-answer" type="button" title="Ouvir pronúncia correta" aria-label="Ouvir pronúncia correta">🔊</button>
+            <button class="btn btn-secondary btn-sm" id="pl-speak-answer-slow" type="button" title="Ouvir devagar" aria-label="Ouvir devagar">🐢</button>
           </div>
-          <p class="feedback-why"><strong>Por quê:</strong> ${escapeHtml(ex.explanationPt)}</p>
         </div>
 
         ${
           hasFeedbackExtras
             ? `<details class="feedback-more" ${expandMore ? 'open' : ''}>
-                <summary>Praticar fala, fonética e salvar</summary>
+                <summary>Ver explicação e praticar</summary>
                 <div class="feedback-more-body">
+                  ${fb.tutorComment ? `<div class="tutor-comment"><strong>${escapeHtml(tutor.name)}:</strong> ${escapeHtml(fb.tutorComment)}</div>` : ''}
+                  ${ex.explanationPt ? `<p class="feedback-why"><strong>Por quê:</strong> ${escapeHtml(ex.explanationPt)}</p>` : ''}
                   <div class="pron-practice-bar">
                     <button class="btn ${activePlayer.isRecording && activePlayer.recordingTarget === 'feedback-practice' ? 'btn-rec-active' : 'btn-secondary'} btn-sm" id="pl-feedback-rec" type="button">
                       ${activePlayer.isRecording && activePlayer.recordingTarget === 'feedback-practice' ? '⏹️ Parar gravação' : '🎙️ Gravar e repetir'}

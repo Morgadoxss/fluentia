@@ -6,13 +6,13 @@
  * - Demais HTML / JS / CSS: network-first com fallback para cache
  */
 
-const CACHE_NAME = 'fluentia-cache-v20261224b';
+const CACHE_NAME = 'fluentia-cache-v20261224c';
 const AUDIO_CACHE = 'fluentia-audio-v3';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css?v=20261224b',
+  './styles.css?v=20261224c',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -20,7 +20,7 @@ const APP_SHELL = [
   './icon-192.png?v=20261223g',
   './icon-512.png?v=20261223g',
   './icon-512-maskable.png?v=20261223g',
-  './js/app.js?v=20261224b',
+  './js/app.js?v=20261224c',
   './js/data/audioManifest.js?v=20261223e',
   './js/data/audioPacks/index.js?v=20261223e',
   './js/data/audioPills.js?v=20261223e',
@@ -49,7 +49,7 @@ const APP_SHELL = [
   './js/services/localAiEngine.js?v=20261223e',
   './js/services/localAiSpanish.js?v=20261223e',
   './js/services/offlineManager.js?v=20261223e',
-  './js/services/sfx.js?v=20261224b',
+  './js/services/sfx.js?v=20261224c',
   './js/services/socialService.js?v=20261223e',
   './js/services/speech.js?v=20261223e',
   './js/services/storage.js?v=20261223e',
@@ -57,12 +57,12 @@ const APP_SHELL = [
   './js/utils/icons.js?v=20261223e',
   './js/utils/textFix.js?v=20261223e',
   './js/views/chatView.js?v=20261223e',
-  './js/views/communityView.js?v=20261224b',
-  './js/views/profileView.js?v=20261224b',
+  './js/views/communityView.js?v=20261224c',
+  './js/views/profileView.js?v=20261224c',
   './js/views/progressView.js?v=20261223e',
   './js/views/pronunciationView.js?v=20261223e',
   './js/views/reviewView.js?v=20261223e',
-  './js/views/trailView.js?v=20261224b',
+  './js/views/trailView.js?v=20261224c',
 ];
 
 function fetchWithTimeout(req, ms = 2500, init = {}) {

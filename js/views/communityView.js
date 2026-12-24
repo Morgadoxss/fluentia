@@ -33,7 +33,7 @@ import {
   toggleForumLike,
 } from '../services/storage.js?v=20261223e';
 import { escapeHtml, speakText, stopSpeaking } from '../services/speech.js?v=20261223e';
-import { playSfx } from '../services/sfx.js?v=20261224b';
+import { playSfx } from '../services/sfx.js?v=20261224c';
 import { iconSvg } from '../utils/icons.js?v=20261223e';
 
 let activeSubtab = 'leagues';
