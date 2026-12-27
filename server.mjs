@@ -67,9 +67,9 @@ const CSP_HEADER = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data:",
-  "media-src 'self' blob:",
+  "media-src 'self' blob: data: https://igyzounaknumtjqaxhjj.supabase.co",
   "worker-src 'self' blob:",
-  "connect-src 'self' https://esm.sh https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://igyzounaknumtjqaxhjj.supabase.co https://generativelanguage.googleapis.com",
+  "connect-src 'self' https://esm.sh https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://igyzounaknumtjqaxhjj.supabase.co https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -460,7 +460,8 @@ const server = http.createServer(async (req, res) => {
     return serveFile(req, res, STYLES_FILE, '.css');
   }
   if (pathname === '/manifest.json' || pathname === '/sw.js' ||
-      pathname === '/icon-192.png' || pathname === '/icon-512.png') {
+      pathname === '/icon-192.png' || pathname === '/icon-512.png' ||
+      pathname === '/icon-512-maskable.png') {
     const ext = pathname.slice(pathname.lastIndexOf('.'));
     return serveFile(req, res, path.resolve(__dirname, pathname.slice(1)), ext);
   }
