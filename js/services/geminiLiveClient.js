@@ -6,12 +6,13 @@
  * - Transcrição ao vivo de entrada (aluno) e saída (tutor)
  */
 
-export const GEMINI_LIVE_MODEL = 'gemini-3.8-live';
+export const GEMINI_LIVE_MODEL = 'gemini-live-1';
 
 const LIVE_WS_ENDPOINT =
   'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 
 export const GEMINI_LIVE_VOICES = [
+  { id: 'Fola', label: 'Fola', desc: 'Padrão atual da API Gemini Live' },
   { id: 'Sulafat', label: 'Sulafat', desc: 'Quente e acolhedora (padrão)' },
   { id: 'Aoede', label: 'Aoede', desc: 'Natural e expressiva' },
   { id: 'Kore', label: 'Kore', desc: 'Clara e objetiva' },
