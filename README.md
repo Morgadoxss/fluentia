@@ -1,8 +1,16 @@
 # FluentIA — Inglês e Espanhol, do básico à fluência funcional
 
+> **No ar, testável agora (GitHub Pages):** https://morgadoxss.github.io/fluentia/ · **Portfólio:** https://morgadoxss.github.io/portfolio/ · **Autor:** Guilherme Broggio Sousa ([@Morgadoxss](https://github.com/Morgadoxss))
+
+![Tela real do FluentIA](docs/preview.jpg)
+
 Plataforma web de aprendizado de **inglês e espanhol** para brasileiros, em português (PT-BR), com trilha estruturada por nível, áudio natural em todas as lições, tutor de IA direto e revisão espaçada dos erros reais.
 
-**No ar:** https://morgadoxss.github.io/fluentia/
+## Estudo de caso
+
+- **Problema:** apps genéricos de idioma não corrigem os vícios típicos de quem fala português, prometem fluência rápida e mantêm o aluno clicando em exercícios isolados sem praticar fala real.
+- **O que eu fiz:** desenvolvi em JavaScript puro a trilha por nível em inglês (185 lições) e espanhol (100 lições), com gramática em PT-BR voltada às armadilhas de brasileiros, áudio natural em duas vozes, ditado, avaliação de pronúncia pelo microfone, tutor de IA (Modo Dante) e revisão espaçada sincronizada no Supabase.
+- **Resultado:** 285 lições completas publicadas no GitHub Pages (30 capítulos de inglês e 20 de espanhol), testáveis agora em modo visitante ou conta própria com progresso salvo e correção por IA.
 
 ## O curso hoje
 
